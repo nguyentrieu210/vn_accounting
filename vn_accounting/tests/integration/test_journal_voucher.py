@@ -105,16 +105,20 @@ class TestJournalVoucher(VNIntegrationTestCase):
 	# NVK-02
 	# ------------------------------------------------------------------
 	def test_nvk02_unbalanced_blocked(self):
-		"""NVK-02: Tổng Nợ ≠ Tổng Có -> Frappe chặn khi submit."""
+		"""NVK-02: Tổng Nợ ≠ Tổng Có -> Frappe chặn khi lưu/ghi sổ."""
 		je = frappe.new_doc("Journal Entry")
 		je.company = self.company
 		je.posting_date = getdate(self.POSTING)
+		# TK không yêu cầu đối tượng (6428 chi phí, 111 tiền mặt) để lỗi DUY NHẤT
+		# là mất cân đối, không phải thiếu Party của TK công nợ 331.
 		je.append("accounts", {"account": self.acc("6428") or self.acc("642"),
 								"debit_in_account_currency": 5_500_000})
-		je.append("accounts", {"account": self.acc("331"),
+		je.append("accounts", {"account": self.acc("111"),
 								"credit_in_account_currency": 5_000_000})
-		je.insert(ignore_permissions=True)
+		# Bọc cả insert lẫn submit: ERPNext chặn mất cân đối ở validate (lúc lưu)
+		# nhưng không phụ thuộc điểm chặn — miễn là bị chặn.
 		with self.assertRaises(frappe.ValidationError):
+			je.insert(ignore_permissions=True)
 			je.submit()
 		frappe.db.rollback()
 
@@ -126,7 +130,9 @@ class TestJournalVoucher(VNIntegrationTestCase):
 		je = frappe.new_doc("Journal Entry")
 		je.company = self.company
 		je.posting_date = getdate(self.POSTING)
-		je.append("accounts", {"account": None, "debit_in_account_currency": 1000})
+		# account="" (không phải None) để kích hoạt kiểm tra trường bắt buộc sạch
+		# (MandatoryError ⊂ ValidationError); None sẽ ném TypeError ở bước ghép tên TK.
+		je.append("accounts", {"account": "", "debit_in_account_currency": 1000})
 		je.append("accounts", {"account": self.acc("511"),
 								"credit_in_account_currency": 1000})
 		with self.assertRaises(frappe.ValidationError):

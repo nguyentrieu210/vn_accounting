@@ -129,7 +129,9 @@ def ensure_test_company():
 def get_account(company, account_number):
 	"""Tra tên Account (ledger, is_group=0) theo account_number trong company.
 
-	Trả về name hoặc None. Ưu tiên leaf; nếu chỉ có group thì trả group.
+	Trả về name hoặc None. Ưu tiên leaf trùng số hiệu; nếu số hiệu là TK cha
+	(group — vd 641/642/811 trong COA TT99) thì trả 1 leaf con (số hiệu bắt đầu
+	bằng số cha), vì group account không hạch toán được.
 	"""
 	name = frappe.db.get_value(
 		"Account",
@@ -138,6 +140,20 @@ def get_account(company, account_number):
 	)
 	if name:
 		return name
+	# Số hiệu là TK cha (group) -> lấy 1 leaf con để hạch toán được.
+	child = frappe.get_all(
+		"Account",
+		filters={
+			"company": company,
+			"account_number": ["like", "{0}%".format(account_number)],
+			"is_group": 0,
+		},
+		pluck="name",
+		order_by="account_number",
+		limit=1,
+	)
+	if child:
+		return child[0]
 	return frappe.db.get_value(
 		"Account", {"company": company, "account_number": account_number}, "name"
 	)

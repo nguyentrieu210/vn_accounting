@@ -121,6 +121,13 @@ export function updateDoc(doctype, name, data) {
   )
 }
 
+export function deleteDoc(doctype, name) {
+  return request(
+    'DELETE',
+    `/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`
+  )
+}
+
 export function getCount(doctype, filters = {}) {
   return request('POST', '/api/method/frappe.client.get_count', { doctype, filters })
 }
@@ -168,6 +175,7 @@ export default {
   getDoc,
   insertDoc,
   updateDoc,
+  deleteDoc,
   getCount,
   uploadFile,
   submitDoc,

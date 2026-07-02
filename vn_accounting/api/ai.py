@@ -33,6 +33,10 @@ except ImportError:  # unit test thuần ngoài bench — không có frappe
 		return fn
 
 
+# guards.py tự guard import frappe — import được cả khi chạy unit test thuần
+from vn_accounting.api.guards import require_accounting_read  # noqa: E402
+
+
 # --- Nhận diện loại phiếu -------------------------------------------------
 # Động từ mở đầu câu (có dấu + không dấu) hoặc cụm "phiếu thu"/"phiếu chi".
 _KIND_THU_RE = re.compile(
@@ -181,6 +185,9 @@ def parse_voucher_command(text):
 
 	confidence < 0.5 nghĩa là KHÔNG chắc — frontend phải hiện cảnh báo và bắt
 	người dùng tự kiểm tra trước khi Cất. Hàm chỉ phân tích chuỗi, không tạo
-	chứng từ, không đọc/ghi database.
+	chứng từ, không đọc/ghi database — guard role nhẹ cho nhất quán với các
+	endpoint kế toán khác (trong unit test thuần frappe=None thì bỏ qua).
 	"""
+	if frappe:
+		require_accounting_read()
 	return parse_voucher_command_core(text)

@@ -60,6 +60,9 @@ except ImportError:  # cho phép unit test python thuần, không cần bench/si
 		return date.today().strftime("%Y-%m-%d")
 
 
+# guards.py tự guard import frappe — import được cả khi chạy unit test thuần
+from vn_accounting.api.guards import require_accounting_read  # noqa: E402
+
 TOLERANCE = 0.005
 
 # ---------------------------------------------------------------------------
@@ -579,6 +582,7 @@ def get_kpis(company, from_date, to_date):
 	trước không có dữ liệu), spark (12 số dư cuối tháng gần nhất)}.
 	meta: đếm khách còn nợ / NCC còn nợ / mặt hàng / kho + cash_note "Quỹ X · NH Y".
 	"""
+	require_accounting_read(company)
 	from_date, to_date = getdate(from_date), getdate(to_date)
 	_prev_from, prev_to = previous_period(from_date, to_date)
 	bounds = month_bounds_series(to_date, 12)
@@ -622,6 +626,7 @@ def get_revenue_expense_series(company, months=12):
 	revenue = phát sinh Có - Nợ TK gốc 5+7; expense = Nợ - Có TK gốc 6+8;
 	loại trừ chứng từ kết chuyển chạm TK 911; group theo tháng.
 	"""
+	require_accounting_read(company)
 	months = min(max(cint(months) or 12, 1), 36)
 	bounds = month_bounds_series(getdate(nowdate()), months)
 	monthly = _pnl_sums(company, bounds[0][0], bounds[-1][1], group_monthly=True)
@@ -648,6 +653,7 @@ def get_expense_revenue_breakdown(company, from_date, to_date):
 	Trả về {revenue: [{label, value}], expense: [{label, value}]}; đã loại trừ
 	chứng từ kết chuyển 911; nhóm chi phí 6x/8x còn lại gộp vào "Khác".
 	"""
+	require_accounting_read(company)
 	from_date, to_date = getdate(from_date), getdate(to_date)
 	params = {
 		"company": company,
@@ -730,6 +736,7 @@ def get_aging(company, party_type="Customer"):
 	Trả về {party_type, total, buckets: 4 x {label, value, pct}} đúng 4 bucket
 	design: Trong hạn / 1–30 / 31–60 / trên 60 ngày.
 	"""
+	require_accounting_read(company)
 	return _aging_data(company, party_type)
 
 
@@ -739,6 +746,7 @@ def get_setup_checklist(company):
 
 	Trả về {steps: [{label, done}], done_count, total}.
 	"""
+	require_accounting_read(company)
 	today = getdate(nowdate())
 	steps = []
 
@@ -779,6 +787,7 @@ def get_insights(company, from_date, to_date):
 	hình nợ phải thu quá hạn; kỳ không có dữ liệu → nhận định nói đúng điều đó.
 	Trả về list 3 dict {title, text}.
 	"""
+	require_accounting_read(company)
 	from_date, to_date = getdate(from_date), getdate(to_date)
 	prev_from, prev_to = previous_period(from_date, to_date)
 
@@ -804,6 +813,7 @@ def get_bank_balances(company):
 	Dùng erpnext.accounts.utils.get_balance_on cho từng tài khoản.
 	Trả về list {account, account_name, account_number, balance}.
 	"""
+	require_accounting_read(company)
 	from erpnext.accounts.utils import get_balance_on
 
 	accounts = frappe.get_all(

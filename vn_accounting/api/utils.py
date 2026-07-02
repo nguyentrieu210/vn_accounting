@@ -17,6 +17,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, flt, now_datetime
 
+from vn_accounting.api.guards import require_accounting_read, require_company_access
 from vn_accounting.utils.vn_words import money_in_words_vn
 
 
@@ -28,6 +29,9 @@ def money_in_words(amount, currency="VND"):
 	(thuật toán chuẩn đọc số kế toán VN, mẫu chứng từ Thông tư 200).
 
 	Ví dụ: money_in_words(1500000) → "Một triệu năm trăm nghìn đồng chẵn".
+
+	Chỉ format chữ từ số caller tự đưa vào, KHÔNG đọc dữ liệu — cố ý giữ mức
+	"đăng nhập là gọi được" (whitelist mặc định chặn Guest), không cần guard role.
 	"""
 	return money_in_words_vn(amount, currency or "VND")
 
@@ -48,6 +52,7 @@ def get_series_preview(doctype, series):
 	Trả về: {series, prefix, current, next_number, preview}.
 	Ví dụ series "PT-.#####", đã cấp PT-00012 → preview "PT-00013".
 	"""
+	require_accounting_read()
 	if not series:
 		frappe.throw(_("Thiếu tham số series."))
 
@@ -113,8 +118,17 @@ def get_account_balance(account, company=None, date=None):
 	Wrapper whitelist quanh erpnext.accounts.utils.get_balance_on — quy ước dấu
 	ERPNext: Nợ dương / Có âm (theo root type của tài khoản).
 	"""
+	require_accounting_read()
 	if not account:
 		frappe.throw(_("Thiếu tham số account."))
+
+	# Company đọc số dư = company truyền vào, hoặc company CỦA tài khoản khi
+	# caller bỏ trống — validate cả hai để không đọc chéo company qua account.
+	account_company = frappe.db.get_value("Account", account, "company")
+	if not account_company:
+		frappe.throw(_("Tài khoản {0} không tồn tại.").format(account))
+	for check_company in dict.fromkeys([company or account_company, account_company]):
+		require_company_access(check_company)
 
 	from erpnext.accounts.utils import get_balance_on
 
@@ -131,8 +145,7 @@ def get_closing_state(company):
 	Trả về: {company, closing_date, locked_until, is_locked}.
 	closing_date = locked_until = Company.vn_closing_date (None nếu chưa khóa).
 	"""
-	if not company:
-		frappe.throw(_("Thiếu tham số company."))
+	require_accounting_read(company)
 	if not frappe.db.exists("Company", company):
 		frappe.throw(_("Công ty {0} không tồn tại.").format(company))
 
@@ -155,10 +168,15 @@ def get_valuation_rate(item_code, warehouse=None):
 	lấy đúng kho đó; không có thì bình quân gia quyền trên mọi kho còn tồn.
 	Fallback Item.valuation_rate (giá khai báo trên danh mục mặt hàng).
 	"""
+	require_accounting_read()
 	if not item_code:
 		frappe.throw(_("Thiếu tham số item_code."))
 
 	if warehouse:
+		# Kho thuộc một company — chặn dò giá vốn chéo company qua warehouse
+		warehouse_company = frappe.db.get_value("Warehouse", warehouse, "company")
+		if warehouse_company:
+			require_company_access(warehouse_company)
 		rate = frappe.db.get_value(
 			"Bin", {"item_code": item_code, "warehouse": warehouse}, "valuation_rate"
 		)
@@ -190,10 +208,9 @@ def get_party_balances(company, party_type="Customer", limit=50):
 	Trả về tối đa ``limit`` dòng [{party, party_name, outstanding}], sắp theo
 	|outstanding| giảm dần; bỏ đối tượng đã tất toán (|số dư| < 0.005).
 	"""
+	require_accounting_read(company)
 	if party_type not in ("Customer", "Supplier"):
 		frappe.throw(_("party_type phải là Customer hoặc Supplier."))
-	if not company:
-		frappe.throw(_("Thiếu tham số company."))
 
 	limit = min(max(cint(limit) or 50, 1), 500)
 	# Biểu thức dấu chọn từ 2 hằng cố định theo party_type đã validate ở trên —
@@ -261,8 +278,7 @@ def get_opening_status(company):
 	- groups: [{key, label, entries, debit, credit}] đếm theo nhóm tài khoản
 	  (tiền mặt / ngân hàng / công nợ KH / công nợ NCC / tồn kho / TSCĐ / khác).
 	"""
-	if not company:
-		frappe.throw(_("Thiếu tham số company."))
+	require_accounting_read(company)
 	if not frappe.db.exists("Company", company):
 		frappe.throw(_("Công ty {0} không tồn tại.").format(company))
 

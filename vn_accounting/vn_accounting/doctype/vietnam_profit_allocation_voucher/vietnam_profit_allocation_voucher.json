@@ -1,0 +1,221 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Profit Allocation Voucher",
+ "module": "VN Accounting",
+ "description": "Kết chuyển lãi lỗ minh bạch từng dòng theo tài khoản (Nợ 5xx,7xx/Có 911; Nợ 911/Có 6xx,8xx; dòng cuối 911↔4212) — thay thế Period Closing Voucher của ERPNext. Khi ghi sổ sinh 1 Journal Entry chi tiết từng cặp Nợ/Có, giữ audit trail như MISA AMIS. Nguồn BA: 02_ERPNext_Data_Model.md mục 2.9, 04_Accounting_Logic_and_Posting_Rules.md bút toán #6-10, 08 rủi ro #2.",
+ "custom": 0,
+ "istable": 0,
+ "is_submittable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "autoname": "KC-.YYYY.-.#####",
+ "naming_rule": "Expression (old style)",
+ "search_fields": "company,posting_date,from_date,to_date",
+ "field_order": [
+  "section_break_main",
+  "company",
+  "column_break_main",
+  "posting_date",
+  "section_break_period",
+  "from_date",
+  "column_break_period",
+  "to_date",
+  "section_break_lines",
+  "allocations",
+  "section_break_totals",
+  "total_income",
+  "column_break_totals_1",
+  "total_expense",
+  "column_break_totals_2",
+  "profit_amount",
+  "section_break_other",
+  "remarks",
+  "journal_entry",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_break_main",
+   "fieldtype": "Section Break",
+   "label": "Thông tin chung"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Công ty",
+   "options": "Company",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "remember_last_selected_value": 1
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "posting_date",
+   "fieldtype": "Date",
+   "label": "Ngày hạch toán",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "Ngày ghi sổ bút toán kết chuyển — mặc định bằng Đến ngày"
+  },
+  {
+   "fieldname": "section_break_period",
+   "fieldtype": "Section Break",
+   "label": "Kỳ kết chuyển"
+  },
+  {
+   "fieldname": "from_date",
+   "fieldtype": "Date",
+   "label": "Từ ngày",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_period",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "to_date",
+   "fieldtype": "Date",
+   "label": "Đến ngày",
+   "reqd": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "section_break_lines",
+   "fieldtype": "Section Break",
+   "label": "Hạch toán kết chuyển"
+  },
+  {
+   "fieldname": "allocations",
+   "fieldtype": "Table",
+   "label": "Các dòng kết chuyển",
+   "options": "Vietnam Profit Allocation Line",
+   "description": "Bấm nút \"Lấy số liệu kết chuyển\" để hệ thống tự tổng hợp số phát sinh thuần các TK đầu 5/6/7/8 trong kỳ và sinh dòng kết chuyển về TK 911"
+  },
+  {
+   "fieldname": "section_break_totals",
+   "fieldtype": "Section Break",
+   "label": "Tổng hợp"
+  },
+  {
+   "fieldname": "total_income",
+   "fieldtype": "Currency",
+   "label": "Tổng doanh thu, thu nhập kết chuyển",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Tổng số kết chuyển từ các TK đầu 5 và 7 sang TK 911"
+  },
+  {
+   "fieldname": "column_break_totals_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "total_expense",
+   "fieldtype": "Currency",
+   "label": "Tổng chi phí kết chuyển",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Tổng số kết chuyển từ các TK đầu 6 và 8 sang TK 911"
+  },
+  {
+   "fieldname": "column_break_totals_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "profit_amount",
+   "fieldtype": "Currency",
+   "label": "Lãi/(Lỗ) trong kỳ",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1,
+   "bold": 1,
+   "in_list_view": 1,
+   "description": "Dương = lãi (Nợ 911/Có 4212), âm = lỗ (Nợ 4212/Có 911)"
+  },
+  {
+   "fieldname": "section_break_other",
+   "fieldtype": "Section Break",
+   "label": "Khác"
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Diễn giải"
+  },
+  {
+   "fieldname": "journal_entry",
+   "fieldtype": "Link",
+   "label": "Bút toán kết chuyển",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Journal Entry sinh tự động khi ghi sổ chứng từ này"
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Sửa đổi từ",
+   "options": "Vietnam Profit Allocation Voucher",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam Chief Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam General Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1
+  }
+ ],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

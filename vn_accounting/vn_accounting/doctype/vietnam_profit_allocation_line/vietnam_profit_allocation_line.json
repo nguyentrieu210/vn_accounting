@@ -1,0 +1,82 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Profit Allocation Line",
+ "module": "VN Accounting",
+ "description": "Dòng kết chuyển lãi lỗ: số phát sinh thuần trong kỳ của từng tài khoản đầu 5/6/7/8 và cặp Nợ/Có kết chuyển về TK 911 (dòng cuối 911↔4212). Nguồn BA: 02_ERPNext_Data_Model.md mục 2.9, 04_Accounting_Logic_and_Posting_Rules.md bút toán #6-10.",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "account",
+  "account_name",
+  "balance",
+  "debit_account",
+  "credit_account",
+  "remarks"
+ ],
+ "fields": [
+  {
+   "fieldname": "account",
+   "fieldtype": "Link",
+   "label": "Tài khoản kết chuyển",
+   "options": "Account",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Tài khoản doanh thu/chi phí (đầu 5, 6, 7, 8) cần kết chuyển — dòng cuối là TK 4212"
+  },
+  {
+   "fieldname": "account_name",
+   "fieldtype": "Data",
+   "label": "Tên tài khoản",
+   "fetch_from": "account.account_name",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "balance",
+   "fieldtype": "Currency",
+   "label": "Số tiền kết chuyển",
+   "in_list_view": 1,
+   "columns": 2,
+   "non_negative": 1,
+   "description": "Số phát sinh thuần trong kỳ cần kết chuyển (luôn dương; chiều Nợ/Có thể hiện ở 2 cột bên)"
+  },
+  {
+   "fieldname": "debit_account",
+   "fieldtype": "Link",
+   "label": "TK ghi Nợ",
+   "options": "Account",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Tài khoản ghi Nợ của bút toán kết chuyển"
+  },
+  {
+   "fieldname": "credit_account",
+   "fieldtype": "Link",
+   "label": "TK ghi Có",
+   "options": "Account",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Tài khoản ghi Có của bút toán kết chuyển"
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Data",
+   "label": "Diễn giải",
+   "in_list_view": 1,
+   "columns": 2
+  }
+ ],
+ "permissions": [],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

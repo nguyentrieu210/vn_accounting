@@ -1,0 +1,88 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Tool Allocation Line",
+ "module": "VN Accounting",
+ "description": "Dòng phân bổ CCDC / chi phí trả trước — child table của Vietnam Tool Allocation Entry. DRAFT — cần kế toán trưởng xác nhận.",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "source_type",
+  "source_doctype",
+  "source_document",
+  "amount",
+  "debit_account",
+  "credit_account",
+  "cost_center"
+ ],
+ "fields": [
+  {
+   "fieldname": "source_type",
+   "fieldtype": "Select",
+   "label": "Loại nguồn",
+   "options": "CCDC\nChi phí trả trước",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "source_doctype",
+   "fieldtype": "Link",
+   "label": "DocType nguồn",
+   "options": "DocType",
+   "hidden": 1,
+   "description": "Tự đặt theo Loại nguồn: CCDC → Vietnam Tool and Supplies; Chi phí trả trước → Vietnam Prepaid Expense."
+  },
+  {
+   "fieldname": "source_document",
+   "fieldtype": "Dynamic Link",
+   "label": "Chứng từ nguồn",
+   "options": "source_doctype",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Số tiền phân bổ",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "debit_account",
+   "fieldtype": "Link",
+   "label": "TK Nợ (chi phí)",
+   "options": "Account",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "credit_account",
+   "fieldtype": "Link",
+   "label": "TK Có (chờ phân bổ)",
+   "options": "Account",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "cost_center",
+   "fieldtype": "Link",
+   "label": "Trung tâm chi phí",
+   "options": "Cost Center",
+   "in_list_view": 1,
+   "columns": 1
+  }
+ ],
+ "permissions": [],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

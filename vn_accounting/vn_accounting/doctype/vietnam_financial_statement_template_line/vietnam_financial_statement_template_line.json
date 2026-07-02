@@ -1,0 +1,94 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Financial Statement Template Line",
+ "module": "VN Accounting",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "description": "Dòng chỉ tiêu của mẫu báo cáo tài chính (mapping data-driven). DRAFT — cần kế toán trưởng xác nhận.",
+ "field_order": [
+  "ma_so",
+  "chi_tieu",
+  "thuyet_minh",
+  "formula_type",
+  "expression",
+  "sign",
+  "indent",
+  "is_bold"
+ ],
+ "fields": [
+  {
+   "fieldname": "ma_so",
+   "fieldtype": "Data",
+   "label": "Mã số",
+   "description": "Mã số chỉ tiêu theo mẫu Thông tư (vd 100, 110, 111...). Để trống với dòng tiêu đề trình bày.",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "chi_tieu",
+   "fieldtype": "Data",
+   "label": "Chỉ tiêu",
+   "description": "Tên chỉ tiêu hiển thị trên báo cáo",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 4
+  },
+  {
+   "fieldname": "thuyet_minh",
+   "fieldtype": "Data",
+   "label": "Thuyết minh",
+   "description": "Tham chiếu mục thuyết minh báo cáo tài chính (vd V.01)",
+   "columns": 1
+  },
+  {
+   "fieldname": "formula_type",
+   "fieldtype": "Select",
+   "label": "Loại công thức",
+   "options": "Số dư TK\nTổng mã số\nNhập tay",
+   "default": "Số dư TK",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "expression",
+   "fieldtype": "Small Text",
+   "label": "Biểu thức",
+   "description": "Với \"Số dư TK\": danh sách mã TK cách nhau dấu phẩy, match theo tiền tố số hiệu TK; tiền tố \"-\" để trừ; hậu tố \":DU_NO\" / \":DU_CO\" chỉ lấy số dư Nợ / số dư Có (mặc định lấy dư thuần theo tính chất TK). Ví dụ: \"111:DU_NO,112:DU_NO\", \"-2291:DU_CO\", \"461:DU_CO,-161:DU_NO\". Với \"Tổng mã số\": danh sách mã số dòng con cách nhau dấu phẩy, tiền tố \"-\" để trừ. Ví dụ: \"110,120,130,140,150\", \"50,-51,-52\". Với \"Nhập tay\": bỏ trống (giá trị 0, kế toán tự điền khi lập báo cáo).",
+   "in_list_view": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "sign",
+   "fieldtype": "Select",
+   "label": "Dấu",
+   "options": "+\n-",
+   "default": "+",
+   "description": "Nhân -1 vào kết quả của dòng nếu chọn \"-\""
+  },
+  {
+   "fieldname": "indent",
+   "fieldtype": "Int",
+   "label": "Thụt lề",
+   "default": "0",
+   "description": "Cấp thụt lề hiển thị (0 = cấp cao nhất)"
+  },
+  {
+   "fieldname": "is_bold",
+   "fieldtype": "Check",
+   "label": "In đậm",
+   "default": "0"
+  }
+ ],
+ "permissions": [],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

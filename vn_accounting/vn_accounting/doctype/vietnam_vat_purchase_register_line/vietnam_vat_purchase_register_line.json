@@ -1,0 +1,108 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam VAT Purchase Register Line",
+ "module": "VN Accounting",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "description": "Dòng bảng kê hóa đơn, chứng từ HHDV mua vào (BKMV_01-2/GTGT) — phụ lục của Tờ khai thuế GTGT 01/GTGT",
+ "field_order": [
+  "invoice_ref",
+  "einvoice_form_no",
+  "einvoice_serial",
+  "einvoice_number",
+  "invoice_date",
+  "party_name",
+  "party_tax_id",
+  "taxable_value",
+  "vat_rate",
+  "vat_amount",
+  "note"
+ ],
+ "fields": [
+  {
+   "fieldname": "invoice_ref",
+   "fieldtype": "Link",
+   "label": "Hóa đơn mua hàng",
+   "options": "Purchase Invoice",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "einvoice_form_no",
+   "fieldtype": "Data",
+   "label": "Mẫu số HĐ"
+  },
+  {
+   "fieldname": "einvoice_serial",
+   "fieldtype": "Data",
+   "label": "Ký hiệu HĐ"
+  },
+  {
+   "fieldname": "einvoice_number",
+   "fieldtype": "Data",
+   "label": "Số hóa đơn",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "invoice_date",
+   "fieldtype": "Date",
+   "label": "Ngày hóa đơn",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "party_name",
+   "fieldtype": "Data",
+   "label": "Tên người bán",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "party_tax_id",
+   "fieldtype": "Data",
+   "label": "MST người bán",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "taxable_value",
+   "fieldtype": "Currency",
+   "label": "Giá trị HHDV mua vào chưa có thuế",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "vat_rate",
+   "fieldtype": "Select",
+   "label": "Thuế suất (%)",
+   "options": "\nKCT\n0\n5\n8\n10",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "KCT = không chịu thuế. Suy ra tự động từ tỷ lệ thuế/giá trị khi đổ bảng kê — kiểm tra lại với hóa đơn 0%/KCT. DRAFT — cần kế toán trưởng xác nhận"
+  },
+  {
+   "fieldname": "vat_amount",
+   "fieldtype": "Currency",
+   "label": "Thuế GTGT",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "note",
+   "fieldtype": "Small Text",
+   "label": "Ghi chú"
+  }
+ ],
+ "permissions": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "links": [],
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

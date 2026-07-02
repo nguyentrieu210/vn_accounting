@@ -1,0 +1,1823 @@
+{
+ "source_note": "Tổng hợp từ nguồn thứ cấp (ketoanthienung.net, phanmemtl.vn, amis.misa.vn, fastca.vn...); thuvienphapluat.vn chặn truy cập nên CHƯA đối chiếu được nguyên văn Phụ lục IV Thông tư 99/2025/TT-BTC. DRAFT — cần kế toán trưởng xác nhận",
+ "circular": "Thông tư 99/2025/TT-BTC ngày 27/10/2025 (hiệu lực 01/01/2026, thay thế TT200/2014)",
+ "templates": [
+  {
+   "template_name": "B01-DN TT99",
+   "statement_type": "B01-DN",
+   "circular": "TT99",
+   "title": "Báo cáo tình hình tài chính",
+   "description": "Báo cáo tình hình tài chính (B01-DN) theo Thông tư 99/2025/TT-BTC — tên mới của Bảng cân đối kế toán, 126 chỉ tiêu (TỔNG CỘNG TÀI SẢN mã 280). Mapping chỉ tiêu ↔ TK do app sinh: các chỉ tiêu phải tách ngắn hạn/dài hạn (112, 124-126, 151-153, 165, 211-216 trừ 213, 251, 265-266, 271, 273, 331-334, 336-339, 341, 343) để 'Nhập tay' vì không tách được từ số dư TK thuần túy; phần số dư TK gốc đã tính ở chỉ tiêu mặc định tương ứng. Tổng hợp từ nguồn thứ cấp (ketoanthienung.net, phanmemtl.vn, amis.misa.vn, fastca.vn...); thuvienphapluat.vn chặn truy cập nên CHƯA đối chiếu được nguyên văn Phụ lục IV Thông tư 99/2025/TT-BTC. DRAFT — cần kế toán trưởng xác nhận",
+   "lines": [
+    {
+     "ma_so": "",
+     "chi_tieu": "TÀI SẢN",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "100",
+     "chi_tieu": "TÀI SẢN NGẮN HẠN",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "110,120,130,140,150,160",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "110",
+     "chi_tieu": "Tiền và các khoản tương đương tiền",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "111,112",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "111",
+     "chi_tieu": "Tiền",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "111:DU_NO,112:DU_NO,113:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "112",
+     "chi_tieu": "Các khoản tương đương tiền",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "120",
+     "chi_tieu": "Đầu tư tài chính ngắn hạn",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "121,122,123,124,125,126",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "121",
+     "chi_tieu": "Chứng khoán kinh doanh",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "121:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "122",
+     "chi_tieu": "Dự phòng giảm giá chứng khoán kinh doanh (*)",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "-2291:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "123",
+     "chi_tieu": "Đầu tư nắm giữ đến ngày đáo hạn ngắn hạn",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "1281:DU_NO,1282:DU_NO,1283:DU_NO,1288:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "124",
+     "chi_tieu": "Dự phòng đầu tư nắm giữ đến ngày đáo hạn ngắn hạn (*)",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "125",
+     "chi_tieu": "Đầu tư ngắn hạn khác",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "126",
+     "chi_tieu": "Dự phòng tổn thất các khoản đầu tư ngắn hạn khác (*)",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "130",
+     "chi_tieu": "Các khoản phải thu ngắn hạn",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "131,132,133,134,135,136,137",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "131",
+     "chi_tieu": "Phải thu ngắn hạn của khách hàng",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "131:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "132",
+     "chi_tieu": "Trả trước cho người bán ngắn hạn",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "331:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "133",
+     "chi_tieu": "Phải thu nội bộ ngắn hạn",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "1362:DU_NO,1363:DU_NO,1368:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "134",
+     "chi_tieu": "Phải thu theo tiến độ hợp đồng xây dựng",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "337:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "135",
+     "chi_tieu": "Phải thu ngắn hạn khác",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "1388:DU_NO,334:DU_NO,338:DU_NO,141:DU_NO,244:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "136",
+     "chi_tieu": "Dự phòng phải thu ngắn hạn khó đòi (*)",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "-2293:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "137",
+     "chi_tieu": "Tài sản thiếu chờ xử lý",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "1381:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "140",
+     "chi_tieu": "Hàng tồn kho",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "141,142",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "141",
+     "chi_tieu": "Hàng tồn kho",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "151:DU_NO,152:DU_NO,153:DU_NO,154:DU_NO,155:DU_NO,156:DU_NO,157:DU_NO,158:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "142",
+     "chi_tieu": "Dự phòng giảm giá hàng tồn kho (*)",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "-2294:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "150",
+     "chi_tieu": "Tài sản sinh học ngắn hạn",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "151,152,153",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "151",
+     "chi_tieu": "Súc vật nuôi lấy sản phẩm một lần ngắn hạn",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "152",
+     "chi_tieu": "Cây trồng theo mùa vụ hoặc lấy sản phẩm một lần ngắn hạn",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "153",
+     "chi_tieu": "Dự phòng tổn thất tài sản sinh học ngắn hạn (*)",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "160",
+     "chi_tieu": "Tài sản ngắn hạn khác",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "161,162,163,164,165",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "161",
+     "chi_tieu": "Chi phí chờ phân bổ ngắn hạn",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "242:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "162",
+     "chi_tieu": "Thuế giá trị gia tăng được khấu trừ",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "133:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "163",
+     "chi_tieu": "Thuế và các khoản khác phải thu Nhà nước",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "1383:DU_NO,333:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "164",
+     "chi_tieu": "Giao dịch mua bán lại trái phiếu Chính phủ",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "171:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "165",
+     "chi_tieu": "Tài sản ngắn hạn khác",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "200",
+     "chi_tieu": "TÀI SẢN DÀI HẠN",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "210,220,230,240,250,260,270",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "210",
+     "chi_tieu": "Các khoản phải thu dài hạn",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "211,212,213,214,215,216",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "211",
+     "chi_tieu": "Phải thu dài hạn của khách hàng",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "212",
+     "chi_tieu": "Trả trước cho người bán dài hạn",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "213",
+     "chi_tieu": "Vốn kinh doanh ở đơn vị trực thuộc",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "1361:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "214",
+     "chi_tieu": "Phải thu nội bộ dài hạn",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "215",
+     "chi_tieu": "Phải thu dài hạn khác",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "216",
+     "chi_tieu": "Dự phòng phải thu dài hạn khó đòi (*)",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "220",
+     "chi_tieu": "Tài sản cố định",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "221,224,227",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "221",
+     "chi_tieu": "Tài sản cố định hữu hình",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "222,223",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "222",
+     "chi_tieu": "Nguyên giá",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "211:DU_NO",
+     "sign": "+",
+     "indent": 3,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "223",
+     "chi_tieu": "Giá trị hao mòn lũy kế (*)",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "-2141:DU_CO",
+     "sign": "+",
+     "indent": 3,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "224",
+     "chi_tieu": "Tài sản cố định thuê tài chính",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "225,226",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "225",
+     "chi_tieu": "Nguyên giá",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "212:DU_NO",
+     "sign": "+",
+     "indent": 3,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "226",
+     "chi_tieu": "Giá trị hao mòn lũy kế (*)",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "-2142:DU_CO",
+     "sign": "+",
+     "indent": 3,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "227",
+     "chi_tieu": "Tài sản cố định vô hình",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "228,229",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "228",
+     "chi_tieu": "Nguyên giá",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "213:DU_NO",
+     "sign": "+",
+     "indent": 3,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "229",
+     "chi_tieu": "Giá trị hao mòn lũy kế (*)",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "-2143:DU_CO",
+     "sign": "+",
+     "indent": 3,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "230",
+     "chi_tieu": "Tài sản sinh học dài hạn",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "231,236,237,238",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "231",
+     "chi_tieu": "Súc vật nuôi cho sản phẩm định kỳ dài hạn",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "232,233",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "232",
+     "chi_tieu": "Súc vật nuôi cho sản phẩm định kỳ chưa đến giai đoạn trưởng thành",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "21511:DU_NO",
+     "sign": "+",
+     "indent": 3,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "233",
+     "chi_tieu": "Súc vật nuôi cho sản phẩm định kỳ đạt đến giai đoạn trưởng thành",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "234,235",
+     "sign": "+",
+     "indent": 3,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "234",
+     "chi_tieu": "Nguyên giá",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "215121:DU_NO",
+     "sign": "+",
+     "indent": 4,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "235",
+     "chi_tieu": "Giá trị khấu hao lũy kế (*)",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "-215122:DU_CO",
+     "sign": "+",
+     "indent": 4,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "236",
+     "chi_tieu": "Súc vật nuôi lấy sản phẩm một lần dài hạn",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "2152:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "237",
+     "chi_tieu": "Cây trồng theo mùa vụ hoặc lấy sản phẩm một lần dài hạn",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "2153:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "238",
+     "chi_tieu": "Dự phòng tổn thất tài sản sinh học dài hạn (*)",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "-2295:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "240",
+     "chi_tieu": "Bất động sản đầu tư",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "241,242",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "241",
+     "chi_tieu": "Nguyên giá",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "217:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "242",
+     "chi_tieu": "Giá trị hao mòn lũy kế (*)",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "-2147:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "250",
+     "chi_tieu": "Tài sản dở dang dài hạn",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "251,252",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "251",
+     "chi_tieu": "Chi phí sản xuất, kinh doanh dở dang dài hạn",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "252",
+     "chi_tieu": "Chi phí xây dựng cơ bản dở dang",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "241:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "260",
+     "chi_tieu": "Đầu tư tài chính dài hạn",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "261,262,263,264,265,266",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "261",
+     "chi_tieu": "Đầu tư vào công ty con",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "221:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "262",
+     "chi_tieu": "Đầu tư vào công ty liên doanh, liên kết",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "222:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "263",
+     "chi_tieu": "Đầu tư góp vốn vào đơn vị khác",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "2281:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "264",
+     "chi_tieu": "Dự phòng tổn thất đầu tư vào đơn vị khác (*)",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "-2292:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "265",
+     "chi_tieu": "Đầu tư nắm giữ đến ngày đáo hạn dài hạn",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "266",
+     "chi_tieu": "Dự phòng đầu tư nắm giữ đến ngày đáo hạn dài hạn (*)",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "270",
+     "chi_tieu": "Tài sản dài hạn khác",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "271,272,273,274",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "271",
+     "chi_tieu": "Chi phí chờ phân bổ dài hạn",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "272",
+     "chi_tieu": "Tài sản thuế thu nhập hoãn lại",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "243:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "273",
+     "chi_tieu": "Thiết bị, vật tư, phụ tùng thay thế dài hạn",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "274",
+     "chi_tieu": "Tài sản dài hạn khác",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "2288:DU_NO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "280",
+     "chi_tieu": "TỔNG CỘNG TÀI SẢN",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "100,200",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "",
+     "chi_tieu": "NGUỒN VỐN",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "300",
+     "chi_tieu": "NỢ PHẢI TRẢ",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "310,330",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "310",
+     "chi_tieu": "Nợ ngắn hạn",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "311,312,313,314,315,316,317,318,319,320,321,322,323,324,325",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "311",
+     "chi_tieu": "Phải trả người bán ngắn hạn",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "331:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "312",
+     "chi_tieu": "Người mua trả tiền trước ngắn hạn",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "131:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "313",
+     "chi_tieu": "Phải trả cổ tức, lợi nhuận",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "332:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "314",
+     "chi_tieu": "Thuế và các khoản phải nộp Nhà nước ngắn hạn",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "333:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "315",
+     "chi_tieu": "Phải trả người lao động",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "334:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "316",
+     "chi_tieu": "Chi phí phải trả ngắn hạn",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "335:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "317",
+     "chi_tieu": "Phải trả nội bộ ngắn hạn",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "3362:DU_CO,3363:DU_CO,3368:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "318",
+     "chi_tieu": "Phải trả theo tiến độ hợp đồng xây dựng",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "337:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "319",
+     "chi_tieu": "Doanh thu chờ phân bổ ngắn hạn",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "3387:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "320",
+     "chi_tieu": "Phải trả ngắn hạn khác",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "3381:DU_CO,3382:DU_CO,3383:DU_CO,3384:DU_CO,3386:DU_CO,3388:DU_CO,3389:DU_CO,1388:DU_CO,344:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "321",
+     "chi_tieu": "Vay và nợ thuê tài chính ngắn hạn",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "341:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "322",
+     "chi_tieu": "Dự phòng phải trả ngắn hạn",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "352:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "323",
+     "chi_tieu": "Quỹ khen thưởng, phúc lợi",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "353:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "324",
+     "chi_tieu": "Quỹ bình ổn giá",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "357:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "325",
+     "chi_tieu": "Giao dịch mua bán lại trái phiếu Chính phủ",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "171:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "330",
+     "chi_tieu": "Nợ dài hạn",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "331,332,333,334,335,336,337,338,339,340,341,342,343,344",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "331",
+     "chi_tieu": "Phải trả người bán dài hạn",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "332",
+     "chi_tieu": "Người mua trả tiền trước dài hạn",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "333",
+     "chi_tieu": "Thuế và các khoản phải nộp Nhà nước dài hạn",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "334",
+     "chi_tieu": "Chi phí phải trả dài hạn",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "335",
+     "chi_tieu": "Phải trả nội bộ về vốn kinh doanh",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "3361:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "336",
+     "chi_tieu": "Phải trả nội bộ dài hạn",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "337",
+     "chi_tieu": "Doanh thu chờ phân bổ dài hạn",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "338",
+     "chi_tieu": "Phải trả dài hạn khác",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "339",
+     "chi_tieu": "Vay và nợ thuê tài chính dài hạn",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "340",
+     "chi_tieu": "Trái phiếu chuyển đổi",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "3432:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "341",
+     "chi_tieu": "Cổ phiếu ưu đãi",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "342",
+     "chi_tieu": "Thuế thu nhập hoãn lại phải trả",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "347:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "343",
+     "chi_tieu": "Dự phòng phải trả dài hạn",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "344",
+     "chi_tieu": "Quỹ phát triển khoa học và công nghệ",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "356:DU_CO",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "400",
+     "chi_tieu": "VỐN CHỦ SỞ HỮU",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "411,412,413,414,415,416,417,418,419,420",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "411",
+     "chi_tieu": "Vốn góp của chủ sở hữu",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "411a,411b",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "411a",
+     "chi_tieu": "Cổ phiếu phổ thông có quyền biểu quyết",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "41111",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "411b",
+     "chi_tieu": "Cổ phiếu ưu đãi",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "41112",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "412",
+     "chi_tieu": "Thặng dư vốn",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "4112",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "413",
+     "chi_tieu": "Quyền chọn chuyển đổi trái phiếu",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "4113",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "414",
+     "chi_tieu": "Vốn khác của chủ sở hữu",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "4118",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "415",
+     "chi_tieu": "Cổ phiếu mua lại của chính mình (*)",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "-419:DU_NO",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "416",
+     "chi_tieu": "Chênh lệch đánh giá lại tài sản",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "412",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "417",
+     "chi_tieu": "Chênh lệch tỷ giá hối đoái",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "413",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "418",
+     "chi_tieu": "Quỹ đầu tư phát triển",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "414",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "419",
+     "chi_tieu": "Quỹ khác thuộc vốn chủ sở hữu",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "418",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "420",
+     "chi_tieu": "Lợi nhuận sau thuế chưa phân phối",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "420a,420b",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "420a",
+     "chi_tieu": "Lợi nhuận sau thuế chưa phân phối lũy kế đến cuối kỳ trước",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "4211",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "420b",
+     "chi_tieu": "Lợi nhuận sau thuế chưa phân phối kỳ này",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "4212,-5,-6,-7,-8,-9",
+     "sign": "+",
+     "indent": 2,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "440",
+     "chi_tieu": "TỔNG CỘNG NGUỒN VỐN",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "300,400",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    }
+   ]
+  },
+  {
+   "template_name": "B02-DN TT99",
+   "statement_type": "B02-DN",
+   "circular": "TT99",
+   "title": "Báo cáo kết quả hoạt động kinh doanh",
+   "description": "Báo cáo kết quả hoạt động kinh doanh (B02-DN) theo Thông tư 99/2025/TT-BTC, 21 chỉ tiêu mã 01→71 (phát sinh trong kỳ, loại trừ chứng từ kết chuyển qua TK 911). Điểm mới: mã 21 'Lãi/lỗ từ hoạt động bán, thanh lý bất động sản đầu tư' — cần tách chi tiết từ TK 711/811 nên để 'Nhập tay'; mã 24 'Chi phí đi vay' là chi tiết trong TK 635 nên để 'Nhập tay'. Công thức mã 30 theo TT99: 30 = 20 + 21 + 22 - (23 + 25 + 26). Tổng hợp từ nguồn thứ cấp (ketoanthienung.net, phanmemtl.vn, amis.misa.vn, fastca.vn...); thuvienphapluat.vn chặn truy cập nên CHƯA đối chiếu được nguyên văn Phụ lục IV Thông tư 99/2025/TT-BTC. DRAFT — cần kế toán trưởng xác nhận",
+   "lines": [
+    {
+     "ma_so": "01",
+     "chi_tieu": "Doanh thu bán hàng và cung cấp dịch vụ",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "511:DU_CO",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "02",
+     "chi_tieu": "Các khoản giảm trừ doanh thu",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "521:DU_NO",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "10",
+     "chi_tieu": "Doanh thu thuần về bán hàng và cung cấp dịch vụ",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "01,-02",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "11",
+     "chi_tieu": "Giá vốn hàng bán",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "632:DU_NO",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "20",
+     "chi_tieu": "Lợi nhuận gộp về bán hàng và cung cấp dịch vụ",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "10,-11",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "21",
+     "chi_tieu": "Lãi/lỗ từ hoạt động bán, thanh lý bất động sản đầu tư",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "22",
+     "chi_tieu": "Doanh thu hoạt động tài chính",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "515:DU_CO",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "23",
+     "chi_tieu": "Chi phí tài chính",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "635:DU_NO",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "24",
+     "chi_tieu": "Trong đó: Chi phí đi vay",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "25",
+     "chi_tieu": "Chi phí bán hàng",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "641:DU_NO",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "26",
+     "chi_tieu": "Chi phí quản lý doanh nghiệp",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "642:DU_NO",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "30",
+     "chi_tieu": "Lợi nhuận thuần từ hoạt động kinh doanh",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "20,21,22,-23,-25,-26",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "31",
+     "chi_tieu": "Thu nhập khác",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "711:DU_CO",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "32",
+     "chi_tieu": "Chi phí khác",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "811:DU_NO",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "40",
+     "chi_tieu": "Lợi nhuận khác",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "31,-32",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "50",
+     "chi_tieu": "Tổng lợi nhuận kế toán trước thuế",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "30,40",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "51",
+     "chi_tieu": "Chi phí thuế thu nhập doanh nghiệp hiện hành",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "8211:DU_NO",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "52",
+     "chi_tieu": "Chi phí thuế thu nhập doanh nghiệp hoãn lại",
+     "thuyet_minh": "",
+     "formula_type": "Số dư TK",
+     "expression": "8212:DU_NO",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "60",
+     "chi_tieu": "Lợi nhuận sau thuế thu nhập doanh nghiệp",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "50,-51,-52",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "70",
+     "chi_tieu": "Lãi cơ bản trên cổ phiếu",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "71",
+     "chi_tieu": "Lãi suy giảm trên cổ phiếu",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 0
+    }
+   ]
+  },
+  {
+   "template_name": "B03-DN TT99 Truc Tiep",
+   "statement_type": "B03-DN",
+   "circular": "TT99",
+   "title": "Báo cáo lưu chuyển tiền tệ (phương pháp trực tiếp)",
+   "description": "Báo cáo lưu chuyển tiền tệ (B03-DN) theo phương pháp trực tiếp, Thông tư 99/2025/TT-BTC, 27 chỉ tiêu. Các dòng chi tiết (01-07, 21-27, 31-36, 60, 61) cần phân tích đối ứng phát sinh TK tiền (111/112/113) theo từng nội dung thu/chi — không suy được từ tổng phát sinh GL theo TK thuần túy nên để 'Nhập tay' (dòng chi trả nhập số ÂM); các dòng tổng (20, 30, 40, 50, 70) dùng 'Tổng mã số'. Điểm mới TT99: mã 04 đổi tên 'Tiền lãi vay đã trả' → 'Chi phí đi vay đã trả'. Tổng hợp từ nguồn thứ cấp (ketoanthienung.net, phanmemtl.vn, amis.misa.vn, fastca.vn...); thuvienphapluat.vn chặn truy cập nên CHƯA đối chiếu được nguyên văn Phụ lục IV Thông tư 99/2025/TT-BTC. DRAFT — cần kế toán trưởng xác nhận",
+   "lines": [
+    {
+     "ma_so": "",
+     "chi_tieu": "I. LƯU CHUYỂN TIỀN TỪ HOẠT ĐỘNG KINH DOANH",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "01",
+     "chi_tieu": "Tiền thu từ bán hàng, cung cấp dịch vụ và doanh thu khác",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "02",
+     "chi_tieu": "Tiền chi trả cho người cung cấp hàng hóa, dịch vụ",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "03",
+     "chi_tieu": "Tiền chi trả cho người lao động",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "04",
+     "chi_tieu": "Chi phí đi vay đã trả",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "05",
+     "chi_tieu": "Thuế thu nhập doanh nghiệp đã nộp",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "06",
+     "chi_tieu": "Tiền thu khác từ hoạt động kinh doanh",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "07",
+     "chi_tieu": "Tiền chi khác cho hoạt động kinh doanh",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "20",
+     "chi_tieu": "Lưu chuyển tiền thuần từ hoạt động kinh doanh",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "01,02,03,04,05,06,07",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "",
+     "chi_tieu": "II. LƯU CHUYỂN TIỀN TỪ HOẠT ĐỘNG ĐẦU TƯ",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "21",
+     "chi_tieu": "Tiền chi để mua sắm, xây dựng tài sản cố định và các tài sản dài hạn khác",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "22",
+     "chi_tieu": "Tiền thu từ thanh lý, nhượng bán tài sản cố định và các tài sản dài hạn khác",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "23",
+     "chi_tieu": "Tiền chi cho vay, mua các công cụ nợ của đơn vị khác",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "24",
+     "chi_tieu": "Tiền thu hồi cho vay, bán lại các công cụ nợ của đơn vị khác",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "25",
+     "chi_tieu": "Tiền chi đầu tư góp vốn vào đơn vị khác",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "26",
+     "chi_tieu": "Tiền thu hồi đầu tư góp vốn vào đơn vị khác",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "27",
+     "chi_tieu": "Tiền thu lãi cho vay, cổ tức và lợi nhuận được chia",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "30",
+     "chi_tieu": "Lưu chuyển tiền thuần từ hoạt động đầu tư",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "21,22,23,24,25,26,27",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "",
+     "chi_tieu": "III. LƯU CHUYỂN TIỀN TỪ HOẠT ĐỘNG TÀI CHÍNH",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "31",
+     "chi_tieu": "Tiền thu từ phát hành cổ phiếu, nhận vốn góp của chủ sở hữu",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "32",
+     "chi_tieu": "Tiền trả lại vốn góp cho các chủ sở hữu, mua lại cổ phiếu của doanh nghiệp đã phát hành",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "33",
+     "chi_tieu": "Tiền thu từ đi vay",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "34",
+     "chi_tieu": "Tiền trả nợ gốc vay",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "35",
+     "chi_tieu": "Tiền trả nợ gốc thuê tài chính",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "36",
+     "chi_tieu": "Cổ tức, lợi nhuận đã trả cho chủ sở hữu",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 1,
+     "is_bold": 0
+    },
+    {
+     "ma_so": "40",
+     "chi_tieu": "Lưu chuyển tiền thuần từ hoạt động tài chính",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "31,32,33,34,35,36",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "50",
+     "chi_tieu": "Lưu chuyển tiền thuần trong kỳ",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "20,30,40",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "60",
+     "chi_tieu": "Tiền và tương đương tiền đầu kỳ",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "61",
+     "chi_tieu": "Ảnh hưởng của thay đổi tỷ giá hối đoái quy đổi ngoại tệ",
+     "thuyet_minh": "",
+     "formula_type": "Nhập tay",
+     "expression": "",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    },
+    {
+     "ma_so": "70",
+     "chi_tieu": "Tiền và tương đương tiền cuối kỳ",
+     "thuyet_minh": "",
+     "formula_type": "Tổng mã số",
+     "expression": "50,60,61",
+     "sign": "+",
+     "indent": 0,
+     "is_bold": 1
+    }
+   ]
+  }
+ ]
+}

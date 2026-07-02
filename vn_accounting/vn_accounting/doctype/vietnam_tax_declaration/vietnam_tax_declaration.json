@@ -1,0 +1,505 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Tax Declaration",
+ "module": "VN Accounting",
+ "custom": 0,
+ "istable": 0,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "is_submittable": 1,
+ "autoname": "TK01-.YYYY.-.#####",
+ "track_changes": 1,
+ "search_fields": "company,fiscal_year_number,period_number,status",
+ "description": "Tờ khai thuế GTGT mẫu 01/GTGT (Thông tư 80/2021/TT-BTC) kèm 2 bảng kê mua vào/bán ra. Tờ khai chỉ là hồ sơ kê khai — KHÔNG sinh bút toán khi ghi sổ. Chỉ tiêu [39a], [40a]-[43] dựng theo mẫu 01/GTGT TT80/2021 do BA chưa quan sát đủ. DRAFT — cần kế toán trưởng xác nhận",
+ "field_order": [
+  "section_basic",
+  "company",
+  "declaration_type",
+  "status",
+  "column_break_basic1",
+  "period_type",
+  "fiscal_year_number",
+  "period_number",
+  "column_break_basic2",
+  "from_date",
+  "to_date",
+  "section_taxpayer",
+  "taxpayer_name",
+  "tax_id",
+  "column_break_taxpayer",
+  "is_first_time",
+  "amendment_no",
+  "section_registers",
+  "purchase_register",
+  "sales_register",
+  "section_ct_general",
+  "ct21",
+  "ct22",
+  "section_ct_purchase",
+  "ct23",
+  "ct24",
+  "ct25",
+  "section_ct_sales",
+  "ct26",
+  "ct27",
+  "ct28",
+  "ct29",
+  "ct30",
+  "ct31",
+  "ct32",
+  "ct33",
+  "ct32a",
+  "ct34",
+  "ct35",
+  "section_ct_summary",
+  "ct36",
+  "ct37",
+  "ct38",
+  "ct39a",
+  "column_break_summary",
+  "ct40a",
+  "ct40b",
+  "ct40",
+  "ct41",
+  "ct42",
+  "ct43",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_basic",
+   "fieldtype": "Section Break",
+   "label": "Thông tin tờ khai"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Công ty",
+   "options": "Company",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "declaration_type",
+   "fieldtype": "Select",
+   "label": "Mẫu tờ khai",
+   "options": "01/GTGT",
+   "default": "01/GTGT",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "MVP chỉ hỗ trợ 01/GTGT — Tờ khai thuế GTGT khấu trừ. Khung mở rộng 03/TNDN, 05/QTT-TNCN: BA CHƯA ĐỦ DỮ LIỆU field chi tiết."
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Trạng thái",
+   "options": "Nháp\nĐã nộp",
+   "default": "Nháp",
+   "read_only": 1,
+   "no_copy": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "column_break_basic1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "period_type",
+   "fieldtype": "Select",
+   "label": "Kỳ tính thuế theo",
+   "options": "Tháng\nQuý",
+   "default": "Tháng",
+   "reqd": 1
+  },
+  {
+   "fieldname": "fiscal_year_number",
+   "fieldtype": "Int",
+   "label": "Năm",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "period_number",
+   "fieldtype": "Int",
+   "label": "Kỳ",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "Theo Tháng: nhập 1-12. Theo Quý: nhập 1-4."
+  },
+  {
+   "fieldname": "column_break_basic2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "from_date",
+   "fieldtype": "Date",
+   "label": "Từ ngày",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Tự tính từ kỳ tính thuế khi lưu."
+  },
+  {
+   "fieldname": "to_date",
+   "fieldtype": "Date",
+   "label": "Đến ngày",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "section_taxpayer",
+   "fieldtype": "Section Break",
+   "label": "Người nộp thuế"
+  },
+  {
+   "fieldname": "taxpayer_name",
+   "fieldtype": "Data",
+   "label": "[04] Tên người nộp thuế",
+   "fetch_from": "company.company_name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "tax_id",
+   "fieldtype": "Data",
+   "label": "[05] Mã số thuế",
+   "fetch_from": "company.tax_id",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_taxpayer",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "is_first_time",
+   "fieldtype": "Check",
+   "label": "[02] Lần đầu",
+   "default": "1"
+  },
+  {
+   "fieldname": "amendment_no",
+   "fieldtype": "Int",
+   "label": "[03] Bổ sung lần thứ",
+   "depends_on": "eval:!doc.is_first_time"
+  },
+  {
+   "fieldname": "section_registers",
+   "fieldtype": "Section Break",
+   "label": "Phụ lục bảng kê hóa đơn"
+  },
+  {
+   "fieldname": "purchase_register",
+   "fieldtype": "Table",
+   "label": "Bảng kê hóa đơn HHDV mua vào (BKMV 01-2/GTGT)",
+   "options": "Vietnam VAT Purchase Register Line",
+   "description": "Đổ tự động từ Hóa đơn mua hàng (Purchase Invoice) đã ghi sổ trong kỳ bằng nút Lấy dữ liệu hóa đơn trong kỳ; cho phép sửa/bổ sung tay."
+  },
+  {
+   "fieldname": "sales_register",
+   "fieldtype": "Table",
+   "label": "Bảng kê hóa đơn HHDV bán ra (BKBR 01-1/GTGT)",
+   "options": "Vietnam VAT Sales Register Line",
+   "description": "Đổ tự động từ Hóa đơn bán hàng (Sales Invoice) đã ghi sổ trong kỳ; cho phép sửa/bổ sung tay."
+  },
+  {
+   "fieldname": "section_ct_general",
+   "fieldtype": "Section Break",
+   "label": "Chỉ tiêu [21] - [22]"
+  },
+  {
+   "fieldname": "ct21",
+   "fieldtype": "Check",
+   "label": "[21] Không phát sinh hoạt động mua, bán trong kỳ",
+   "default": "0"
+  },
+  {
+   "fieldname": "ct22",
+   "fieldtype": "Currency",
+   "label": "[22] Thuế GTGT còn được khấu trừ kỳ trước chuyển sang",
+   "options": "Company:company:default_currency",
+   "description": "Nhập tay theo chỉ tiêu [43] của tờ khai kỳ trước."
+  },
+  {
+   "fieldname": "section_ct_purchase",
+   "fieldtype": "Section Break",
+   "label": "I. Hàng hóa, dịch vụ mua vào trong kỳ"
+  },
+  {
+   "fieldname": "ct23",
+   "fieldtype": "Currency",
+   "label": "[23] Giá trị của HHDV mua vào",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "description": "Tự tính = tổng Giá trị chưa thuế trên bảng kê mua vào."
+  },
+  {
+   "fieldname": "ct24",
+   "fieldtype": "Currency",
+   "label": "[24] Thuế GTGT của HHDV mua vào",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "description": "Tự tính = tổng Thuế GTGT trên bảng kê mua vào."
+  },
+  {
+   "fieldname": "ct25",
+   "fieldtype": "Currency",
+   "label": "[25] Thuế GTGT của HHDV mua vào được khấu trừ kỳ này",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "description": "Mặc định = [24] (coi toàn bộ thuế mua vào đủ điều kiện khấu trừ). DRAFT — cần kế toán trưởng xác nhận"
+  },
+  {
+   "fieldname": "section_ct_sales",
+   "fieldtype": "Section Break",
+   "label": "II. Hàng hóa, dịch vụ bán ra trong kỳ"
+  },
+  {
+   "fieldname": "ct26",
+   "fieldtype": "Currency",
+   "label": "[26] HHDV bán ra không chịu thuế GTGT (giá trị)",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "ct27",
+   "fieldtype": "Currency",
+   "label": "[27] HHDV bán ra chịu thuế GTGT ([27]=[29]+[30]+[32]+[32a])",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "ct28",
+   "fieldtype": "Currency",
+   "label": "[28] Thuế GTGT của HHDV bán ra chịu thuế ([28]=[31]+[33])",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "ct29",
+   "fieldtype": "Currency",
+   "label": "[29] HHDV bán ra chịu thuế suất 0% (giá trị)",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "ct30",
+   "fieldtype": "Currency",
+   "label": "[30] HHDV bán ra chịu thuế suất 5% (giá trị)",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "ct31",
+   "fieldtype": "Currency",
+   "label": "[31] Thuế GTGT của HHDV bán ra chịu thuế suất 5%",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "ct32",
+   "fieldtype": "Currency",
+   "label": "[32] HHDV bán ra chịu thuế suất 10% (giá trị)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "description": "Gồm cả hóa đơn thuế suất giảm 8% (Nghị quyết giảm thuế GTGT) — kê tại nhóm 10% kèm phụ lục giảm thuế. DRAFT — cần kế toán trưởng xác nhận"
+  },
+  {
+   "fieldname": "ct33",
+   "fieldtype": "Currency",
+   "label": "[33] Thuế GTGT của HHDV bán ra chịu thuế suất 10%",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "description": "Gồm cả thuế của hóa đơn thuế suất giảm 8%. DRAFT — cần kế toán trưởng xác nhận"
+  },
+  {
+   "fieldname": "ct32a",
+   "fieldtype": "Currency",
+   "label": "[32a] HHDV bán ra không tính thuế (giá trị)",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "ct34",
+   "fieldtype": "Currency",
+   "label": "[34] Tổng doanh thu của HHDV bán ra ([34]=[26]+[27])",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "ct35",
+   "fieldtype": "Currency",
+   "label": "[35] Tổng thuế GTGT của HHDV bán ra ([35]=[28])",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_ct_summary",
+   "fieldtype": "Section Break",
+   "label": "III - VI. Xác định nghĩa vụ thuế GTGT phải nộp trong kỳ"
+  },
+  {
+   "fieldname": "ct36",
+   "fieldtype": "Currency",
+   "label": "[36] Thuế GTGT phát sinh trong kỳ ([36]=[35]-[25])",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "ct37",
+   "fieldtype": "Currency",
+   "label": "[37] Điều chỉnh giảm thuế GTGT còn được khấu trừ của các kỳ trước",
+   "options": "Company:company:default_currency",
+   "description": "Nhập tay khi có tờ khai bổ sung điều chỉnh kỳ trước."
+  },
+  {
+   "fieldname": "ct38",
+   "fieldtype": "Currency",
+   "label": "[38] Điều chỉnh tăng thuế GTGT còn được khấu trừ của các kỳ trước",
+   "options": "Company:company:default_currency",
+   "description": "Nhập tay khi có tờ khai bổ sung điều chỉnh kỳ trước."
+  },
+  {
+   "fieldname": "ct39a",
+   "fieldtype": "Currency",
+   "label": "[39a] Thuế GTGT nhận bàn giao được khấu trừ trong kỳ",
+   "options": "Company:company:default_currency",
+   "description": "Nhập tay. Chỉ tiêu theo mẫu 01/GTGT TT80/2021, BA không quan sát được. DRAFT — cần kế toán trưởng xác nhận"
+  },
+  {
+   "fieldname": "column_break_summary",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "ct40a",
+   "fieldtype": "Currency",
+   "label": "[40a] Thuế GTGT phải nộp của hoạt động SXKD trong kỳ ([40a]=[36]-[22]+[37]-[38]-[39a] nếu ≥ 0)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "description": "Công thức theo mẫu 01/GTGT TT80/2021 (BA chỉ ghi nhận [40]=[40a]-[40b]). DRAFT — cần kế toán trưởng xác nhận"
+  },
+  {
+   "fieldname": "ct40b",
+   "fieldtype": "Currency",
+   "label": "[40b] Thuế GTGT mua vào của dự án đầu tư được bù trừ với thuế GTGT phải nộp của hoạt động SXKD cùng kỳ",
+   "options": "Company:company:default_currency",
+   "description": "Nhập tay, không vượt quá [40a]."
+  },
+  {
+   "fieldname": "ct40",
+   "fieldtype": "Currency",
+   "label": "[40] Thuế GTGT còn phải nộp trong kỳ ([40]=[40a]-[40b])",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "ct41",
+   "fieldtype": "Currency",
+   "label": "[41] Thuế GTGT chưa khấu trừ hết kỳ này (nếu [36]-[22]+[37]-[38]-[39a] < 0)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "description": "Công thức theo mẫu 01/GTGT TT80/2021. DRAFT — cần kế toán trưởng xác nhận"
+  },
+  {
+   "fieldname": "ct42",
+   "fieldtype": "Currency",
+   "label": "[42] Thuế GTGT đề nghị hoàn",
+   "options": "Company:company:default_currency",
+   "description": "Nhập tay, không vượt quá [41]. MISA còn tách [42a]/[42b] theo TK 1331/1332 — chưa dựng ở MVP. DRAFT — cần kế toán trưởng xác nhận"
+  },
+  {
+   "fieldname": "ct43",
+   "fieldtype": "Currency",
+   "label": "[43] Thuế GTGT còn được khấu trừ chuyển kỳ sau ([43]=[41]-[42])",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "description": "Chuyển sang chỉ tiêu [22] của tờ khai kỳ sau."
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Sửa đổi từ tờ khai",
+   "options": "Vietnam Tax Declaration",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam Chief Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam General Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1
+  },
+  {
+   "role": "Vietnam Tax Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1
+  },
+  {
+   "role": "Vietnam Purchase Accountant",
+   "read": 1,
+   "print": 1,
+   "report": 1
+  },
+  {
+   "role": "Vietnam Sales Accountant",
+   "read": 1,
+   "print": 1,
+   "report": 1
+  }
+ ],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "links": [],
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

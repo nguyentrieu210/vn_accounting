@@ -1,0 +1,119 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Financial Statement Template",
+ "module": "VN Accounting",
+ "custom": 0,
+ "istable": 0,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "autoname": "field:template_name",
+ "description": "Mẫu báo cáo tài chính data-driven: ánh xạ mã số chỉ tiêu ↔ tài khoản kế toán VN, đổi được khi đổi Thông tư (TT200 → TT99/TT133) mà không sửa code. DRAFT — cần kế toán trưởng xác nhận.",
+ "field_order": [
+  "template_name",
+  "statement_type",
+  "circular",
+  "is_default",
+  "description",
+  "section_lines",
+  "lines"
+ ],
+ "fields": [
+  {
+   "fieldname": "template_name",
+   "fieldtype": "Data",
+   "label": "Tên mẫu",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "statement_type",
+   "fieldtype": "Select",
+   "label": "Loại báo cáo",
+   "options": "B01-DN\nB02-DN\nB03-DN",
+   "description": "B01-DN: Bảng cân đối kế toán; B02-DN: Báo cáo kết quả hoạt động kinh doanh; B03-DN: Báo cáo lưu chuyển tiền tệ",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "circular",
+   "fieldtype": "Select",
+   "label": "Thông tư áp dụng",
+   "options": "TT200\nTT99\nTT133",
+   "default": "TT200",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "is_default",
+   "fieldtype": "Check",
+   "label": "Mẫu mặc định",
+   "default": "0",
+   "description": "Mẫu được chọn tự động khi chạy báo cáo nếu người dùng không chọn mẫu. Mỗi loại báo cáo chỉ có 1 mẫu mặc định."
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Mô tả"
+  },
+  {
+   "fieldname": "section_lines",
+   "fieldtype": "Section Break",
+   "label": "Danh sách chỉ tiêu"
+  },
+  {
+   "fieldname": "lines",
+   "fieldtype": "Table",
+   "label": "Chỉ tiêu",
+   "options": "Vietnam Financial Statement Template Line",
+   "reqd": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam Chief Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam General Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  }
+ ],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

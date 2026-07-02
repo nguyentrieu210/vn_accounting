@@ -1,0 +1,11 @@
+{
+  "name": "vn_accounting",
+  "version": "0.0.1",
+  "private": true,
+  "description": "SPA frontend build orchestrator — bench build đọc file này và chạy script build",
+  "scripts": {
+    "postinstall": "cd frontend && npm install",
+    "dev": "cd frontend && npm run dev",
+    "build": "cd frontend && npm run build"
+  }
+}

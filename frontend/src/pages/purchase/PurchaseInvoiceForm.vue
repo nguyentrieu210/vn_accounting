@@ -1,0 +1,366 @@
+<script setup>
+// 14 Chứng từ mua hàng gộp — port pixel-faithful từ design dòng 1993-2213
+// WIRE THẬT: Cất -> insertDoc('Purchase Invoice') + taxes từ Purchase Taxes and Charges Template thật;
+// "Thanh toán ngay" -> ghi sổ PI rồi tạo + ghi sổ Payment Entry (Pay) đối trừ (2 chứng từ);
+// Kho thật getList('Warehouse'); tổng tiền hiển thị từ server sau khi Cất.
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { insertDoc, submitDoc, toast } from '../../api.js'
+import PurchaseDebitTab from './PurchaseDebitTab.vue'
+import PurchaseStockTab from './PurchaseStockTab.vue'
+import PurchaseEInvoiceTab from './PurchaseEInvoiceTab.vue'
+import {
+  fmt, toISO, todayDMY, addDaysDMY, resolveCompany,
+  loadWarehouses, loadTaxTemplates, templateForRate, taxesFromTemplate,
+  createInstantPayment
+} from './purchaseUtils.js'
+
+const emit = defineEmits(['close', 'saved'])
+const router = useRouter()
+
+// Dropdown loại mua hàng (design dòng 2011-2016; nhãn tĩnh hợp lệ)
+const LOAI_OPTS = ['1. Mua hàng hóa trong nước', '2. Mua hàng nhập khẩu', '3. Mua dịch vụ', '4. Mua hàng có hóa đơn sau']
+
+const form = reactive({
+  loai: '1. Mua hàng hóa trong nước',
+  pay: 'chua', // 'chua' | 'ngay'
+  payMethod: 'tm', // 'tm' | 'ck' (UNC)
+  kiemNhap: true,
+  kemHD: true,
+  tab: 'ct',
+  company: '',
+  ncc: '',
+  nccTen: '',
+  nccMst: '',
+  soCT: '',
+  dienGiai: '',
+  ngayHT: todayDMY(),
+  hanTT: addDaysDMY(todayDMY(), 30),
+  soPhieuNhap: '',
+  khoNhap: '',
+  ngayNhap: todayDMY(),
+  hdMauSo: '1',
+  hdKyHieu: '',
+  hdSo: '',
+  hdNgay: todayDMY(),
+  hdMaTC: '',
+  defaultWarehouse: '',
+  rows: [{ ma: '', ten: '', kho: '', sl: 1, gia: 0, vat: 8 }]
+})
+
+const menuOpen = ref(null) // 'loai' | 'save' | null
+const saving = ref(false)
+
+const boot = reactive({ state: 'loading', error: '' })
+const warehouses = ref([])
+const taxTemplates = ref([])
+const serverResult = ref(null)
+
+async function init() {
+  boot.state = 'loading'
+  boot.error = ''
+  try {
+    form.company = await resolveCompany()
+    if (!form.company) throw new Error('Chưa có Công ty nào trên hệ thống')
+    const [whs, tpls] = await Promise.all([
+      loadWarehouses(form.company),
+      loadTaxTemplates('Purchase Taxes and Charges Template', form.company)
+    ])
+    warehouses.value = whs || []
+    taxTemplates.value = tpls || []
+    form.defaultWarehouse = warehouses.value.length ? warehouses.value[0].name : ''
+    form.khoNhap = form.defaultWarehouse
+    form.rows.forEach((r) => { if (!r.kho) r.kho = form.defaultWarehouse })
+    boot.state = 'ready'
+  } catch (e) {
+    boot.state = 'error'
+    boot.error = 'Không tải được Kho / mẫu thuế của công ty: ' + (e.message || 'lỗi không xác định')
+  }
+}
+onMounted(init)
+
+const tabs = computed(() => {
+  const t = [{ k: 'ct', label: 'Chứng từ mua hàng', badge: false, badgeTxt: '' }]
+  if (form.kiemNhap) t.push({ k: 'nhap', label: 'Phiếu nhập', badge: false, badgeTxt: '' })
+  if (form.kemHD) t.push({ k: 'hoadon', label: 'Hóa đơn đầu vào', badge: true, badgeTxt: 'NHẬP TAY' })
+  return t
+})
+const activeTab = computed(() => (tabs.value.some((t) => t.k === form.tab) ? form.tab : 'ct'))
+
+const tongHang = computed(() => form.rows.reduce((a, r) => a + r.sl * r.gia, 0))
+const tongThue = computed(() => form.rows.reduce((a, r) => a + Math.round((r.sl * r.gia * r.vat) / 100), 0))
+
+function chonLoai(l) {
+  form.loai = l
+  menuOpen.value = null
+}
+function setPayChua() {
+  form.pay = 'chua'
+}
+function setPayNgay() {
+  form.pay = 'ngay'
+  toast('Thanh toán ngay — ghi sổ chứng từ và tạo Phiếu chi thật khi Cất', 'info')
+}
+function toggleNhap() {
+  form.kiemNhap = !form.kiemNhap
+  if (!form.kiemNhap && form.tab === 'nhap') form.tab = 'ct'
+  toast(form.kiemNhap ? 'Đã bật tab Phiếu nhập — kiêm phiếu nhập kho' : 'Đã tắt kiêm phiếu nhập', 'info')
+}
+function toggleHD() {
+  form.kemHD = !form.kemHD
+  if (!form.kemHD && form.tab === 'hoadon') form.tab = 'ct'
+  toast(form.kemHD ? 'Đã bật tab Hóa đơn đầu vào' : 'Đã tắt nhận kèm hóa đơn', 'info')
+}
+function goQuyTrinh() {
+  router.push('/quy-trinh/mua-hang')
+}
+function huy() {
+  emit('close')
+}
+
+async function doSave() {
+  if (boot.state === 'error') {
+    toast('Chưa tải được Kho / mẫu thuế — bấm "Thử lại" ở đầu form trước khi Cất', 'warning')
+    return null
+  }
+  if (boot.state === 'loading') {
+    toast('Đang tải danh mục Kho / mẫu thuế — chờ trong giây lát', 'info')
+    return null
+  }
+  if (!form.ncc.trim()) {
+    toast('Chưa nhập mã nhà cung cấp', 'warning')
+    return null
+  }
+  const items = form.rows
+    .filter((r) => r.ma && r.ma.trim())
+    .map((r) => {
+      const it = { item_code: r.ma.trim(), qty: r.sl, rate: r.gia }
+      if (form.kiemNhap) it.warehouse = r.kho || form.defaultWarehouse
+      return it
+    })
+  if (!items.length) {
+    toast('Chứng từ chưa có dòng hàng hóa nào', 'warning')
+    return null
+  }
+  if (form.kiemNhap && items.some((it) => !it.warehouse)) {
+    toast('Công ty chưa có Kho — tạo Kho trong Danh mục trước khi kiêm phiếu nhập', 'warning')
+    return null
+  }
+  const rates = [...new Set(form.rows.filter((r) => r.ma && r.ma.trim()).map((r) => Number(r.vat) || 0))]
+  if (rates.length > 1) {
+    toast('Các dòng có %VAT khác nhau — ERPNext gắn 1 mẫu thuế cho cả chứng từ, hãy tách chứng từ theo thuế suất', 'warning')
+    return null
+  }
+  const vatRate = rates[0]
+  const tpl = templateForRate(taxTemplates.value, vatRate)
+  if (vatRate > 0 && !tpl) {
+    toast(`Không có mẫu "Thuế GTGT đầu vào ${vatRate}%" cho công ty — kiểm tra thiết lập thuế`, 'danger')
+    return null
+  }
+
+  const doc = {
+    doctype: 'Purchase Invoice',
+    company: form.company,
+    supplier: form.ncc.trim(),
+    set_posting_time: 1,
+    posting_date: toISO(form.ngayHT),
+    due_date: toISO(form.hanTT),
+    update_stock: form.kiemNhap ? 1 : 0,
+    remarks: form.dienGiai,
+    items
+  }
+  if (form.kemHD) {
+    // Custom fields Purchase Invoice từ vn_accounting/setup/fields_buy_sell.py
+    doc.vn_einvoice_form_no = form.hdMauSo
+    doc.vn_einvoice_serial = form.hdKyHieu
+    if (form.hdSo) {
+      doc.vn_einvoice_number = form.hdSo
+      // ERPNext yêu cầu bill_no/bill_date khi có hóa đơn NCC (chống trùng)
+      doc.bill_no = form.hdSo
+    }
+    if (form.hdNgay) {
+      doc.vn_einvoice_date = toISO(form.hdNgay)
+      doc.bill_date = toISO(form.hdNgay)
+    }
+    if (form.hdMaTC) doc.vn_einvoice_lookup_code = form.hdMaTC
+  }
+  saving.value = true
+  try {
+    if (tpl) {
+      doc.taxes_and_charges = tpl.name
+      doc.taxes = await taxesFromTemplate('Purchase Taxes and Charges Template', tpl.name)
+    }
+    let saved = await insertDoc(doc)
+    const name = saved.name
+    form.soCT = name
+    serverResult.value = {
+      name,
+      net_total: Number(saved.net_total) || 0,
+      total_taxes: Number(saved.total_taxes_and_charges) || 0,
+      grand_total: Number(saved.grand_total) || 0,
+      payment: null,
+      paymentError: ''
+    }
+    if (form.pay === 'ngay') {
+      try {
+        saved = await submitDoc(saved)
+        const pe = await createInstantPayment({
+          company: form.company,
+          direction: 'pay',
+          party: form.ncc.trim(),
+          amount: Number(saved.grand_total) || 0,
+          method: form.payMethod,
+          refDoctype: 'Purchase Invoice',
+          refName: name,
+          outstanding: saved.outstanding_amount != null ? Number(saved.outstanding_amount) : null,
+          postingDate: toISO(form.ngayHT)
+        })
+        serverResult.value.payment = pe.name
+        toast(`Đã ghi sổ ${name} và chi tiền ${fmt(saved.grand_total)} — Phiếu chi ${pe.name}`, 'success')
+      } catch (e) {
+        serverResult.value.paymentError = e.message || 'lỗi không xác định'
+        toast(`Đã cất ${name} nhưng chưa tạo được Phiếu chi: ${serverResult.value.paymentError}`, 'danger')
+      }
+    } else {
+      toast(
+        `Đã cất chứng từ mua hàng ${name}` +
+          (form.kiemNhap ? ' — kiêm phiếu nhập kho' : '') +
+          (form.kemHD ? ' và hóa đơn đầu vào' : ''),
+        'success'
+      )
+    }
+    emit('saved', name)
+    return name
+  } catch (e) {
+    toast('Lỗi cất chứng từ: ' + (e.message || 'không xác định'), 'danger')
+    return null
+  } finally {
+    saving.value = false
+  }
+}
+async function saveMain() {
+  await doSave()
+}
+async function saveThem() {
+  menuOpen.value = null
+  await doSave()
+}
+async function saveIn() {
+  menuOpen.value = null
+  const name = await doSave()
+  if (name) window.open('/printview?doctype=Purchase%20Invoice&name=' + encodeURIComponent(name), '_blank')
+}
+async function saveDong() {
+  menuOpen.value = null
+  const name = await doSave()
+  if (name) emit('close')
+}
+</script>
+
+<template>
+  <div style="height:100%;display:flex;flex-direction:column">
+    <div style="display:flex;align-items:center;gap:10px;padding:10px 24px;border-bottom:1px solid var(--border);background:var(--surface);flex:none">
+      <nav style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--faint)">
+        <a @click="goQuyTrinh" class="bh-bc" style="color:var(--muted);cursor:pointer;text-decoration:none">Mua hàng</a><span>/</span>
+        <span style="color:var(--muted)">Chứng từ mua hàng</span><span>/</span>
+        <span style="color:var(--text);font-weight:600">{{ form.soCT || 'Chứng từ mới' }}</span>
+      </nav>
+      <div style="flex:1"></div>
+      <span style="font-size:11.5px;color:var(--faint)">Nhập 1 lần — sinh đủ công nợ NCC, phiếu nhập kho và hóa đơn đầu vào</span>
+      <span style="display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:99px;background:var(--gray-soft);color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.05em"><span style="width:6px;height:6px;border-radius:99px;background:currentColor"></span>NHÁP</span>
+    </div>
+
+    <div style="flex:1;overflow:auto;min-height:0">
+      <div style="max-width:1280px;margin:0 auto;padding:16px 24px 0">
+        <div v-if="boot.state === 'error'" style="display:flex;align-items:center;gap:10px;background:var(--danger-soft);border:1px solid var(--danger);border-radius:10px;padding:10px 14px;margin-bottom:14px">
+          <span style="flex:1;font-size:12.5px;color:var(--danger)">{{ boot.error }}</span>
+          <button @click="init" style="height:28px;padding:0 12px;border:1px solid var(--danger);border-radius:7px;background:var(--surface);color:var(--danger);font-size:12px;font-weight:600;cursor:pointer">Thử lại</button>
+        </div>
+        <div v-else-if="boot.state === 'loading'" style="display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:12.5px;color:var(--muted)">
+          <span class="bh-spin" style="width:13px;height:13px;border:2px solid var(--border2);border-top-color:var(--primary);border-radius:99px;display:inline-block"></span>
+          Đang tải Kho và mẫu thuế GTGT đầu vào của công ty…
+        </div>
+
+        <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 16px;box-shadow:var(--shadow)">
+          <div style="position:relative">
+            <button @click="menuOpen = menuOpen === 'loai' ? null : 'loai'" class="bh-outline" style="display:flex;align-items:center;gap:8px;height:32px;padding:0 11px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap">{{ form.loai }}<svg viewBox="0 0 20 20" width="12" height="12" fill="none" stroke="var(--faint)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8l4 4 4-4"></path></svg></button>
+            <div v-if="menuOpen === 'loai'" style="position:absolute;top:36px;left:0;width:300px;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-lg);padding:5px;z-index:80;animation:popIn .12s ease">
+              <button v-for="l in LOAI_OPTS" :key="l" @click="chonLoai(l)" class="bh-menuitem" :style="{ background: form.loai === l ? 'var(--primary-soft)' : 'transparent', fontWeight: form.loai === l ? 600 : 400 }" style="display:block;width:100%;padding:7px 10px;border:none;border-radius:6px;cursor:pointer;font-size:12.5px;color:var(--text);text-align:left">{{ l }}</button>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:14px">
+            <button @click="setPayChua" style="display:flex;align-items:center;gap:7px;border:none;background:transparent;cursor:pointer;padding:0;font-family:inherit;font-size:13px;color:var(--text);white-space:nowrap">
+              <span :style="{ borderColor: form.pay === 'chua' ? 'var(--primary)' : 'var(--border2)' }" style="width:16px;height:16px;border-radius:99px;border:1.5px solid var(--border2);display:grid;place-items:center"><span :style="{ background: form.pay === 'chua' ? 'var(--primary)' : 'transparent' }" style="width:8px;height:8px;border-radius:99px"></span></span>Chưa thanh toán
+            </button>
+            <button @click="setPayNgay" style="display:flex;align-items:center;gap:7px;border:none;background:transparent;cursor:pointer;padding:0;font-family:inherit;font-size:13px;color:var(--text);white-space:nowrap">
+              <span :style="{ borderColor: form.pay === 'ngay' ? 'var(--primary)' : 'var(--border2)' }" style="width:16px;height:16px;border-radius:99px;border:1.5px solid var(--border2);display:grid;place-items:center"><span :style="{ background: form.pay === 'ngay' ? 'var(--primary)' : 'transparent' }" style="width:8px;height:8px;border-radius:99px"></span></span>Thanh toán ngay
+            </button>
+            <div v-if="form.pay === 'ngay'" style="display:flex;background:var(--surface2);border:1px solid var(--border);border-radius:7px;padding:2px;gap:2px">
+              <button @click="form.payMethod = 'tm'" :style="{ background: form.payMethod === 'tm' ? 'var(--surface)' : 'transparent', color: form.payMethod === 'tm' ? 'var(--primary)' : 'var(--muted)' }" style="height:24px;padding:0 10px;border:none;border-radius:5px;font-size:12px;font-weight:600;cursor:pointer">Tiền mặt</button>
+              <button @click="form.payMethod = 'ck'" :style="{ background: form.payMethod === 'ck' ? 'var(--surface)' : 'transparent', color: form.payMethod === 'ck' ? 'var(--primary)' : 'var(--muted)' }" style="height:24px;padding:0 10px;border:none;border-radius:5px;font-size:12px;font-weight:600;cursor:pointer">UNC</button>
+            </div>
+          </div>
+          <div style="width:1px;height:22px;background:var(--border)"></div>
+          <button @click="toggleNhap" style="display:flex;align-items:center;gap:8px;border:none;background:transparent;cursor:pointer;padding:0;font-family:inherit;font-size:13px;color:var(--text);white-space:nowrap">
+            <span :style="{ borderColor: form.kiemNhap ? 'var(--primary)' : 'var(--border2)', background: form.kiemNhap ? 'var(--primary)' : 'transparent' }" style="width:16px;height:16px;border-radius:4.5px;border:1.5px solid var(--border2);display:grid;place-items:center;color:#fff"><svg viewBox="0 0 20 20" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"></path></svg></span>
+            Kiêm phiếu nhập kho
+          </button>
+          <button @click="toggleHD" style="display:flex;align-items:center;gap:8px;border:none;background:transparent;cursor:pointer;padding:0;font-family:inherit;font-size:13px;color:var(--text);white-space:nowrap">
+            <span :style="{ borderColor: form.kemHD ? 'var(--primary)' : 'var(--border2)', background: form.kemHD ? 'var(--primary)' : 'transparent' }" style="width:16px;height:16px;border-radius:4.5px;border:1.5px solid var(--border2);display:grid;place-items:center;color:#fff"><svg viewBox="0 0 20 20" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"></path></svg></span>
+            Nhận kèm hóa đơn
+          </button>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:2px;margin-top:14px;border-bottom:1px solid var(--border)">
+          <button v-for="t in tabs" :key="t.k" @click="form.tab = t.k" class="bh-tab" :style="{ borderBottom: '2px solid ' + (activeTab === t.k ? 'var(--primary)' : 'transparent'), color: activeTab === t.k ? 'var(--primary)' : 'var(--muted)', fontWeight: activeTab === t.k ? 600 : 500 }" style="height:38px;padding:0 14px;border:none;background:transparent;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:7px;white-space:nowrap">{{ t.label }}<span v-if="t.badge" style="font-size:10px;font-weight:700;color:var(--primary);background:var(--primary-soft);border-radius:99px;padding:2px 7px;letter-spacing:.04em">{{ t.badgeTxt }}</span></button>
+          <div style="flex:1"></div>
+          <span style="font-size:11px;color:var(--faint)">Backend: Purchase Invoice + update_stock (ERPNext)</span>
+        </div>
+
+        <PurchaseDebitTab v-if="activeTab === 'ct'" :form="form" />
+        <PurchaseStockTab v-if="activeTab === 'nhap'" :form="form" :warehouses="warehouses" />
+        <PurchaseEInvoiceTab v-if="activeTab === 'hoadon'" :form="form" />
+
+        <div v-if="serverResult" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:14px;background:var(--success-soft);border:1px solid var(--success);border-radius:10px;padding:10px 14px;font-size:12.5px;color:var(--text)">
+          <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="var(--success)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"></path></svg>
+          <span><b style="font-weight:600">{{ serverResult.name }}</b> đã cất — server tính: tiền hàng <b style="font-variant-numeric:tabular-nums">{{ fmt(serverResult.net_total) }}</b> · thuế được khấu trừ <b style="font-variant-numeric:tabular-nums">{{ fmt(serverResult.total_taxes) }}</b> · tổng thanh toán <b style="font-variant-numeric:tabular-nums;color:var(--success)">{{ fmt(serverResult.grand_total) }}</b></span>
+          <span v-if="serverResult.payment">· Phiếu chi <b style="font-weight:600">{{ serverResult.payment }}</b> đã ghi sổ</span>
+          <span v-else-if="serverResult.paymentError" style="color:var(--danger)">· Phiếu chi lỗi: {{ serverResult.paymentError }}</span>
+        </div>
+      </div>
+
+      <div style="position:sticky;bottom:0;margin-top:16px;background:var(--surface);border-top:1px solid var(--border);box-shadow:0 -4px 16px -8px rgba(16,24,40,.1);z-index:20">
+        <div style="max-width:1280px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;gap:24px;flex-wrap:wrap;justify-content:flex-end">
+          <div style="display:flex;gap:26px;align-items:baseline">
+            <span style="font-size:12px;color:var(--muted)">Tổng tiền hàng <b style="display:block;font-size:15px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums;text-align:right">{{ fmt(tongHang) }}</b></span>
+            <span style="font-size:12px;color:var(--muted)">Thuế GTGT được khấu trừ <b style="display:block;font-size:15px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums;text-align:right">{{ fmt(tongThue) }}</b></span>
+            <span style="font-size:12px;color:var(--muted)">Tổng thanh toán <b style="display:block;font-size:24px;font-weight:600;color:var(--primary);font-variant-numeric:tabular-nums;letter-spacing:-.02em;text-align:right">{{ fmt(tongHang + tongThue) }}</b></span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <button @click="huy" class="bh-outline" style="height:36px;padding:0 16px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-size:13px;font-weight:500;cursor:pointer">Hủy</button>
+            <div style="position:relative;display:flex">
+              <button @click="saveMain" :disabled="saving" title="Ctrl+S" class="bh-primary" style="height:36px;padding:0 18px;border:none;border-radius:8px 0 0 8px;background:var(--primary);color:#fff;font-size:13px;font-weight:600;cursor:pointer">{{ saving ? 'Đang cất…' : 'Cất' }}</button>
+              <button @click="menuOpen = menuOpen === 'save' ? null : 'save'" class="bh-primary" style="display:grid;place-items:center;width:28px;height:36px;border:none;border-left:1px solid rgba(255,255,255,.28);border-radius:0 8px 8px 0;background:var(--primary);color:#fff;cursor:pointer"><svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8l4 4 4-4"></path></svg></button>
+              <div v-if="menuOpen === 'save'" style="position:absolute;bottom:42px;right:0;width:190px;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-lg);padding:5px;z-index:80;animation:popIn .12s ease">
+                <button @click="saveThem" class="bh-menuitem" style="display:block;width:100%;padding:8px 10px;border:none;border-radius:6px;background:transparent;cursor:pointer;font-size:12.5px;color:var(--text);text-align:left;font-weight:500">Cất và Thêm</button>
+                <button @click="saveIn" class="bh-menuitem" style="display:block;width:100%;padding:8px 10px;border:none;border-radius:6px;background:transparent;cursor:pointer;font-size:12.5px;color:var(--text);text-align:left;font-weight:500">Cất và In</button>
+                <button @click="saveDong" class="bh-menuitem" style="display:block;width:100%;padding:8px 10px;border:none;border-radius:6px;background:transparent;cursor:pointer;font-size:12.5px;color:var(--text);text-align:left;font-weight:500">Cất và Đóng</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.bh-bc:hover { color: var(--primary); }
+.bh-outline:hover { border-color: var(--border2); }
+.bh-menuitem:hover { background: var(--surface2); }
+.bh-tab:hover { color: var(--text); }
+.bh-primary:hover { background: var(--primary-h); }
+.bh-primary:disabled { opacity: 0.7; cursor: default; }
+.bh-spin { animation: bhSpin 0.8s linear infinite; }
+@keyframes bhSpin { to { transform: rotate(360deg); } }
+</style>

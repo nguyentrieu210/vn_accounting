@@ -1,0 +1,300 @@
+{
+  "trang_thai": "DRAFT — cần kế toán trưởng xác nhận",
+  "nguon_phap_ly": "Điều 29 (Chuyển đổi số dư trên sổ kế toán) và Điều 30 (Điều khoản chuyển tiếp) Thông tư 99/2025/TT-BTC ngày 27/10/2025, hiệu lực 01/01/2026, thay thế Thông tư 200/2014/TT-BTC. Nội dung Điều 29 được trích qua các bài phân tích (amis.misa.vn, taca.edu.vn, thuvienphapluat.vn); bản PDF gốc (static3.luatvietnam.vn) tải được nhưng các trang chứa Điều 29-30 là ảnh scan không trích xuất text được. Hướng dẫn TK 161/461 dựa trên trả lời của Cục Quản lý giám sát kế toán, kiểm toán - Bộ Tài chính (Hỏi đáp CSTC portal.mof.gov.vn, dẫn lại bởi thtaudit.com.vn). Đối chiếu chéo với tài liệu chuyển đổi của MISA, Fast Accounting, AMnote, Crowe Vietnam.",
+  "mo_ta_schema": "mapping[]: tk_tt200 (số hiệu TK theo TT200, khớp Account.account_number), ten_tt200, tk_tt99 (số hiệu TK đích theo TT99 — null nếu TK bị bỏ không có đích trực tiếp; bằng tk_tt200 nếu giữ nguyên số hiệu), ten_tt99, dieu_kien (null nếu chuyển thẳng toàn bộ số dư), auto (true = máy tự sinh bút toán chuyển được không cần người phán đoán; false = phải rà soát bản chất/tách số dư thủ công), ghi_chu.",
+  "mapping": [
+    {
+      "tk_tt200": "111",
+      "ten_tt200": "Tiền mặt",
+      "tk_tt99": "111",
+      "ten_tt99": "Tiền mặt",
+      "dieu_kien": "Giữ nguyên số hiệu cấp 1 nhưng phải chuyển lại số dư các TK chi tiết (tiết khoản cấp 2 TT200 bị bỏ) theo yêu cầu quản lý mới",
+      "auto": true,
+      "ghi_chu": "Điều 29 TT99: căn cứ số dư TK chi tiết 111 để chuyển chi tiết phù hợp yêu cầu quản lý (nếu có). MISA cho phép checkbox 'Giữ lại tiết khoản TT99 bỏ đi'."
+    },
+    {
+      "tk_tt200": "112",
+      "ten_tt200": "Tiền gửi ngân hàng",
+      "tk_tt99": "112",
+      "ten_tt99": "Tiền gửi không kỳ hạn",
+      "dieu_kien": "Giữ nguyên số hiệu cấp 1 nhưng phải chuyển lại số dư các TK chi tiết (tiết khoản cấp 2 TT200 bị bỏ) theo yêu cầu quản lý mới",
+      "auto": true,
+      "ghi_chu": "TT99 đổi tên TK 112 thành 'Tiền gửi không kỳ hạn'."
+    },
+    {
+      "tk_tt200": "113",
+      "ten_tt200": "Tiền đang chuyển",
+      "tk_tt99": "113",
+      "ten_tt99": "Tiền đang chuyển",
+      "dieu_kien": "Giữ nguyên số hiệu cấp 1 nhưng phải chuyển lại số dư các TK chi tiết (tiết khoản cấp 2 TT200 bị bỏ) theo yêu cầu quản lý mới",
+      "auto": true,
+      "ghi_chu": "Điều 29 TT99: căn cứ số dư TK chi tiết 113 để chuyển chi tiết phù hợp yêu cầu quản lý (nếu có)."
+    },
+    {
+      "tk_tt200": "121",
+      "ten_tt200": "Chứng khoán kinh doanh",
+      "tk_tt99": "121",
+      "ten_tt99": "Chứng khoán kinh doanh",
+      "dieu_kien": "Giữ số hiệu cấp 1; TT99 bỏ nhiều tiết khoản cấp 2 nên số dư chi tiết phải gộp về TK cấp 1 hoặc mở lại tiết khoản nội bộ theo nhu cầu quản lý",
+      "auto": true,
+      "ghi_chu": "MISA cho phép giữ lại tiết khoản TT99 bỏ đi với TK 121."
+    },
+    {
+      "tk_tt200": "153",
+      "ten_tt200": "Công cụ, dụng cụ",
+      "tk_tt99": "153",
+      "ten_tt99": "Công cụ, dụng cụ",
+      "dieu_kien": "Giữ số hiệu cấp 1; TT99 bỏ nhiều tiết khoản cấp 2 nên số dư chi tiết phải gộp về TK cấp 1 hoặc mở lại tiết khoản nội bộ theo nhu cầu quản lý",
+      "auto": true,
+      "ghi_chu": "MISA cho phép giữ lại tiết khoản TT99 bỏ đi với TK 153."
+    },
+    {
+      "tk_tt200": "154",
+      "ten_tt200": "Chi phí sản xuất, kinh doanh dở dang",
+      "tk_tt99": "154",
+      "ten_tt99": "Chi phí sản xuất, kinh doanh dở dang",
+      "dieu_kien": "Giữ số hiệu cấp 1; riêng phần chi phí liên quan tài sản sinh học đang hình thành cần rà soát tách sang TK 215 mới (nếu có)",
+      "auto": true,
+      "ghi_chu": "Phần tách sang TK 215 (tài sản sinh học) theo phân tích Crowe Vietnam — xử lý thủ công ngoài công cụ."
+    },
+    {
+      "tk_tt200": "155",
+      "ten_tt200": "Thành phẩm",
+      "tk_tt99": "155",
+      "ten_tt99": "Sản phẩm",
+      "dieu_kien": "Giữ số hiệu cấp 1; TT99 bỏ nhiều tiết khoản cấp 2 nên số dư chi tiết phải gộp về TK cấp 1 hoặc mở lại tiết khoản nội bộ theo nhu cầu quản lý",
+      "auto": true,
+      "ghi_chu": "TT99 đổi tên TK 155 thành 'Sản phẩm'."
+    },
+    {
+      "tk_tt200": "156",
+      "ten_tt200": "Hàng hóa",
+      "tk_tt99": "156",
+      "ten_tt99": "Hàng hóa",
+      "dieu_kien": "Giữ số hiệu cấp 1; TT99 bỏ các tiết khoản 1561/1562/1567 nên số dư chi tiết gộp về TK 156",
+      "auto": true,
+      "ghi_chu": "MISA cho phép giữ lại tiết khoản TT99 bỏ đi với TK 156."
+    },
+    {
+      "tk_tt200": "1561",
+      "ten_tt200": "Giá mua hàng hóa (tiết khoản của 156)",
+      "tk_tt99": "156",
+      "ten_tt99": "Hàng hóa",
+      "dieu_kien": null,
+      "auto": true,
+      "ghi_chu": "TT99 bỏ các tiết khoản 1561/1562/1567 của TK 156; số dư gộp về TK 156 cấp 1 (mở lại tiết khoản nội bộ nếu cần)."
+    },
+    {
+      "tk_tt200": "1562",
+      "ten_tt200": "Chi phí thu mua hàng hóa (tiết khoản của 156)",
+      "tk_tt99": "156",
+      "ten_tt99": "Hàng hóa",
+      "dieu_kien": null,
+      "auto": true,
+      "ghi_chu": "TT99 bỏ tiết khoản 1562; số dư chi phí thu mua chưa phân bổ gộp về TK 156. Không có TK đích riêng trong Phụ lục II TT99; doanh nghiệp có thể tự mở tiết khoản nội bộ tương đương để tiếp tục phân bổ."
+    },
+    {
+      "tk_tt200": "1567",
+      "ten_tt200": "Hàng hóa bất động sản (tiết khoản của 156)",
+      "tk_tt99": "156",
+      "ten_tt99": "Hàng hóa",
+      "dieu_kien": null,
+      "auto": true,
+      "ghi_chu": "TT99 bỏ các tiết khoản 1561/1562/1567 của TK 156; số dư gộp về TK 156 cấp 1."
+    },
+    {
+      "tk_tt200": "138",
+      "ten_tt200": "Phải thu khác - giá trị vốn góp vào hợp đồng hợp tác kinh doanh (BCC) không đồng kiểm soát",
+      "tk_tt99": "2281",
+      "ten_tt99": "Đầu tư góp vốn vào đơn vị khác",
+      "dieu_kien": "Chỉ chuyển phần số dư 138 là giá trị vốn góp BCC không đồng kiểm soát; phần phải thu thuần túy còn lại vẫn ở 138",
+      "auto": false,
+      "ghi_chu": "Quy định trực tiếp tại Điều 29 TT99. Dễ sai sót vì TT200 trộn quyền đầu tư với phải thu trong cùng TK 138 (Crowe Vietnam). TK 2281 theo TT99 chi tiết thêm ngắn hạn/dài hạn."
+    },
+    {
+      "tk_tt200": "1385",
+      "ten_tt200": "Phải thu về cổ phần hóa",
+      "tk_tt99": null,
+      "ten_tt99": null,
+      "dieu_kien": "Chỉ phát sinh ở DNNN cổ phần hóa; xử lý quyết toán theo pháp luật về cổ phần hóa",
+      "auto": false,
+      "ghi_chu": "Fast Accounting và AMnote xác nhận 1385 thuộc danh sách TK bị hủy bỏ. Chưa tìm thấy hướng dẫn chính thức chỉ định TK nhận số dư — DN có số dư cần hỏi Cục QLGS kế toán, kiểm toán (BTC)."
+    },
+    {
+      "tk_tt200": "161",
+      "ten_tt200": "Chi sự nghiệp",
+      "tk_tt99": null,
+      "ten_tt99": null,
+      "dieu_kien": "Theo trả lời Hỏi đáp CSTC của Cục QLGS kế toán kiểm toán - BTC: phải rà soát bản chất khoản kinh phí: (1) nếu là thu hộ/chi hộ nhà nước → hạch toán qua TK 138 - Phải thu khác và TK 338 - Phải trả, phải nộp khác; (2) nếu là khoản hỗ trợ của nhà nước để giảm chi phí SXKD → ghi giảm chi phí/thu nhập; (3) nếu là đơn đặt hàng của nhà nước → hạch toán như hợp đồng cung cấp dịch vụ",
+      "auto": false,
+      "ghi_chu": "TT99 không có hướng dẫn chuyển đổi cụ thể cho 161/461 trong Điều 29 - BTC yêu cầu DN tự xác định bản chất để chuyển vào TK liên quan."
+    },
+    {
+      "tk_tt200": "211",
+      "ten_tt200": "Tài sản cố định hữu hình",
+      "tk_tt99": "211",
+      "ten_tt99": "Tài sản cố định hữu hình",
+      "dieu_kien": "Giữ số hiệu cấp 1; riêng TSCĐ là tài sản sinh học (vườn cây lâu năm, súc vật làm việc/cho sản phẩm) phải tách sang TK 215 mới, đánh giá lại theo giá trị hợp lý, chênh lệch điều chỉnh vào LNST chưa phân phối",
+      "auto": true,
+      "ghi_chu": "Phần tách sang TK 215 theo phân tích Crowe Vietnam — cần kế toán rà soát danh mục TSCĐ và xử lý thủ công ngoài công cụ."
+    },
+    {
+      "tk_tt200": "212",
+      "ten_tt200": "Tài sản cố định thuê tài chính",
+      "tk_tt99": "212",
+      "ten_tt99": "Tài sản cố định thuê tài chính",
+      "dieu_kien": "Giữ số hiệu cấp 1; TT99 bỏ nhiều tiết khoản cấp 2 nên số dư chi tiết phải gộp về TK cấp 1 hoặc mở lại tiết khoản nội bộ theo nhu cầu quản lý",
+      "auto": true,
+      "ghi_chu": "MISA cho phép giữ lại tiết khoản TT99 bỏ đi với TK 212."
+    },
+    {
+      "tk_tt200": "213",
+      "ten_tt200": "Tài sản cố định vô hình",
+      "tk_tt99": "213",
+      "ten_tt99": "Tài sản cố định vô hình",
+      "dieu_kien": "Giữ số hiệu cấp 1; TT99 bỏ nhiều tiết khoản cấp 2 nên số dư chi tiết phải gộp về TK cấp 1 hoặc mở lại tiết khoản nội bộ theo nhu cầu quản lý",
+      "auto": true,
+      "ghi_chu": "MISA cho phép giữ lại tiết khoản TT99 bỏ đi với TK 213."
+    },
+    {
+      "tk_tt200": "2413",
+      "ten_tt200": "Sửa chữa lớn TSCĐ - phần chi phí nâng cấp, cải tạo TSCĐ chưa hoàn thành",
+      "tk_tt99": "2414",
+      "ten_tt99": "Nâng cấp, cải tạo TSCĐ",
+      "dieu_kien": "Tách số dư 2413: phần sửa chữa lớn thuần túy giữ nguyên ở 2413; phần chi phí nâng cấp/cải tạo (đủ điều kiện vốn hóa) chưa hoàn thành chuyển sang 2414",
+      "auto": false,
+      "ghi_chu": "Quy định tại Điều 29 TT99. Phân loại sai làm méo chỉ tiêu đầu tư XDCB trên BCTC (Crowe Vietnam). TK 2414 là TK mới của TT99."
+    },
+    {
+      "tk_tt200": "3388",
+      "ten_tt200": "Phải trả, phải nộp khác - số cổ tức, lợi nhuận phải trả chủ sở hữu (TT200 thường theo dõi ở 3388)",
+      "tk_tt99": "332",
+      "ten_tt99": "Phải trả cổ tức, lợi nhuận",
+      "dieu_kien": "Chỉ chuyển phần số dư 338/3388 là cổ tức/lợi nhuận phải trả; các nội dung khác (BHXH, BHYT, KPCĐ, doanh thu chưa thực hiện 3387...) vẫn ở 338",
+      "auto": false,
+      "ghi_chu": "Quy định tại Điều 29 TT99. TK 332 (mới) tách nghĩa vụ với cổ đông/chủ sở hữu khỏi phải trả khác."
+    },
+    {
+      "tk_tt200": "3385",
+      "ten_tt200": "Phải trả về cổ phần hóa",
+      "tk_tt99": null,
+      "ten_tt99": null,
+      "dieu_kien": "Chỉ phát sinh ở DNNN cổ phần hóa; số dư phải quyết toán/nộp về Quỹ Hỗ trợ sắp xếp và phát triển doanh nghiệp theo pháp luật cổ phần hóa",
+      "auto": false,
+      "ghi_chu": "Lưu ý: 3385 theo TT99 KHÔNG còn là 'Phải trả về cổ phần hóa'; Fast Accounting xếp 3385 vào danh sách TK bị hủy. Không nhầm với việc TT99 đánh lại số tiết khoản 338 (bảo hiểm, doanh thu chưa thực hiện...)."
+    },
+    {
+      "tk_tt200": "3524",
+      "ten_tt200": "Dự phòng phải trả khác (tiết khoản của 352)",
+      "tk_tt99": "3525",
+      "ten_tt99": "Dự phòng phải trả khác",
+      "dieu_kien": null,
+      "auto": true,
+      "ghi_chu": "Chuyển toàn bộ số dư do TT99 chèn thêm tiết khoản mới vào 352, đẩy 'dự phòng phải trả khác' xuống 3525. Theo hướng dẫn cập nhật của Fast Accounting 11."
+    },
+    {
+      "tk_tt200": "417",
+      "ten_tt200": "Quỹ hỗ trợ sắp xếp doanh nghiệp",
+      "tk_tt99": null,
+      "ten_tt99": null,
+      "dieu_kien": "Chỉ có ở công ty TNHH MTV nhà nước 100% vốn; xử lý theo pháp luật về quản lý Quỹ hỗ trợ sắp xếp và phát triển doanh nghiệp",
+      "auto": false,
+      "ghi_chu": "Fast Accounting và AMnote xác nhận 417 bị hủy bỏ. Chưa có TK đích chính thức được công bố."
+    },
+    {
+      "tk_tt200": "441",
+      "ten_tt200": "Nguồn vốn đầu tư xây dựng cơ bản",
+      "tk_tt99": "4118",
+      "ten_tt99": "Vốn khác (tiết khoản của 411)",
+      "dieu_kien": null,
+      "auto": true,
+      "ghi_chu": "Quy định trực tiếp tại khoản 1 Điều 29 TT99: 'chuyển số dư TK 441 và số dư TK 466 sang TK 4118 - Vốn khác'."
+    },
+    {
+      "tk_tt200": "461",
+      "ten_tt200": "Nguồn kinh phí sự nghiệp",
+      "tk_tt99": null,
+      "ten_tt99": null,
+      "dieu_kien": "Xử lý đồng bộ với TK 161 theo trả lời Hỏi đáp CSTC - BTC: xác định bản chất khoản kinh phí nhận từ nhà nước (thu hộ chi hộ → 338/138; hỗ trợ giảm chi phí → thu nhập/giảm chi phí; đơn đặt hàng nhà nước → doanh thu hợp đồng) rồi chuyển số dư vào TK liên quan",
+      "auto": false,
+      "ghi_chu": "TT99 không quy định TK đích trong Điều 29; BTC trả lời qua Hỏi đáp CSTC vì 'chưa có cơ sở hướng dẫn cụ thể' nếu không rõ bản chất."
+    },
+    {
+      "tk_tt200": "466",
+      "ten_tt200": "Nguồn kinh phí đã hình thành TSCĐ",
+      "tk_tt99": "4118",
+      "ten_tt99": "Vốn khác (tiết khoản của 411)",
+      "dieu_kien": null,
+      "auto": true,
+      "ghi_chu": "Quy định trực tiếp tại Điều 29 TT99, cùng bút toán với TK 441. Crowe cảnh báo TK 466 dễ bị bỏ sót vì lâu không phát sinh."
+    },
+    {
+      "tk_tt200": "611",
+      "ten_tt200": "Mua hàng (phương pháp kiểm kê định kỳ)",
+      "tk_tt99": null,
+      "ten_tt99": null,
+      "dieu_kien": "Về nguyên tắc TK 611 không có số dư cuối kỳ (đã kết chuyển về TK hàng tồn kho khi khóa sổ 31/12/2025) nên không có số dư phải chuyển; nếu vẫn còn số dư là dấu hiệu chưa khóa sổ đúng — phải xử lý kết chuyển trước khi chuyển đổi",
+      "auto": false,
+      "ghi_chu": "TT99 bỏ hạch toán theo phương pháp kiểm kê định kỳ trên sổ (ghi thẳng vào 151/152/153/156 theo kê khai thường xuyên); DN vẫn có thể kiểm kê định kỳ về mặt quản lý nhưng ghi sổ theo kê khai thường xuyên."
+    },
+    {
+      "tk_tt200": "631",
+      "ten_tt200": "Giá thành sản xuất (phương pháp kiểm kê định kỳ)",
+      "tk_tt99": null,
+      "ten_tt99": null,
+      "dieu_kien": "TK 631 không có số dư cuối kỳ nên không phát sinh bút toán chuyển số dư; nếu vẫn còn số dư là dấu hiệu chưa khóa sổ đúng — phải xử lý kết chuyển trước khi chuyển đổi",
+      "auto": false,
+      "ghi_chu": "Cùng lý do với 611: TT99 bỏ cặp TK kiểm kê định kỳ 611/631; từ 2026 tập hợp chi phí và tính giá thành qua TK 154, giá vốn qua 632."
+    }
+  ],
+  "tk_moi_khong_co_nguon": [
+    {
+      "tk": "215",
+      "ten": "Tài sản sinh học",
+      "nhan_so_du_tu": "Tách/tái phân loại từ TK 211 (TSCĐ hữu hình: vườn cây lâu năm, súc vật làm việc/cho sản phẩm), một phần 154/2411 với tài sản sinh học đang hình thành; phải đánh giá lại theo giá trị hợp lý, chênh lệch điều chỉnh vào LNST chưa phân phối (Crowe Vietnam)"
+    },
+    {
+      "tk": "2295",
+      "ten": "Dự phòng tổn thất tài sản sinh học",
+      "nhan_so_du_tu": "TK mới đi kèm TK 215; thông thường không có số dư TT200 tương ứng, trích lập mới khi đánh giá tài sản sinh học (nếu trước đây có dự phòng liên quan nằm trong 2294 thì tách sang)"
+    },
+    {
+      "tk": "1383",
+      "ten": "Thuế TTĐB của hàng nhập khẩu (được hoàn/khấu trừ)",
+      "nhan_so_du_tu": "TK mới (tiết khoản 138); nhận số dư tách từ 1388/phần thuế TTĐB hàng nhập khẩu chờ hoàn nếu trước đây theo dõi lẫn trong phải thu khác hoặc TK thuế"
+    },
+    {
+      "tk": "332",
+      "ten": "Phải trả cổ tức, lợi nhuận",
+      "nhan_so_du_tu": "Nhận số dư từ TK 338 (phần cổ tức, lợi nhuận phải trả, TT200 thường theo dõi ở 3388) - quy định tại Điều 29 TT99"
+    },
+    {
+      "tk": "2414",
+      "ten": "Nâng cấp, cải tạo TSCĐ",
+      "nhan_so_du_tu": "Nhận phần số dư nâng cấp/cải tạo chưa hoàn thành tách từ TK 2413 (Điều 29 TT99)"
+    },
+    {
+      "tk": "216",
+      "ten": "Tài sản quyền sử dụng (thuê hoạt động ghi nhận trên bảng — kèm nợ thuê 341 tương ứng)",
+      "nhan_so_du_tu": "Không có số dư TT200 (thuê hoạt động trước đây ngoài bảng); ghi nhận mới theo lãi suất biên đi vay - theo phân tích Crowe Vietnam, cần đối chiếu thêm văn bản gốc"
+    },
+    {
+      "tk": "6275",
+      "ten": "Thuế, phí (tiết khoản mới của 627)",
+      "nhan_so_du_tu": "TK chi phí - không có số dư chuyển; theo Fast Accounting là TK bổ sung mới"
+    },
+    {
+      "tk": "82111, 82112",
+      "ten": "Tiết khoản mới của chi phí thuế TNDN hiện hành",
+      "nhan_so_du_tu": "TK kết quả - không có số dư chuyển (Fast Accounting)"
+    }
+  ],
+  "chua_ro": [
+    "Chưa đối chiếu được NGUYÊN VĂN đầy đủ từng điểm của Điều 29, Điều 30 TT99: bản PDF gốc tải từ luatvietnam.vn có trang chứa Điều 29-30 là ảnh scan (không OCR được); trang thuvienphapluat.vn chặn 403. Nội dung mapping tổng hợp chéo từ amis.misa.vn, taca.edu.vn, Crowe Vietnam, Fast, AMnote - thống nhất với nhau nhưng nên đối chiếu văn bản gốc trước khi dùng làm căn cứ pháp lý.",
+    "TK 1385, 3385, 417 (cổ phần hóa, quỹ hỗ trợ sắp xếp DN) bị bỏ nhưng chưa tìm thấy hướng dẫn chính thức chỉ định TK nhận số dư - khả năng xử lý theo pháp luật riêng về cổ phần hóa DNNN/quyết toán với nhà nước; DN có số dư các TK này cần hỏi trực tiếp Cục QLGS kế toán, kiểm toán.",
+    "Hướng dẫn 161/461 mới ở dạng trả lời Hỏi đáp CSTC trên portal.mof.gov.vn (chưa thấy số công văn chính thức).",
+    "TK 1383 'Thuế TTĐB hàng nhập khẩu': nguồn số dư chuyển vào (từ 1388 hay TK thuế) là suy luận nghiệp vụ, chưa có văn bản chỉ định.",
+    "Việc ghi nhận TK 216 tài sản quyền sử dụng cho thuê hoạt động mới chỉ thấy trong phân tích của Crowe Vietnam, chưa xác nhận được trong văn bản TT99 gốc.",
+    "Danh sách đầy đủ tiết khoản cấp 2 bị bỏ của 111-521 (phục vụ gộp số dư chi tiết) nằm trong file mapping tải về của MISA - trang help chỉ mô tả quy trình, không đăng bảng."
+  ]
+}

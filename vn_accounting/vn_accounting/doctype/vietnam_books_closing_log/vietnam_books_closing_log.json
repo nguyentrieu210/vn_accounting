@@ -1,0 +1,127 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Books Closing Log",
+ "module": "VN Accounting",
+ "custom": 0,
+ "istable": 0,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "autoname": "format:VNKS-{YYYY}-{#####}",
+ "description": "Nhật ký khóa sổ / bỏ khóa sổ kỳ kế toán (audit trail) — sinh tự động từ Vietnam Books Closing Setting, không sửa/xóa sau khi tạo. Nguồn BA: 02_ERPNext_Data_Model.md mục 2.8.",
+ "field_order": [
+  "company",
+  "action",
+  "closing_date",
+  "reason",
+  "executed_by",
+  "executed_at"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Công ty",
+   "options": "Company",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "action",
+   "fieldtype": "Select",
+   "label": "Hành động",
+   "options": "Khóa sổ\nBỏ khóa sổ\nKhóa sổ tự động",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "closing_date",
+   "fieldtype": "Date",
+   "label": "Ngày khóa sổ",
+   "in_list_view": 1,
+   "description": "Với hành động Khóa sổ / Khóa sổ tự động: ngày khóa sổ mới. Với Bỏ khóa sổ: ngày khóa sổ vừa được gỡ."
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Lý do"
+  },
+  {
+   "fieldname": "executed_by",
+   "fieldtype": "Link",
+   "label": "Người thực hiện",
+   "options": "User",
+   "default": "__user",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "executed_at",
+   "fieldtype": "Datetime",
+   "label": "Thời điểm thực hiện"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam Chief Accountant",
+   "read": 1,
+   "create": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam General Accountant",
+   "read": 1,
+   "create": 1,
+   "export": 1,
+   "report": 1
+  },
+  {
+   "role": "Vietnam Cash Accountant",
+   "read": 1
+  },
+  {
+   "role": "Vietnam Bank Accountant",
+   "read": 1
+  },
+  {
+   "role": "Vietnam Purchase Accountant",
+   "read": 1
+  },
+  {
+   "role": "Vietnam Sales Accountant",
+   "read": 1
+  },
+  {
+   "role": "Vietnam Cashier",
+   "read": 1
+  },
+  {
+   "role": "Vietnam Storekeeper",
+   "read": 1
+  }
+ ],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "links": [],
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

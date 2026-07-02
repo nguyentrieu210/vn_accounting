@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.DS_Store
+node_modules/
+dist/
+build/
+# SPA build output (sinh lúc bench build / npm run build)
+vn_accounting/public/frontend/
+vn_accounting/www/kt.html

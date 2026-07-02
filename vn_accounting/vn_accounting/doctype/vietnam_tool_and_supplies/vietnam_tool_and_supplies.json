@@ -1,0 +1,236 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Tool and Supplies",
+ "module": "VN Accounting",
+ "description": "Ghi tăng công cụ dụng cụ (GTCC — TK 242): treo giá trị vào TK chờ phân bổ, phân bổ dần vào chi phí hàng kỳ qua chứng từ Vietnam Tool Allocation Entry. Nguồn BA: 02_ERPNext_Data_Model.md mục 2.5, 04_Accounting_Logic_and_Posting_Rules.md mục 2.6, _raw/tscd-ccdc-giathanh-tonghop.md. DRAFT — cần kế toán trưởng xác nhận (bút toán phân bổ Nợ 627/641/642 / Có 242 suy luận từ cấu trúc form MISA, chưa có bút toán thật xác nhận).",
+ "custom": 0,
+ "istable": 0,
+ "is_submittable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "autoname": "GTCC-.YYYY.-.#####",
+ "naming_rule": "Expression (old style)",
+ "title_field": "tool_name",
+ "search_fields": "tool_name,company,status,posting_date",
+ "field_order": [
+  "section_break_main",
+  "tool_name",
+  "company",
+  "posting_date",
+  "purchase_reference",
+  "column_break_main",
+  "quantity",
+  "rate",
+  "total_value",
+  "section_break_allocation",
+  "allocation_periods",
+  "allocated_value",
+  "remaining_value",
+  "column_break_allocation",
+  "source_account",
+  "expense_account",
+  "cost_center",
+  "section_break_status",
+  "status",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_break_main",
+   "fieldtype": "Section Break",
+   "label": "Thông tin chung"
+  },
+  {
+   "fieldname": "tool_name",
+   "fieldtype": "Data",
+   "label": "Tên công cụ dụng cụ",
+   "reqd": 1,
+   "in_list_view": 1,
+   "bold": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Công ty",
+   "options": "Company",
+   "reqd": 1,
+   "in_standard_filter": 1,
+   "remember_last_selected_value": 1
+  },
+  {
+   "fieldname": "posting_date",
+   "fieldtype": "Date",
+   "label": "Ngày ghi tăng",
+   "reqd": 1,
+   "in_list_view": 1,
+   "default": "Today"
+  },
+  {
+   "fieldname": "purchase_reference",
+   "fieldtype": "Link",
+   "label": "Hóa đơn mua hàng gốc",
+   "options": "Purchase Invoice",
+   "description": "Chứng từ mua hàng hình thành CCDC (nếu có) — tab \"Nguồn gốc hình thành\" của MISA"
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "quantity",
+   "fieldtype": "Float",
+   "label": "Số lượng",
+   "default": "1"
+  },
+  {
+   "fieldname": "rate",
+   "fieldtype": "Currency",
+   "label": "Đơn giá",
+   "options": "Company:company:default_currency"
+  },
+  {
+   "fieldname": "total_value",
+   "fieldtype": "Currency",
+   "label": "Thành tiền",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "in_list_view": 1,
+   "description": "= Số lượng × Đơn giá (tự tính)"
+  },
+  {
+   "fieldname": "section_break_allocation",
+   "fieldtype": "Section Break",
+   "label": "Phân bổ"
+  },
+  {
+   "fieldname": "allocation_periods",
+   "fieldtype": "Int",
+   "label": "Số kỳ phân bổ (tháng)",
+   "reqd": 1,
+   "default": "1",
+   "description": "Phải lớn hơn 0. Số tiền phân bổ mỗi kỳ = Thành tiền / Số kỳ phân bổ, kỳ cuối lấy trọn phần còn lại."
+  },
+  {
+   "fieldname": "allocated_value",
+   "fieldtype": "Currency",
+   "label": "Giá trị đã phân bổ",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1
+  },
+  {
+   "fieldname": "remaining_value",
+   "fieldtype": "Currency",
+   "label": "Giá trị còn lại",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1
+  },
+  {
+   "fieldname": "column_break_allocation",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "source_account",
+   "fieldtype": "Link",
+   "label": "TK nguồn/chờ phân bổ",
+   "options": "Account",
+   "reqd": 1,
+   "description": "Mặc định 242 — Chi phí trả trước (TT200). Bút toán phân bổ ghi Có TK này."
+  },
+  {
+   "fieldname": "expense_account",
+   "fieldtype": "Link",
+   "label": "TK chi phí (627/641/642)",
+   "options": "Account",
+   "reqd": 1,
+   "description": "Bút toán phân bổ ghi Nợ TK này."
+  },
+  {
+   "fieldname": "cost_center",
+   "fieldtype": "Link",
+   "label": "Đơn vị sử dụng (Trung tâm chi phí)",
+   "options": "Cost Center"
+  },
+  {
+   "fieldname": "section_break_status",
+   "fieldtype": "Section Break",
+   "label": "Trạng thái"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Trạng thái",
+   "options": "Đang sử dụng\nĐã phân bổ hết\nĐã ghi giảm",
+   "default": "Đang sử dụng",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Sửa đổi từ",
+   "options": "Vietnam Tool and Supplies",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam Chief Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam General Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1
+  }
+ ],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

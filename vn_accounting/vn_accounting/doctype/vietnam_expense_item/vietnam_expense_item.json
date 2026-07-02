@@ -1,0 +1,116 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Expense Item",
+ "module": "VN Accounting",
+ "custom": 0,
+ "istable": 0,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "autoname": "field:code",
+ "title_field": "item_name",
+ "quick_entry": 1,
+ "description": "Danh mục Khoản mục chi phí (dùng làm Accounting Dimension)",
+ "field_order": [
+  "code",
+  "item_name",
+  "parent_expense_item",
+  "disabled"
+ ],
+ "fields": [
+  {
+   "fieldname": "code",
+   "fieldtype": "Data",
+   "label": "Mã khoản mục",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "item_name",
+   "fieldtype": "Data",
+   "label": "Tên khoản mục",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "parent_expense_item",
+   "fieldtype": "Link",
+   "label": "Khoản mục cha",
+   "options": "Vietnam Expense Item",
+   "description": "Liên kết khoản mục cha (tham chiếu, không phải cây phân cấp)"
+  },
+  {
+   "fieldname": "disabled",
+   "fieldtype": "Check",
+   "label": "Ngừng theo dõi",
+   "default": "0"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam Chief Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam General Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1
+  },
+  {
+   "role": "Vietnam Cash Accountant",
+   "read": 1
+  },
+  {
+   "role": "Vietnam Bank Accountant",
+   "read": 1
+  },
+  {
+   "role": "Vietnam Purchase Accountant",
+   "read": 1
+  },
+  {
+   "role": "Vietnam Sales Accountant",
+   "read": 1
+  },
+  {
+   "role": "Vietnam Cashier",
+   "read": 1
+  },
+  {
+   "role": "Vietnam Storekeeper",
+   "read": 1
+  }
+ ],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "links": [],
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

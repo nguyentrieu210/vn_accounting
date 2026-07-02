@@ -1,0 +1,170 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Tool Allocation Entry",
+ "module": "VN Accounting",
+ "description": "Phân bổ chi phí CCDC / chi phí trả trước hàng kỳ (PBCC): gom các khoản đang sử dụng còn giá trị chờ phân bổ, khi ghi sổ sinh 1 Journal Entry gộp (mỗi dòng = 1 cặp Nợ TK chi phí / Có TK chờ phân bổ 242) và cộng dồn giá trị đã phân bổ về từng chứng từ nguồn. Nguồn BA: 02_ERPNext_Data_Model.md mục 2.5, 04_Accounting_Logic_and_Posting_Rules.md mục 2.6. DRAFT — cần kế toán trưởng xác nhận (bút toán suy luận từ cấu trúc form MISA, chưa có bút toán thật xác nhận).",
+ "custom": 0,
+ "istable": 0,
+ "is_submittable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "autoname": "PBCC-.YYYY.-.#####",
+ "naming_rule": "Expression (old style)",
+ "search_fields": "company,posting_date,month,year",
+ "field_order": [
+  "section_break_main",
+  "company",
+  "posting_date",
+  "column_break_main",
+  "month",
+  "year",
+  "section_break_lines",
+  "allocations",
+  "total_amount",
+  "section_break_refs",
+  "journal_entry",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_break_main",
+   "fieldtype": "Section Break",
+   "label": "Thông tin chung"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Công ty",
+   "options": "Company",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "remember_last_selected_value": 1
+  },
+  {
+   "fieldname": "posting_date",
+   "fieldtype": "Date",
+   "label": "Ngày hạch toán",
+   "reqd": 1,
+   "in_list_view": 1,
+   "default": "Today",
+   "description": "Thường là ngày cuối tháng của kỳ phân bổ."
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "month",
+   "fieldtype": "Int",
+   "label": "Tháng phân bổ",
+   "in_standard_filter": 1,
+   "description": "Bỏ trống sẽ tự lấy theo Ngày hạch toán."
+  },
+  {
+   "fieldname": "year",
+   "fieldtype": "Int",
+   "label": "Năm phân bổ",
+   "in_standard_filter": 1,
+   "description": "Bỏ trống sẽ tự lấy theo Ngày hạch toán."
+  },
+  {
+   "fieldname": "section_break_lines",
+   "fieldtype": "Section Break",
+   "label": "Chi tiết phân bổ"
+  },
+  {
+   "fieldname": "allocations",
+   "fieldtype": "Table",
+   "label": "Dòng phân bổ",
+   "options": "Vietnam Tool Allocation Line",
+   "description": "Bấm nút \"Lấy khoản chờ phân bổ\" để hệ thống tự gom mọi CCDC / chi phí trả trước đang sử dụng còn giá trị chờ phân bổ của công ty."
+  },
+  {
+   "fieldname": "total_amount",
+   "fieldtype": "Currency",
+   "label": "Tổng tiền phân bổ",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1,
+   "in_list_view": 1,
+   "bold": 1
+  },
+  {
+   "fieldname": "section_break_refs",
+   "fieldtype": "Section Break",
+   "label": "Liên kết"
+  },
+  {
+   "fieldname": "journal_entry",
+   "fieldtype": "Link",
+   "label": "Bút toán phân bổ",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1,
+   "description": "Journal Entry sinh tự động khi ghi sổ chứng từ này (Nợ TK chi phí / Có TK chờ phân bổ)."
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Sửa đổi từ",
+   "options": "Vietnam Tool Allocation Entry",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam Chief Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam General Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1
+  }
+ ],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

@@ -1,0 +1,166 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam TT99 Conversion",
+ "module": "VN Accounting",
+ "description": "Công cụ chuyển đổi số dư TT200/2014 → TT99/2025 theo Điều 29, Điều 30 Thông tư 99/2025/TT-BTC (nghĩa vụ đầu năm 2026 của mọi DN đang theo TT200). Bấm \"Lấy số dư cần chuyển đổi\" để máy quét COA + GL Entry, gợi ý TK đích theo bảng mapping data/tt200_to_tt99_mapping.json; khi ghi sổ sinh 1 Journal Entry đảo số dư (Có TK cũ/Nợ TK mới với số dư Nợ và ngược lại). Mỗi công ty chỉ chuyển đổi 1 lần. DRAFT — cần kế toán trưởng xác nhận (mapping tổng hợp từ nguồn thứ cấp MISA/Fast/AMnote/Crowe, chưa đối chiếu được nguyên văn Điều 29 bản gốc).",
+ "custom": 0,
+ "istable": 0,
+ "is_submittable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "autoname": "CD99-.YYYY.-.#####",
+ "naming_rule": "Expression (old style)",
+ "search_fields": "company,conversion_date,status",
+ "field_order": [
+  "section_break_main",
+  "company",
+  "column_break_main",
+  "conversion_date",
+  "column_break_status",
+  "status",
+  "section_break_lines",
+  "lines",
+  "section_break_other",
+  "remarks",
+  "journal_entry",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_break_main",
+   "fieldtype": "Section Break",
+   "label": "Thông tin chung"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Công ty",
+   "options": "Company",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "remember_last_selected_value": 1,
+   "description": "Công ty đang hạch toán theo TT200/2014 cần chuyển đổi số dư sang TT99/2025"
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "conversion_date",
+   "fieldtype": "Date",
+   "label": "Ngày chuyển đổi",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Ngày chốt số dư TT200 — bút toán chuyển đổi ghi ngày này (thông thường 31/12/2025 hoặc 01/01/2026)"
+  },
+  {
+   "fieldname": "column_break_status",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Trạng thái",
+   "options": "Nháp\nĐã ghi sổ\nĐã hủy",
+   "default": "Nháp",
+   "read_only": 1,
+   "no_copy": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "section_break_lines",
+   "fieldtype": "Section Break",
+   "label": "Các dòng chuyển đổi số dư"
+  },
+  {
+   "fieldname": "lines",
+   "fieldtype": "Table",
+   "label": "Dòng chuyển đổi",
+   "options": "Vietnam TT99 Conversion Line",
+   "description": "Bấm nút \"Lấy số dư cần chuyển đổi\" để máy quét các TK TT200 còn số dư mà TT99 đã bỏ/đổi chỗ và gợi ý TK đích. Dòng nền vàng (Tự động = 0) phải rà soát bản chất và tự chọn TK mới trước khi ghi sổ."
+  },
+  {
+   "fieldname": "section_break_other",
+   "fieldtype": "Section Break",
+   "label": "Khác"
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Diễn giải"
+  },
+  {
+   "fieldname": "journal_entry",
+   "fieldtype": "Link",
+   "label": "Bút toán chuyển đổi",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Journal Entry đảo số dư sinh tự động khi ghi sổ chứng từ này"
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Sửa đổi từ",
+   "options": "Vietnam TT99 Conversion",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam Chief Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam General Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1
+  }
+ ],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-07-02 00:00:00.000000",
+ "modified": "2026-07-02 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

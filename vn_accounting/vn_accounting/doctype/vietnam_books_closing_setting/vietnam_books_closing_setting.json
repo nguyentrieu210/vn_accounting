@@ -1,0 +1,98 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Books Closing Setting",
+ "module": "VN Accounting",
+ "custom": 0,
+ "istable": 0,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "autoname": "field:company",
+ "track_changes": 1,
+ "description": "Khóa sổ kỳ kế toán kiểu rolling-date (tương đương \"Ngày khóa sổ\" của MISA AMIS). Mỗi Company đúng 1 bản ghi. Ngày khóa sổ chỉ thay đổi qua nút Khóa sổ / Bỏ khóa sổ trên form (hoặc khóa sổ tự động hàng ngày) — mọi lần thay đổi đều ghi Vietnam Books Closing Log. Chứng từ có ngày hạch toán nhỏ hơn hoặc bằng ngày khóa sổ bị chặn thêm/sửa/hủy/xóa. Nguồn BA: 02_ERPNext_Data_Model.md mục 2.8; 08_Implementation_Roadmap.md rủi ro #1; 09_Open_Questions.md Nhóm 3 mục 2.",
+ "field_order": [
+  "company",
+  "closing_date",
+  "auto_close_section",
+  "auto_close_enabled",
+  "auto_close_offset_days"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Công ty",
+   "options": "Company",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "closing_date",
+   "fieldtype": "Date",
+   "label": "Ngày khóa sổ hiện hành",
+   "read_only": 1,
+   "no_copy": 1,
+   "in_list_view": 1,
+   "description": "Sổ kế toán đã khóa đến hết ngày này. Không sửa tay — chỉ thay đổi qua nút Khóa sổ / Bỏ khóa sổ. Giá trị được đồng bộ sang trường Ngày khóa sổ (VN) trên Company để hook chặn chứng từ hoạt động."
+  },
+  {
+   "fieldname": "auto_close_section",
+   "fieldtype": "Section Break",
+   "label": "Khóa sổ tự động"
+  },
+  {
+   "fieldname": "auto_close_enabled",
+   "fieldtype": "Check",
+   "label": "Bật khóa sổ tự động hàng ngày",
+   "default": "0",
+   "description": "Mỗi ngày hệ thống tự động dời ngày khóa sổ tiến lên theo lịch (scheduler daily). DRAFT — cần kế toán trưởng xác nhận (MISA quan sát được có tùy chọn khóa sổ tự động nhưng đang OFF tại TOKA; chi tiết kỳ khóa sổ CHƯA ĐỦ DỮ LIỆU)."
+  },
+  {
+   "fieldname": "auto_close_offset_days",
+   "fieldtype": "Int",
+   "label": "Số ngày trễ (N)",
+   "default": "1",
+   "depends_on": "eval:doc.auto_close_enabled",
+   "description": "Hàng ngày tự khóa sổ đến ngày = hôm nay trừ N ngày (ví dụ N=1: luôn khóa đến hết hôm qua). Chỉ dời tiến, không bao giờ lùi ngày khóa sổ. DRAFT — cần kế toán trưởng xác nhận."
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam Chief Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam General Accountant",
+   "read": 1
+  }
+ ],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "links": [],
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

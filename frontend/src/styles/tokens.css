@@ -1,0 +1,14 @@
+/* Token gốc — copy NGUYÊN VĂN từ design/project/Toka Kế Toán.dc.html (dòng 12-26) */
+:root{--bg:#F6F7F9;--surface:#FFFFFF;--surface2:#F9FAFB;--border:#E4E7EC;--border2:#D0D5DD;--text:#101828;--muted:#667085;--faint:#98A2B3;--primary:#1B4DFF;--primary-h:#1440D6;--primary-soft:rgba(27,77,255,.07);--primary-ring:rgba(27,77,255,.16);--success:#12B76A;--success-soft:rgba(18,183,106,.11);--warning:#F79009;--warning-soft:rgba(247,144,9,.12);--danger:#F04438;--danger-soft:rgba(240,68,56,.09);--locked:#7A5AF8;--locked-soft:rgba(122,90,248,.11);--gray-soft:rgba(102,112,133,.11);--shadow:0 1px 2px rgba(16,24,40,.05);--shadow-lg:0 16px 40px -12px rgba(16,24,40,.18);--ai-grad:linear-gradient(120deg,#7A5AF8,#1B4DFF)}
+[data-theme="dark"]{--bg:#0B0D10;--surface:#111318;--surface2:#171B21;--border:#23272F;--border2:#343B47;--text:#F0F2F5;--muted:#98A2B3;--faint:#5F6B7E;--primary:#5C80FF;--primary-h:#7B97FF;--primary-soft:rgba(92,128,255,.13);--primary-ring:rgba(92,128,255,.28);--success:#2ED08A;--warning:#FDB022;--danger:#F97066;--locked:#9B8AFB;--shadow:0 1px 2px rgba(0,0,0,.35);--shadow-lg:0 20px 48px -12px rgba(0,0,0,.6)}
+html,body{margin:0;padding:0;height:100%}
+*{box-sizing:border-box}
+body{font-family:'Inter',system-ui,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+input::placeholder,textarea::placeholder{color:#98A2B3;opacity:.85}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:rgba(125,135,155,.28);border-radius:8px;border:2.5px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-track{background:transparent}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes popIn{from{transform:translateY(8px) scale(.99)}to{transform:none}}
+@keyframes slideUp{from{transform:translate(-50%,14px)}to{transform:translate(-50%,0)}}
+@keyframes toastIn{from{transform:translateY(8px)}to{transform:none}}

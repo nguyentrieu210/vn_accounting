@@ -1,0 +1,103 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam TT99 Conversion Line",
+ "module": "VN Accounting",
+ "description": "Dòng chuyển đổi số dư TT200 → TT99: tài khoản cũ (TT200) + số dư Nợ/Có chốt đến ngày chuyển đổi + tài khoản đích (TT99) theo bảng mapping Điều 29 TT99/2025. Dòng auto=0 (xử lý theo bản chất — vd 161/461, tách số dư 138/2413/3388) máy để trống TK đích, kế toán phải tự chọn. DRAFT — cần kế toán trưởng xác nhận (mapping tổng hợp từ nguồn thứ cấp, xem data/tt200_to_tt99_mapping.json).",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "old_account",
+  "old_account_number",
+  "balance_debit",
+  "balance_credit",
+  "new_account",
+  "new_account_number",
+  "auto",
+  "note"
+ ],
+ "fields": [
+  {
+   "fieldname": "old_account",
+   "fieldtype": "Link",
+   "label": "TK cũ (TT200)",
+   "options": "Account",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Tài khoản theo TT200 còn số dư cần chuyển đổi"
+  },
+  {
+   "fieldname": "old_account_number",
+   "fieldtype": "Data",
+   "label": "Số hiệu TK cũ",
+   "fetch_from": "old_account.account_number",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "balance_debit",
+   "fieldtype": "Currency",
+   "label": "Số dư Nợ",
+   "in_list_view": 1,
+   "columns": 2,
+   "non_negative": 1,
+   "description": "Số dư Nợ chốt đến ngày chuyển đổi (tính từ GL Entry)"
+  },
+  {
+   "fieldname": "balance_credit",
+   "fieldtype": "Currency",
+   "label": "Số dư Có",
+   "in_list_view": 1,
+   "columns": 2,
+   "non_negative": 1,
+   "description": "Số dư Có chốt đến ngày chuyển đổi (tính từ GL Entry)"
+  },
+  {
+   "fieldname": "new_account",
+   "fieldtype": "Link",
+   "label": "TK mới (TT99)",
+   "options": "Account",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Tài khoản đích theo TT99 — máy gợi ý theo bảng mapping, được phép sửa tay; dòng cảnh báo (auto=0) bắt buộc tự chọn"
+  },
+  {
+   "fieldname": "new_account_number",
+   "fieldtype": "Data",
+   "label": "Số hiệu TK mới",
+   "fetch_from": "new_account.account_number",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "auto",
+   "fieldtype": "Check",
+   "label": "Tự động",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "1 = máy tự xác định TK đích theo Điều 29 TT99; 0 = phải rà soát bản chất/tách số dư và tự chọn TK đích"
+  },
+  {
+   "fieldname": "note",
+   "fieldtype": "Small Text",
+   "label": "Ghi chú",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Điều kiện chuyển đổi/căn cứ theo bảng mapping; dòng 'TK đích tự tạo' là tài khoản máy tự thêm vào COA theo cây TT99"
+  }
+ ],
+ "permissions": [],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-07-02 00:00:00.000000",
+ "modified": "2026-07-02 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

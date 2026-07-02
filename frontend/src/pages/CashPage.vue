@@ -1,0 +1,189 @@
+<script setup>
+// 02 Tiền mặt — port pixel-faithful từ design "Toka Kế Toán.dc.html" (dòng 326-595)
+// Tab Quy trình (02a) + Tab Thu, chi tiền (02b) + bulk action bar + confirm delete + side panel xem nhanh
+// Dữ liệu 100% server (danh sách, tồn quỹ TK 111, thẻ chỉ số, khóa sổ). Không còn số mock.
+import { onBeforeUnmount, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import {
+  state,
+  refreshAll,
+  selIds,
+  clearSel,
+  closePanel,
+  ghiSo,
+  huyChungTu,
+  delDocs,
+  printVoucher
+} from './cash/cashStore'
+import { toast } from '../api'
+import CashProcessTab from './cash/CashProcessTab.vue'
+import CashListTab from './cash/CashListTab.vue'
+import CashPeekPanel from './cash/CashPeekPanel.vue'
+
+const router = useRouter()
+
+const tabs = [
+  { k: 'quytrinh', label: 'Quy trình' },
+  { k: 'thuchi', label: 'Thu, chi tiền' },
+  { k: 'kiemke', label: 'Kiểm kê quỹ' },
+  { k: 'baocao', label: 'Báo cáo' }
+]
+function tabClick(t) {
+  if (t.k === 'kiemke') {
+    // Chưa có doctype phiên kiểm kê quỹ trên server → trạng thái thật, không mở tab giả
+    toast('Chưa có phân hệ Kiểm kê quỹ trong phiên bản này', 'info')
+    return
+  }
+  if (t.k === 'baocao') {
+    router.push('/bao-cao')
+    return
+  }
+  state.tab = t.k
+}
+
+// ---------------- Bulk actions (WIRE THẬT: submit / cancel / delete Journal Entry) ----------------
+function findDoc(id) {
+  return state.docs.find((x) => String(x.id) === String(id))
+}
+async function bulkGhi() {
+  const el = selIds.value.filter((i) => {
+    const d = findDoc(i)
+    return d && d.st === 'nhap'
+  })
+  if (!el.length) {
+    toast('Không có chứng từ Nháp trong lựa chọn', 'warning')
+    return
+  }
+  const ok = await ghiSo(el)
+  clearSel()
+  if (ok) toast('Đã ghi sổ ' + ok + ' chứng từ', 'success')
+  refreshAll()
+}
+// Hủy chứng từ đã ghi sổ (frappe.client.cancel → docstatus 2 "Đã hủy", KHÔNG trở về Nháp)
+async function bulkHuy() {
+  const el = selIds.value.filter((i) => {
+    const d = findDoc(i)
+    return d && d.st === 'ghi'
+  })
+  if (!el.length) {
+    toast('Không có chứng từ Đã ghi sổ trong lựa chọn', 'warning')
+    return
+  }
+  const ok = await huyChungTu(el)
+  clearSel()
+  if (ok) toast('Đã hủy ' + ok + ' chứng từ (docstatus Đã hủy) — dùng "Lập bản sửa" nếu cần thay thế', 'success')
+  refreshAll()
+}
+// In theo lô: mở tuần tự printview 01-TT / 02-TT cho các dòng đã chọn (mẫu theo loại phiếu thật)
+function bulkPrint() {
+  const rows = selIds.value.map(findDoc).filter(Boolean)
+  if (!rows.length) return
+  rows.forEach((d) => printVoucher(d.id, !!d.thu))
+  toast('Đã mở ' + rows.length + ' bản in (01-TT / 02-TT) trong tab mới', 'info')
+}
+function bulkDel() {
+  state.confirmDel = true
+}
+function delCancel() {
+  state.confirmDel = false
+}
+async function delDo() {
+  const el = selIds.value.filter((i) => {
+    const d = findDoc(i)
+    return d && d.st !== 'ghi' && d.st !== 'khoa'
+  })
+  state.confirmDel = false
+  if (!el.length) {
+    clearSel()
+    toast('Chứng từ Đã ghi sổ cần Hủy trước; chứng từ đã khóa sổ không thể xóa', 'warning')
+    return
+  }
+  const ok = await delDocs(el)
+  clearSel()
+  if (ok) toast('Đã xóa ' + ok + ' chứng từ Nháp', 'success')
+  refreshAll()
+}
+
+// ---------------- Phím tắt + đóng menu khi click ra ngoài ----------------
+function onKey(e) {
+  if (e.key === 'Escape') {
+    if (state.confirmDel) state.confirmDel = false
+    else if (state.panelName) closePanel()
+    else if (state.menuOpen) state.menuOpen = null
+  }
+}
+function onWinClick() {
+  state.menuOpen = null
+}
+onMounted(() => {
+  refreshAll()
+  window.addEventListener('keydown', onKey)
+  window.addEventListener('click', onWinClick)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKey)
+  window.removeEventListener('click', onWinClick)
+})
+</script>
+
+<template>
+  <div style="height:100%;display:flex;flex-direction:column">
+    <div style="display:flex;align-items:center;gap:2px;padding:0 24px;border-bottom:1px solid var(--border);background:var(--surface);flex:none">
+      <button
+        v-for="t in tabs"
+        :key="t.k"
+        class="tab-btn"
+        @click="tabClick(t)"
+        :style="`height:42px;padding:0 13px;border:none;background:transparent;border-bottom:2px solid ${state.tab === t.k ? 'var(--primary)' : 'transparent'};color:${state.tab === t.k ? 'var(--primary)' : 'var(--muted)'};font-size:13px;font-weight:${state.tab === t.k ? 600 : 500};cursor:pointer`"
+      >{{ t.label }}</button>
+      <div style="flex:1"></div>
+      <span style="font-size:11.5px;color:var(--faint)">Nghiệp vụ quỹ theo TT 200/2014/TT-BTC</span>
+    </div>
+
+    <!-- Tab Quy trình -->
+    <CashProcessTab v-if="state.tab === 'quytrinh'" />
+
+    <!-- Tab Thu chi tiền -->
+    <CashListTab v-if="state.tab === 'thuchi'" />
+
+    <!-- Bulk action bar -->
+    <div v-if="selIds.length > 0" style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:45;animation:slideUp .18s ease">
+      <div style="display:flex;align-items:center;gap:7px;padding:8px 10px;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow-lg)">
+        <span style="font-size:12.5px;font-weight:600;padding:0 8px;color:var(--primary)">{{ selIds.length }} đã chọn</span>
+        <div style="width:1px;height:18px;background:var(--border)"></div>
+        <button class="h-prim" @click="bulkGhi" style="height:30px;padding:0 12px;border:none;border-radius:7px;background:var(--primary);color:#fff;font-size:12.5px;font-weight:600;cursor:pointer">Ghi sổ</button>
+        <button class="h-bd" @click="bulkHuy" style="height:30px;padding:0 12px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-weight:500;cursor:pointer">Hủy chứng từ</button>
+        <button class="h-bd" @click="bulkPrint" style="height:30px;padding:0 12px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-weight:500;cursor:pointer">In theo lô</button>
+        <button class="h-danger" @click="bulkDel" style="height:30px;padding:0 12px;border:1px solid var(--danger);border-radius:7px;background:transparent;color:var(--danger);font-size:12.5px;font-weight:600;cursor:pointer">Xóa</button>
+        <button class="h-grayt" @click="clearSel" title="Bỏ chọn" style="display:grid;place-items:center;width:28px;height:28px;border:none;border-radius:7px;background:transparent;color:var(--faint);cursor:pointer"><svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"></path></svg></button>
+      </div>
+    </div>
+
+    <!-- Confirm delete modal (hành động phá hủy duy nhất dùng modal) -->
+    <div v-if="state.confirmDel" style="position:fixed;inset:0;z-index:130;background:rgba(16,24,40,.5);display:grid;place-items:center;animation:fadeIn .12s ease">
+      <div style="width:380px;background:var(--surface);border:1px solid var(--border);border-radius:13px;box-shadow:var(--shadow-lg);padding:20px;animation:popIn .15s ease">
+        <div style="display:flex;gap:12px">
+          <div style="width:36px;height:36px;border-radius:10px;background:var(--danger-soft);color:var(--danger);display:grid;place-items:center;flex:none"><svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5.5h13M8 5.5V4a1 1 0 011-1h2a1 1 0 011 1v1.5M5.5 5.5l.8 11a1 1 0 001 .9h5.4a1 1 0 001-.9l.8-11M8.2 9v5M11.8 9v5"></path></svg></div>
+          <div style="flex:1"><div style="font-size:14.5px;font-weight:600">Xóa {{ selIds.length }} chứng từ?</div><div style="font-size:12.5px;color:var(--muted);line-height:1.55;margin-top:5px">Hành động này không thể hoàn tác. Chứng từ đã ghi sổ cần "Hủy chứng từ" trước khi xóa; chứng từ thuộc kỳ khóa sổ không thể xóa.</div></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px">
+          <button class="h-bd" @click="delCancel" style="height:32px;padding:0 14px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-weight:500;cursor:pointer">Hủy</button>
+          <button class="h-op9" @click="delDo" style="height:32px;padding:0 14px;border:none;border-radius:7px;background:var(--danger);color:#fff;font-size:12.5px;font-weight:600;cursor:pointer">Xóa vĩnh viễn</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Side panel peek -->
+    <CashPeekPanel v-if="state.panelName" />
+  </div>
+</template>
+
+<style scoped>
+/* port từ style-hover của design (dùng !important vì style gốc là inline) */
+.tab-btn:hover{color:var(--text)!important}
+.h-prim:hover{background:var(--primary-h)!important}
+.h-bd:hover{border-color:var(--border2)!important}
+.h-danger:hover{background:var(--danger-soft)!important}
+.h-grayt:hover{background:var(--gray-soft)!important;color:var(--text)!important}
+.h-op9:hover{opacity:.9}
+</style>

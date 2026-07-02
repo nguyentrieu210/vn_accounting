@@ -1,6 +1,7 @@
 // gmLoaders.js — tải SỐ LIỆU THẬT cho màn 19 "Module nghiệp vụ".
 // Map module → doctype thật: kho→Bin/Item, cong-cu-dung-cu→Vietnam Tool and Supplies,
-// tai-san-co-dinh→Asset, ngan-sach→Budget. Metrics = get_count + aggregate SUM thật.
+// tai-san-co-dinh→Asset, ngan-sach→Budget. Metrics = get_count + tải cột thô rồi tự cộng
+// phía client (Frappe v16 chặn aggregate sum/count alias trong fields của get_list).
 import { callMethod, getList } from '../../api.js'
 import { fmt, fmtDate } from '../../lib/format.js'
 import { cellT, cellN, cellB } from './gmData.js'
@@ -18,6 +19,11 @@ function num(v) {
   return Number(v) || 0
 }
 
+// Frappe v16 chặn aggregate trong fields của get_list → tự cộng cột phía client
+function sumBy(rows, field) {
+  return (rows || []).reduce((t, r) => t + num(r[field]), 0)
+}
+
 function pctTxt(part, total) {
   if (!(total > 0)) return '0%'
   return ((part / total) * 100).toFixed(1).replace('.', ',') + '%'
@@ -25,17 +31,20 @@ function pctTxt(part, total) {
 
 // ---------------- Kho: tồn hiện thời từ Bin + danh mục Item ----------------
 async function loadInventory() {
-  const [agg, itemCount, whCount, draftSE] = await Promise.all([
+  const [aggRows, itemCount, whCount, draftSE] = await Promise.all([
     callMethod('frappe.client.get_list', {
       doctype: 'Bin',
-      fields: ['sum(stock_value) as total_value', 'sum(actual_qty) as total_qty'],
-      limit_page_length: 1
+      fields: ['stock_value', 'actual_qty'],
+      limit_page_length: 0
     }),
     callMethod('frappe.client.get_count', { doctype: 'Item', filters: { disabled: 0 } }),
     callMethod('frappe.client.get_count', { doctype: 'Warehouse', filters: { is_group: 0, disabled: 0 } }),
     callMethod('frappe.client.get_count', { doctype: 'Stock Entry', filters: { docstatus: 0 } })
   ])
-  const a = (agg && agg[0]) || {}
+  const a = {
+    total_value: sumBy(aggRows, 'stock_value'),
+    total_qty: sumBy(aggRows, 'actual_qty')
+  }
 
   const bins = await callMethod('frappe.client.get_list', {
     doctype: 'Bin',
@@ -96,17 +105,12 @@ const TOOL_STATUS_BADGE = {
 }
 
 async function loadTools() {
-  const [agg, docs] = await Promise.all([
+  const [aggRows, docs] = await Promise.all([
     callMethod('frappe.client.get_list', {
       doctype: 'Vietnam Tool and Supplies',
       filters: { docstatus: 1 },
-      fields: [
-        'sum(total_value) as tv',
-        'sum(allocated_value) as av',
-        'sum(remaining_value) as rv',
-        'count(name) as cnt'
-      ],
-      limit_page_length: 1
+      fields: ['total_value', 'allocated_value', 'remaining_value'],
+      limit_page_length: 0
     }),
     callMethod('frappe.client.get_list', {
       doctype: 'Vietnam Tool and Supplies',
@@ -119,7 +123,12 @@ async function loadTools() {
       limit_page_length: 20
     })
   ])
-  const a = (agg && agg[0]) || {}
+  const a = {
+    tv: sumBy(aggRows, 'total_value'),
+    av: sumBy(aggRows, 'allocated_value'),
+    rv: sumBy(aggRows, 'remaining_value'),
+    cnt: (aggRows || []).length
+  }
 
   const rows = (docs || []).map((d) => {
     const total = num(d.total_value)
@@ -176,16 +185,12 @@ const ASSET_STATUS_BADGE = {
 }
 
 async function loadAssets() {
-  const [agg, docs] = await Promise.all([
+  const [aggRows, docs] = await Promise.all([
     callMethod('frappe.client.get_list', {
       doctype: 'Asset',
       filters: { docstatus: 1 },
-      fields: [
-        'sum(gross_purchase_amount) as g',
-        'sum(value_after_depreciation) as v',
-        'count(name) as cnt'
-      ],
-      limit_page_length: 1
+      fields: ['gross_purchase_amount', 'value_after_depreciation'],
+      limit_page_length: 0
     }),
     callMethod('frappe.client.get_list', {
       doctype: 'Asset',
@@ -195,7 +200,11 @@ async function loadAssets() {
       limit_page_length: 20
     })
   ])
-  const a = (agg && agg[0]) || {}
+  const a = {
+    g: sumBy(aggRows, 'gross_purchase_amount'),
+    v: sumBy(aggRows, 'value_after_depreciation'),
+    cnt: (aggRows || []).length
+  }
   const gross = num(a.g)
   const bookValue = num(a.v)
   const accumulated = gross - bookValue

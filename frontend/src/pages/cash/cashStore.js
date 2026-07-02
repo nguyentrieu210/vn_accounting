@@ -1,7 +1,8 @@
 // cashStore.js — state + wiring API thật cho module 02 Tiền mặt (port từ design cashVals())
 // Toàn bộ số liệu lấy từ server: danh sách Journal Entry (filter kỳ + trạng thái server-side,
 // phân trang limit_start), tồn quỹ TK 111 (api/utils.get_account_balance), thẻ thu/chi kỳ này
-// (frappe.client.get_list group_by), trạng thái khóa sổ (api/utils.get_closing_state).
+// (get_list cột thô + cộng phía client — Frappe v16 chặn aggregate trong fields),
+// trạng thái khóa sổ (api/utils.get_closing_state).
 import { reactive, computed } from 'vue'
 import { getList, getDoc, insertDoc, submitDoc, callMethod, request, toast } from '../../api'
 import router from '../../router'
@@ -101,7 +102,7 @@ export const state = reactive({
   balance: null,
   balLoading: false,
   balError: '',
-  // Thẻ thu/chi kỳ này (aggregate server theo kỳ)
+  // Thẻ thu/chi kỳ này (tải cột thô theo kỳ, cộng phía client)
   stats: null, // {thu, thuCnt, chi, chiCnt}
   statsLoading: false,
   statsError: false,
@@ -300,21 +301,22 @@ export async function loadStats() {
     if (state.company) filters.company = state.company
     const p = periodRange(state.ky)
     if (p) filters.posting_date = ['between', [p.from, p.to]]
+    // Frappe v16 chặn aggregate (sum/count alias) trong fields của get_list
+    // → tải cột thô (limit_page_length 0) rồi tự cộng/đếm phía client
     const rows = await callMethod('frappe.client.get_list', {
       doctype: 'Journal Entry',
       filters,
-      fields: ['vn_voucher_kind', 'sum(total_debit) as tong', 'count(name) as cnt'],
-      group_by: 'vn_voucher_kind',
+      fields: ['vn_voucher_kind', 'total_debit'],
       limit_page_length: 0
     })
     const s = { thu: 0, thuCnt: 0, chi: 0, chiCnt: 0 }
     ;(rows || []).forEach((r) => {
       if (r.vn_voucher_kind === 'Phiếu thu') {
-        s.thu = Number(r.tong) || 0
-        s.thuCnt = Number(r.cnt) || 0
+        s.thu += Number(r.total_debit) || 0
+        s.thuCnt += 1
       } else {
-        s.chi = Number(r.tong) || 0
-        s.chiCnt = Number(r.cnt) || 0
+        s.chi += Number(r.total_debit) || 0
+        s.chiCnt += 1
       }
     })
     state.stats = s

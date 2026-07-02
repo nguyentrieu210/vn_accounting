@@ -194,6 +194,51 @@ def _ensure_fiscal_year(year, errors):
 		errors.append(f"Fiscal Year {year}: {e}")
 
 
+def _ensure_currency_and_pricelists(company, errors):
+	"""Bảo đảm tiền tệ hệ thống = VND và có Price List bán/mua (idempotent).
+
+	Site mới tạo qua wizard có thể để default currency khác (vd INR) và chưa có
+	Price List -> Sales/Purchase Invoice demo sẽ lỗi 'currency ... vs VND' hoặc
+	thiếu selling_price_list. Hàm này set các tiền đề đó để demo chạy trên site
+	sạch mà không cần thao tác tay.
+	"""
+	# 1. Bật VND + đặt làm tiền tệ mặc định hệ thống.
+	try:
+		if frappe.db.exists("Currency", "VND"):
+			frappe.db.set_value("Currency", "VND", "enabled", 1)
+		gd = frappe.get_single("Global Defaults")
+		if gd.default_currency != "VND":
+			gd.default_currency = "VND"
+			gd.save(ignore_permissions=True)  # on_update set system default currency
+	except Exception as e:
+		errors.append(f"currency VND: {e}")
+
+	# 2. Price List bán/mua VND + đặt mặc định trong Selling/Buying Settings.
+	for pl_name, flag, settings_dt, settings_field in (
+		("Standard Selling", "selling", "Selling Settings", "selling_price_list"),
+		("Standard Buying", "buying", "Buying Settings", "buying_price_list"),
+	):
+		try:
+			if not frappe.db.exists("Price List", pl_name):
+				frappe.get_doc(
+					{
+						"doctype": "Price List",
+						"price_list_name": pl_name,
+						flag: 1,
+						"currency": "VND",
+						"enabled": 1,
+					}
+				).insert(ignore_permissions=True)
+			else:
+				frappe.db.set_value("Price List", pl_name, "enabled", 1)
+			settings = frappe.get_single(settings_dt)
+			if getattr(settings, settings_field, None) != pl_name:
+				setattr(settings, settings_field, pl_name)
+				settings.save(ignore_permissions=True)
+		except Exception as e:
+			errors.append(f"Price List {pl_name}: {e}")
+
+
 def _ensure_masters(company, summary):
 	"""Tạo UOM/Item Group/Customer/Supplier/Item/Warehouse demo (idempotent từng cái)."""
 	errors = summary["errors"]
@@ -480,6 +525,7 @@ def make_demo_data(company, year=2026):
 	errors = summary["errors"]
 
 	_ensure_fiscal_year(year, errors)
+	_ensure_currency_and_pricelists(company, errors)
 	_ensure_masters(company, summary)
 	frappe.db.commit()
 

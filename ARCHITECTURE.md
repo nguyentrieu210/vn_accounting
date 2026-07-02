@@ -22,7 +22,7 @@ vn_accounting/                    # repo root
       fields_buy_sell.py          # SI/PI: HĐĐT nội bộ, sàn TMĐT...               [module buy_sell_stock]
       fields_stock.py             # Stock Entry: loại phiếu kế toán VN            [module buy_sell_stock]
       fields_asset.py             # Asset: khấu hao theo luật thuế TNDN           [module ccdc_prepaid]
-      roles.py                    # 8 role "Vietnam *" (MVP)
+      roles.py                    # 9 role "Vietnam *" (MVP)
       dimensions.py               # 3 Accounting Dimension VN
     vn_accounting/                # module Frappe duy nhất: "VN Accounting"
       doctype/<scrub_name>/       # __init__.py + <scrub>.json + <scrub>.py (+ .js)
@@ -53,7 +53,7 @@ vn_accounting/                    # repo root
 
 ## Mặc định thiết kế khi BA còn bỏ ngỏ (09 Nhóm A — đổi được sau workshop)
 
-1. Chế độ kế toán **TT200** (mapping BCTC data-driven để chuyển TT99/2025 không phải viết lại code).
+1. Chế độ kế toán mặc định **TT99/2025** (field `vn_accounting_standard` trên Company, `provision.py` áp COA TT99; đổi được theo từng Company sang TT200/2014 · TT133/2016 cho dữ liệu lịch sử — mapping BCTC data-driven nên đổi Thông tư không phải viết lại code).
 2. Phiếu thu/chi = **Journal Entry + custom field** (không tạo DocType wrapper); UNC = Payment Entry.
 3. Tính giá xuất kho **Moving Average** (Bình quân cuối kỳ để giai đoạn sau nếu bắt buộc).
 4. HĐĐT: chỉ field **nội bộ chưa pháp lý** (mẫu số/ký hiệu/số/trạng thái nhập tay); tích hợp nhà cung cấp HĐĐT là workstream riêng.

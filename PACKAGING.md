@@ -10,7 +10,7 @@
 |---|---|---|
 | 1 | **1 Docker image duy nhất** `ghcr.io/<org>/vn-accounting-erpnext:v16.x` | Đã nướng sẵn bên trong: frappe + erpnext + vn_accounting + toàn bộ frontend asset (kể cả SPA nếu có). Khách KHÔNG cần Python/Node/bench. |
 | 2 | File `compose.yaml` + `khach.env` | Định nghĩa stack chạy trên VPS khách |
-| 3 | Script `provision` 1 lệnh | Tạo site + company + COA TT200 + năm tài chính + naming series → đăng nhập là làm việc được |
+| 3 | Script `provision` 1 lệnh | Tạo company + năm tài chính + COA TT99 (role + naming series đã theo app từ lúc install) → đăng nhập là làm việc được |
 | 4 | Runbook: backup / update / SSL | Vận hành |
 
 **Stack app bên trong bench — chỉ 3 app, không cần gì thêm:**
@@ -27,7 +27,7 @@ Không cần `payments`, `hrms`... (đã xác nhận: image chính thống v16 c
 | Tầng | Là gì | Build? | Trạng thái |
 |---|---|---|---|
 | **Desk** (Frappe UI mặc định) | Toàn bộ DocType/Report/Print Format của app dùng được ngay tại `/app` | Không phải build gì — `bench build` chạy tự động lúc build image | ✅ Có ngay hôm nay |
-| **SPA riêng** (Vue 3 + Vite + frappe-ui, theo design/00_UI_Design_Spec.md) | Giao diện "đẳng cấp hơn MISA" tại `/kt`, thay Desk cho người dùng cuối; Desk chỉ còn cho admin | Có — nhưng build **lúc build image**, khách không cần Node | 🔨 Giai đoạn 2 |
+| **SPA riêng** (Vue 3 + Vite, theo design/00_UI_Design_Spec.md) | Giao diện "đẳng cấp hơn MISA" tại `/kt`, thay Desk cho người dùng cuối; Desk chỉ còn cho admin | Có — nhưng build **lúc build image**, khách không cần Node | ✅ Đã có trong repo (`frontend/`, build ra `public/frontend` + `www/kt.html`) |
 
 Các service khi chạy (docker compose): `frontend` (nginx serve asset + proxy), `backend` (gunicorn), `websocket` (socketio), `queue-short`, `queue-long`, `scheduler`, `configurator` (one-shot), `db` (MariaDB), `redis-cache`, `redis-queue`, (khuyên dùng) `migrator` (tự chạy `bench --site all migrate` mỗi lần stack start — phục vụ update).
 
@@ -35,14 +35,14 @@ Các service khi chạy (docker compose): `frontend` (nginx serve asset + proxy)
 
 ## 1. Việc còn thiếu trong app trước khi đóng gói (theo thứ tự)
 
-1. **Commit + push repo** lên git private (GitHub/GitLab) — image build kéo app từ git.
-2. **Module provision + COA TT200** (quan trọng nhất — hiện app CHƯA có, khách cài xong vẫn phải tự import 213 tài khoản):
-   - `vn_accounting/data/vn_tt200_coa.json` — cây 213 TK theo format chart template của ERPNext (`{"country_code":"vn","name":"Vietnam TT200","tree":{...}}`). BẮT BUỘC gán `account_number` đủ 213 TK và `account_type`: Receivable cho 131, Payable cho 331, Cash cho 111, Bank cho 112, Stock cho 15x — để ERPNext tự dò default accounts.
-   - `doc_events` trên **Company** (thêm vào hooks.py):
-     - `before_insert` → tạo Warehouse Type "Transit" nếu thiếu (đã xác minh từ code v16: record này chỉ được tạo khi chạy setup wizard — đúng lỗi ta gặp khi test Docker).
-     - `on_update` → nếu `country == "Vietnam"` và chưa có GL Entry: `unset_existing_data(company)` + `create_charts(company, custom_chart=tree_tt200)` + `doc.set_default_accounts()`. Idempotent (check đã có account 111 thì bỏ qua). Lưu ý v16: KHÔNG gán `chart_of_accounts` = tên template ảo (crash ở `sync_financial_report_templates`) — cứ để "Standard" rồi thay đè.
-   - `vn_accounting/provision.py` — hàm `provision_site(company_name, abbr, fy_start, fy_end)`: `install_fixtures.install("Vietnam")` → Fiscal Year → Company (hook tự thay COA) → naming series. Gọi bằng `bench execute`.
-3. *(Giai đoạn 2)* **SPA frontend** trong repo app — xem mục 3.
+1. **Push repo** lên git private (GitHub/GitLab) — commit baseline ĐÃ có (02/07/2026), còn thiếu remote; image build kéo app từ git.
+2. **Module provision + COA TT99** — ✅ ĐÃ CÓ trong app (đúng pattern đã kiểm chứng):
+   - `vn_accounting/vn_accounting/data/vn_tt99_coa.json` — cây TK TT99/2025 theo format chart template của ERPNext (`{"country_code":"vn","name":"Vietnam TT99","tree":{...}}`): 184 TK theo Phụ lục II (71 cấp 1 + 101 cấp 2 + 10 cấp 3 + 2 cấp 4) + 4 TK kỹ thuật (3389/8111/8112/8118). Đã gán `account_number` cho toàn bộ TK và `account_type`: Receivable cho 131, Payable cho 331, Cash cho 111, Bank cho 112, Stock cho 15x — để ERPNext tự dò default accounts.
+   - `doc_events` trên **Company** (hooks.py):
+     - `before_insert` → `provision.ensure_prerequisites`: tạo Warehouse Type "Transit"/"Stores" nếu thiếu (đã xác minh từ code v16: record này chỉ được tạo khi chạy setup wizard — đúng lỗi ta gặp khi test Docker).
+     - `on_update` → `provision.apply_vn_coa`: nếu `country == "Vietnam"`, chuẩn TT99/2025 và chưa có GL Entry/chứng từ: `unset_existing_data(company)` + `create_charts(company, custom_chart=tree_tt99)` + `doc.set_default_accounts()`. Idempotent (đã có account 911 thì bỏ qua). Lưu ý v16: KHÔNG gán `chart_of_accounts` = tên template ảo (crash ở `sync_financial_report_templates`) — cứ để "Standard" rồi thay đè.
+   - `vn_accounting/provision.py` — hàm `provision_site(company_name, abbr, fy_start, fy_end)`: `install_fixtures.install("Vietnam")` → Fiscal Year → Company (hook tự thay COA; role + naming series đã tạo từ lúc install app). Gọi bằng `bench execute`.
+3. **SPA frontend** trong repo app — ✅ ĐÃ CÓ (route `/kt`), xem mục 3.
 4. **CI build image** theo tag release (GitHub Actions).
 
 ---
@@ -79,25 +79,25 @@ docker push ghcr.io/<org>/vn-accounting-erpnext:v16.26.1-vn0.0.1
 
 ---
 
-## 3. SPA frontend (giai đoạn 2) — build ở đâu, khi nào
+## 3. SPA frontend (đã có — route `/kt`) — build ở đâu, khi nào
 
-Pattern chuẩn của frappe/crm & helpdesk (đã đối chiếu repo thật):
+Theo pattern của frappe/crm & helpdesk (đã đối chiếu repo thật) — hiện thực trong repo:
 
 ```
 vn_accounting/            # repo app
-  frontend/               # Vue 3 + Vite + frappe-ui + Tailwind (scaffold: bench add-spa của doppio,
-                          #   hoặc npx degit netchampfaris/frappe-ui-starter frontend)
-  package.json            # Ở ROOT repo — BẮT BUỘC: {"build": "cd frontend && yarn build"}
+  frontend/               # Vue 3 + Vite + vue-router (KHÔNG dùng frappe-ui/Tailwind —
+                          #   component tự viết theo design/00_UI_Design_Spec.md)
+  package.json            # Ở ROOT repo — BẮT BUỘC: {"build": "cd frontend && npm run build"}
   vn_accounting/
     public/frontend/      # ← Vite build output (tự động)
-    www/kt.html           # ← index.html sinh lúc build (gitignore file này)
+    www/kt.html           # ← index.html copy sang lúc build (đã gitignore cùng public/frontend/)
     hooks.py              # website_route_rules = [{"from_route": "/kt/<path:app_path>", "to_route": "kt"}]
 ```
 
-- Vite config dùng plugin `frappe-ui/vite`: `frappeProxy` (dev proxy về :8000), `jinjaBootData` (inject CSRF token vào html khi build), `buildConfig.indexHtmlPath: '../vn_accounting/www/kt.html'`.
-- Auth: dùng chung session cookie của Frappe (cùng origin), `www/kt.py` check quyền server-side + redirect `/login?redirect-to=/kt`.
-- **Chuỗi build tự động trong image**: `bench build` → frappe đọc `package.json` root của từng app → thấy script `build` → chạy `yarn build` → SPA vào `public/frontend` + `www/kt.html` → nướng vào image. Bẫy lớn nhất: THIẾU script `build` ở package.json root = image ra không có SPA (trắng trang).
-- Dev local: `yarn dev` (Vite :8080) + thêm `"ignore_csrf": 1` vào site_config.json (bỏ khi production).
+- Vite config (`frontend/vite.config.js`): `base: '/assets/vn_accounting/frontend/'`, plugin tự viết `copyIndexToWww` copy `public/frontend/index.html` → `www/kt.html` sau build; dev proxy `/app`, `/api`, `/assets`, `/files`, `/login`, `/private` về :8000.
+- Auth: dùng chung session cookie của Frappe (cùng origin), `www/kt.py` chặn Guest + redirect `/login?redirect-to=/kt`, bơm `csrf_token` + boot JSON qua jinja.
+- **Chuỗi build tự động trong image**: `bench build` → frappe đọc `package.json` root của từng app → thấy script `build` → chạy build (script trỏ `cd frontend && npm run build`) → SPA vào `public/frontend` + `www/kt.html` → nướng vào image. Bẫy lớn nhất: THIẾU script `build` ở package.json root = image ra không có SPA (trắng trang).
+- Dev local: `npm run dev` (Vite :8080) + thêm `"ignore_csrf": 1` vào site_config.json (bỏ khi production).
 
 ---
 
@@ -129,13 +129,13 @@ docker compose -p khach1 exec backend bench new-site erp.khach1.vn \
   --mariadb-user-host-login-scope=% --db-root-password=$DB_PASSWORD \
   --install-app erpnext --install-app vn_accounting --admin-password <pass>
 
-# Provision 1 lệnh → dùng được ngay (sau khi làm mục 1.2)
+# Provision 1 lệnh → dùng được ngay (mục 1.2)
 docker compose -p khach1 exec backend bench --site erp.khach1.vn \
   execute vn_accounting.provision.provision_site \
   --kwargs "{'company_name': 'Công ty TNHH ABC', 'abbr': 'ABC', 'fy_start': '2026-01-01', 'fy_end': '2026-12-31'}"
 ```
 
-**Định nghĩa "dùng được ngay"** (checklist nghiệm thu sau provision): đăng nhập → đã có Company + COA TT200 213 TK + Fiscal Year + 9 role VN + naming series PT-/PC-/UNC- + 2 template B01/B02-DN → lập được Phiếu thu và in ra mẫu 01-TT có chữ ký 5 chức danh.
+**Định nghĩa "dùng được ngay"** (checklist nghiệm thu sau provision): đăng nhập → đã có Company + COA TT99 (184 TK Phụ lục II + 4 TK kỹ thuật) + Fiscal Year + 9 role VN + naming series PT-/PC-/UNC- + 5 template BCTC (B01/B02-DN TT200 + B01/B02/B03-DN TT99) → lập được Phiếu thu và in ra mẫu 01-TT có chữ ký 5 chức danh.
 
 ## 5. Update phiên bản cho khách
 
@@ -163,9 +163,9 @@ Thêm khách mới ≈ 2 lệnh, không thêm RAM đáng kể. Dùng `overrides/
 
 | Bước | Việc | Trạng thái |
 |---|---|---|
-| 1 | Commit + push repo `vn_accounting` | ⬜ chờ lệnh |
-| 2 | Module provision + COA TT200 JSON (mục 1.2) | ⬜ **việc code tiếp theo** |
+| 1 | Commit + push repo `vn_accounting` | ✅ commit baseline 02/07/2026 · ⬜ push remote |
+| 2 | Module provision + COA TT99 JSON (mục 1.2) | ✅ `provision.py` + `data/vn_tt99_coa.json` |
 | 3 | Build image lần đầu bằng layered Containerfile, test cài sạch bằng quy trình Docker như đã làm 02/07 | ⬜ |
 | 4 | CI GitHub Actions: tag → build → push GHCR | ⬜ |
-| 5 | SPA frontend theo design/ (route `/kt`) | ⬜ giai đoạn 2 |
+| 5 | SPA frontend theo design/ (route `/kt`) | ✅ đã build (`public/frontend` + `www/kt.html`) |
 | 6 | Khách đầu tiên: compose + provision + runbook backup (`overrides/compose.backup-cron.yaml`) | ⬜ |

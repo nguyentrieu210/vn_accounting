@@ -1,0 +1,128 @@
+name: CI
+
+"on":
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # Nightly integration run at 18:30 UTC (~01:30 giờ VN).
+    - cron: "30 18 * * *"
+
+jobs:
+  # Cổng chính: unit test thuần Python, không cần bench/site.
+  # Job này phải luôn xanh trên mọi push và pull_request.
+  unit:
+    name: Unit tests (py${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.14"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run unit tests
+        run: python -m unittest discover -s vn_accounting/tests -t .
+
+  # Build frontend (Vite) + kiểm tra DoD SQL alias.
+  fe-build:
+    name: Frontend build + DoD check
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies and build
+        run: cd frontend && npm ci && npm run build
+
+      # DoD: không được để alias SQL kiểu "sum(...) as", "count(...) as", "avg(...) as"
+      # lọt vào code frontend. grep phải KHÔNG có kết quả; nếu có -> fail job.
+      - name: DoD - no SQL aggregate aliases in frontend/src
+        run: |
+          if grep -rEn "(sum|count|avg)\(.*\) as " frontend/src; then
+            echo "::error::Phát hiện alias SQL aggregate trong frontend/src (vi phạm DoD)."
+            exit 1
+          fi
+          echo "DoD OK: không có alias SQL aggregate trong frontend/src."
+
+  # Integration: dựng frappe bench + site trên MariaDB rồi chạy test qua bench.
+  # Chỉ chạy khi bấm tay (workflow_dispatch) hoặc theo lịch nightly (schedule),
+  # KHÔNG chạy trên mỗi push/PR vì tốn thời gian và tài nguyên.
+  integration:
+    name: Integration (bench run-tests)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+
+    services:
+      mariadb:
+        image: mariadb:10.6
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      SITE_NAME: test_site
+      DB_ROOT_PASSWORD: root
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      # TODO: Cài các gói hệ thống frappe cần (redis-server, wkhtmltopdf,
+      # TODO: mariadb-client, libmysqlclient-dev). Ví dụ:
+      # TODO:   sudo apt-get update
+      # TODO:   sudo apt-get install -y redis-server wkhtmltopdf mariadb-client libmysqlclient-dev
+
+      # TODO: Cấu hình MariaDB cho frappe (charset utf8mb4, collation utf8mb4_unicode_ci)
+      # TODO: bằng cách nạp config vào service DB hoặc chạy các lệnh ALTER phù hợp.
+
+      # TODO: Cài frappe-bench và khởi tạo bench:
+      # TODO:   pip install frappe-bench
+      # TODO:   bench init --skip-redis-config-generation --frappe-branch version-15 frappe-bench
+
+      # TODO: Đưa app vn_accounting (checkout hiện tại) vào bench apps/ rồi:
+      # TODO:   cd frappe-bench
+      # TODO:   bench get-app /path/to/checkout/vn_accounting   # hoặc symlink apps/vn_accounting
+
+      # TODO: Tạo site test và cài app:
+      # TODO:   bench new-site "$SITE_NAME" \
+      # TODO:     --mariadb-root-password "$DB_ROOT_PASSWORD" \
+      # TODO:     --admin-password admin --db-host 127.0.0.1
+      # TODO:   bench --site "$SITE_NAME" install-app vn_accounting
+
+      # TODO: Chạy test qua bench (lệnh mục tiêu của job integration):
+      # TODO:   bench --site "$SITE_NAME" run-tests --app vn_accounting
+
+      - name: Placeholder (chuỗi dựng bench chưa hoàn thiện)
+        run: |
+          echo "TODO integration - hoàn thiện các bước dựng bench ở trên rồi chạy:"
+          echo "  bench --site $SITE_NAME run-tests --app vn_accounting"

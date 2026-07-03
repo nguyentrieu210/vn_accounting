@@ -10,9 +10,9 @@ import PurchaseDebitTab from './PurchaseDebitTab.vue'
 import PurchaseStockTab from './PurchaseStockTab.vue'
 import PurchaseEInvoiceTab from './PurchaseEInvoiceTab.vue'
 import {
-  fmt, toISO, todayDMY, addDaysDMY, resolveCompany,
+  fmt, parseDigits, toISO, todayDMY, addDaysDMY, resolveCompany,
   loadWarehouses, loadTaxTemplates, loadItemTaxTemplates, templateForRate, taxesFromTemplate,
-  createInstantPayment
+  createInstantPayment, fetchImportDutyAccounts
 } from './purchaseUtils.js'
 
 const props = defineProps({
@@ -25,9 +25,14 @@ const router = useRouter()
 
 // Dropdown loại mua hàng (design dòng 2011-2016; nhãn tĩnh hợp lệ)
 const LOAI_OPTS = ['1. Mua hàng hóa trong nước', '2. Mua hàng nhập khẩu', '3. Mua dịch vụ', '4. Mua hàng có hóa đơn sau']
+// Cờ loại theo nhãn — dùng thay so sánh chuỗi rải rác (khớp tiền tố số cho bền)
+const isNhapKhau = (l) => String(l || '').startsWith('2.')
+const isDichVu = (l) => String(l || '').startsWith('3.')
+const isHoaDonSau = (l) => String(l || '').startsWith('4.')
 
 const form = reactive({
   loai: '1. Mua hàng hóa trong nước',
+  loaiTruoc: '1. Mua hàng hóa trong nước', // loại trước đó — khôi phục kiêm nhập khi rời "Dịch vụ"
   pay: 'chua', // 'chua' | 'ngay'
   payMethod: 'tm', // 'tm' | 'ck' (UNC)
   kiemNhap: true,
@@ -49,6 +54,7 @@ const form = reactive({
   hdSo: '',
   hdNgay: todayDMY(),
   hdMaTC: '',
+  thueNK: 0, // Thuế nhập khẩu (số tiền) — chỉ dùng khi loại "2. Mua hàng nhập khẩu"
   defaultWarehouse: '',
   rows: [{ ma: '', ten: '', kho: '', sl: 1, gia: 0, vat: 8 }]
 })
@@ -61,6 +67,13 @@ const warehouses = ref([])
 const taxTemplates = ref([])
 const itemTaxTemplates = ref([]) // đa thuế suất: Item Tax Template theo từng dòng
 const serverResult = ref(null)
+// TK thuế cho mua NK — nạp lười khi chọn loại "2. Nhập khẩu"
+const importDuty = reactive({ account: '', fallback: false, loaded: false, loading: false, error: '' })
+
+// Cờ loại giao dịch (reactive) — dùng cho UI ẩn/hiện + nhánh doSave
+const laDichVu = computed(() => isDichVu(form.loai))
+const laNhapKhau = computed(() => isNhapKhau(form.loai))
+const laHoaDonSau = computed(() => isHoaDonSau(form.loai))
 
 async function init() {
   boot.state = 'loading'
@@ -125,9 +138,46 @@ const activeTab = computed(() => (tabs.value.some((t) => t.k === form.tab) ? for
 const tongHang = computed(() => form.rows.reduce((a, r) => a + r.sl * r.gia, 0))
 const tongThue = computed(() => form.rows.reduce((a, r) => a + Math.round((r.sl * r.gia * r.vat) / 100), 0))
 
+// Nạp TK thuế nhập khẩu (3333) của company khi cần — lười, chỉ 1 lần.
+async function ensureImportDutyAccount() {
+  if (importDuty.loaded || importDuty.loading) return
+  importDuty.loading = true
+  importDuty.error = ''
+  try {
+    const res = await fetchImportDutyAccounts(form.company)
+    importDuty.account = (res && res.import_duty_account) || ''
+    importDuty.fallback = !!(res && res.import_duty_fallback)
+    importDuty.loaded = true
+    if (!importDuty.account) {
+      importDuty.error = 'Công ty chưa có tài khoản thuế (Tax) — không lắp được thuế nhập khẩu'
+    } else if (importDuty.fallback) {
+      toast('Không thấy TK 3333 "Thuế xuất, nhập khẩu" — tạm dùng ' + importDuty.account + ', hãy kiểm tra lại', 'warning')
+    }
+  } catch (e) {
+    importDuty.error = e.message || 'lỗi tra tài khoản thuế nhập khẩu'
+    toast('Không tra được tài khoản thuế nhập khẩu: ' + importDuty.error, 'danger')
+  } finally {
+    importDuty.loading = false
+  }
+}
+
 function chonLoai(l) {
   form.loai = l
   menuOpen.value = null
+  // '3. Mua dịch vụ' — KHÔNG kiêm nhập kho (dịch vụ không có tồn kho): tự tắt.
+  if (isDichVu(l)) {
+    if (form.kiemNhap) {
+      form.kiemNhap = false
+      if (form.tab === 'nhap') form.tab = 'ct'
+    }
+  } else if (form.loaiTruoc && isDichVu(form.loaiTruoc) && !form.kiemNhap) {
+    // Rời khỏi dịch vụ → bật lại kiêm nhập mặc định cho hàng hóa
+    form.kiemNhap = true
+  }
+  // '2. Nhập khẩu' — nạp TK thuế NK để lắp dòng thuế khi Cất
+  if (isNhapKhau(l)) ensureImportDutyAccount()
+  else form.thueNK = 0
+  form.loaiTruoc = l
 }
 function setPayChua() {
   form.pay = 'chua'
@@ -223,6 +273,23 @@ async function doSave() {
     })
   }
 
+  // '2. Nhập khẩu': cần TK thuế NK để lắp dòng thuế — bảo đảm đã nạp trước khi Cất
+  if (laNhapKhau.value) {
+    await ensureImportDutyAccount()
+    if (Number(form.thueNK) > 0 && !importDuty.account) {
+      toast('Chưa có tài khoản thuế nhập khẩu (3333) cho công ty — không ghi được thuế NK', 'danger')
+      return null
+    }
+  }
+
+  // '4. Mua hàng có hóa đơn sau': đánh dấu chờ hóa đơn vào diễn giải (bill_no để
+  // trống hợp lệ — không bắt buộc số HĐ NCC; ERPNext không reqd bill_no).
+  let remarks = form.dienGiai
+  if (laHoaDonSau.value) {
+    const ghiChu = '[Chờ hóa đơn NCC]'
+    remarks = remarks ? `${remarks} — ${ghiChu}` : ghiChu
+  }
+
   const doc = {
     doctype: 'Purchase Invoice',
     company: form.company,
@@ -231,9 +298,11 @@ async function doSave() {
     posting_date: toISO(form.ngayHT),
     due_date: toISO(form.hanTT),
     update_stock: form.kiemNhap ? 1 : 0,
-    remarks: form.dienGiai,
+    remarks,
     items
   }
+  // '4. Hóa đơn sau': KHÔNG gắn bill_no/bill_date (để trống hợp lệ — chờ HĐ NCC).
+  // Ngay cả khi bật "Nhận kèm hóa đơn", nếu chưa có số HĐ thì phần dưới cũng bỏ qua.
   if (form.kemHD) {
     // Custom fields Purchase Invoice từ vn_accounting/setup/fields_buy_sell.py
     doc.vn_einvoice_form_no = form.hdMauSo
@@ -256,6 +325,20 @@ async function doSave() {
     } else if (singleTpl) {
       doc.taxes_and_charges = singleTpl.name
       doc.taxes = await taxesFromTemplate('Purchase Taxes and Charges Template', singleTpl.name)
+    }
+    // '2. Nhập khẩu': thuế nhập khẩu = dòng thuế "Valuation" (cộng vào giá trị hàng
+    // nhập kho: Nợ 152/156 / Có 3333), KHÔNG cộng vào công nợ NCC 331.
+    if (laNhapKhau.value && Number(form.thueNK) > 0 && importDuty.account) {
+      if (!Array.isArray(doc.taxes)) doc.taxes = []
+      doc.taxes.push({
+        category: 'Valuation',
+        add_deduct_tax: 'Add',
+        charge_type: 'Actual',
+        account_head: importDuty.account,
+        rate: 0,
+        tax_amount: Number(form.thueNK),
+        description: 'Thuế nhập khẩu (TK 3333)'
+      })
     }
     let saved = await insertDoc(doc)
     const name = saved.name
@@ -391,6 +474,11 @@ async function saveDong() {
             <span :style="{ borderColor: form.kemHD ? 'var(--primary)' : 'var(--border2)', background: form.kemHD ? 'var(--primary)' : 'transparent' }" style="width:16px;height:16px;border-radius:4.5px;border:1.5px solid var(--border2);display:grid;place-items:center;color:#fff"><svg viewBox="0 0 20 20" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"></path></svg></span>
             Nhận kèm hóa đơn
           </button>
+          <!-- '2. Nhập khẩu': nhập thuế nhập khẩu (cộng vào giá trị hàng nhập kho, Có 3333) -->
+          <label v-if="laNhapKhau" style="display:flex;align-items:center;gap:7px;font-size:13px;color:var(--text);white-space:nowrap">
+            <span style="color:var(--muted)">Thuế nhập khẩu</span>
+            <input v-model.number="form.thueNK" type="number" min="0" step="any" placeholder="0" style="width:130px;height:30px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;text-align:right;font-family:inherit;outline:none">
+          </label>
         </div>
 
         <div style="display:flex;align-items:center;gap:2px;margin-top:14px;border-bottom:1px solid var(--border)">

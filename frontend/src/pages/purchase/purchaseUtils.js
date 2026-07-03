@@ -1,6 +1,6 @@
 // purchaseUtils.js — helpers riêng cho module Mua hàng (wire API thật)
 // Tái dùng toàn bộ helper generic từ salesUtils; chỉ bổ sung phần đặc thù Purchase.
-import { getList, getDoc } from '../../api.js'
+import { getList, getDoc, request } from '../../api.js'
 export {
   fmt, parseDigits, toISO, fromISO, todayDMY, addDaysDMY,
   resolveCompany, PERIODS, periodFilters, listDocs, countDocs,
@@ -13,6 +13,21 @@ export async function fetchSupplier(code) {
   const list = await getList('Supplier', { name: code }, ['name', 'supplier_name', 'tax_id'], 1)
   if (!list || !list.length) return null
   return { supplier_name: list[0].supplier_name || '', tax_id: list[0].tax_id || '' }
+}
+
+/**
+ * Tài khoản thuế cho MUA HÀNG NHẬP KHẨU (loại "2. Mua hàng nhập khẩu").
+ * Gọi backend vn_accounting.api.purchase.get_import_duty_accounts — trả:
+ *   { import_duty_account, import_duty_fallback, import_vat_payable_account, input_vat_account }.
+ * import_duty_account = TK 3333 (thuế NK phải nộp); fallback=true khi phải dùng
+ * TK Tax bất kỳ (FE cảnh báo kiểm tra). Xem giới hạn GTGT hàng NK ở backend.
+ */
+export function fetchImportDutyAccounts(company) {
+  return request(
+    'GET',
+    '/api/method/vn_accounting.api.purchase.get_import_duty_accounts',
+    { company }
+  )
 }
 
 /**

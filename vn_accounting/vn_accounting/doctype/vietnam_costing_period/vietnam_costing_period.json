@@ -21,6 +21,7 @@
   "posting_date",
   "wip_account",
   "apply_overhead",
+  "overhead_basis",
   "section_break_lines",
   "lines",
   "section_break_totals",
@@ -90,6 +91,15 @@
    "label": "Phân bổ chi phí chung 627 kỳ này",
    "default": "0",
    "description": "BẬT để tự gom CP SX chung TK 627* chưa gắn đối tượng trong kỳ và phân bổ về các đối tượng (Nợ 154 / Có 627) theo tiêu thức. TẮT (mặc định) = chỉ kết chuyển chi phí trực tiếp đã tập hợp trên 154."
+  },
+  {
+   "fieldname": "overhead_basis",
+   "fieldtype": "Select",
+   "label": "Tiêu thức phân bổ CP chung",
+   "options": "Tỷ lệ chi phí trực tiếp\nNguyên vật liệu trực tiếp (621)\nNhân công trực tiếp (622)\nNhập tay (%)",
+   "default": "Tỷ lệ chi phí trực tiếp",
+   "depends_on": "apply_overhead",
+   "description": "Tiêu thức phân bổ chi phí SX chung 627 về các đối tượng khi BẬT phân bổ. Tỷ lệ chi phí trực tiếp = theo tổng CP trên 154 từng đối tượng; NVL trực tiếp (621) / Nhân công trực tiếp (622) = theo tổng Nợ − Có TK 621*/622* của từng đối tượng trong kỳ; Nhập tay (%) = theo cột Tỷ lệ % người dùng nhập trên từng dòng."
   },
   {
    "fieldname": "section_break_lines",

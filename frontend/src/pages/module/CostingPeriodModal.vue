@@ -14,7 +14,11 @@ import {
   reallocateOverhead,
   unitCost,
   MODE_COGS,
-  MODE_FG
+  MODE_FG,
+  BASIS_DIRECT,
+  BASIS_621,
+  BASIS_622,
+  BASIS_MANUAL
 } from './costingStore.js'
 
 const emit = defineEmits(['saved'])
@@ -114,6 +118,18 @@ async function onSave(alsoSubmit) {
             </label>
           </div>
 
+          <!-- Tiêu thức phân bổ CP chung (hiện khi bật phân bổ) -->
+          <div v-if="gt.applyOverhead" style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap">
+            <span style="font-size:11.5px;color:var(--muted);white-space:nowrap">Tiêu thức phân bổ CP chung</span>
+            <select v-model="gt.overheadBasis" @change="gt.previewed && previewCosts()" style="height:30px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12px;font-family:inherit;outline:none;min-width:260px">
+              <option :value="BASIS_DIRECT">{{ BASIS_DIRECT }}</option>
+              <option :value="BASIS_621">{{ BASIS_621 }}</option>
+              <option :value="BASIS_622">{{ BASIS_622 }}</option>
+              <option :value="BASIS_MANUAL">{{ BASIS_MANUAL }}</option>
+            </select>
+            <span style="font-size:11px;color:var(--faint);line-height:1.5">{{ gt.overheadBasis === BASIS_MANUAL ? 'Nhập tỷ lệ % trên từng dòng (tổng nên = 100%).' : (gt.overheadBasis === BASIS_621 || gt.overheadBasis === BASIS_622 ? 'Phân bổ theo tổng phát sinh TK tiêu thức của từng đối tượng trong kỳ.' : 'Phân bổ theo tổng CP trực tiếp trên 154 của từng đối tượng.') }}</span>
+          </div>
+
           <!-- Lỗi tập hợp -->
           <div v-if="gt.previewError" style="padding:18px 16px;text-align:center;border:1px dashed var(--border2);border-radius:9px">
             <div style="font-size:12.5px;font-weight:600;color:var(--danger)">Không tập hợp được chi phí</div>
@@ -142,7 +158,7 @@ async function onSave(alsoSubmit) {
             <!-- CP chung 627 chưa phân bổ -->
             <div v-if="gt.applyOverhead" style="display:flex;align-items:center;gap:8px;padding:8px 12px;margin-bottom:10px;border:1px solid var(--border2);border-radius:8px;background:var(--surface2);font-size:12px;color:var(--text)">
               <svg viewBox="0 0 20 20" width="14" height="14" style="flex:none;color:var(--primary)" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5L17.5 6 10 9.5 2.5 6zM2.5 10L10 13.5 17.5 10"></path></svg>
-              <span>Chi phí SX chung <b>TK 627</b> chưa gắn đối tượng trong kỳ: <b>{{ fmt(gt.totalOverhead) }}</b> — đang phân bổ về các đối tượng theo tỷ lệ CP trực tiếp. Sửa cột <b>Tỷ lệ %</b> để phân bổ tay (tổng nên = 100%). Ghi sổ sinh JE <b>Nợ 154 / Có 627</b>.</span>
+              <span>Chi phí SX chung <b>TK 627</b> chưa gắn đối tượng trong kỳ: <b>{{ fmt(gt.totalOverhead) }}</b> — đang phân bổ về các đối tượng theo tiêu thức <b>{{ gt.overheadBasis }}</b>. Ghi sổ sinh JE <b>Nợ 154 / Có 627</b>.</span>
             </div>
 
             <div style="border:1px solid var(--border);border-radius:9px;overflow-x:auto">
@@ -169,7 +185,8 @@ async function onSave(alsoSubmit) {
                       <td style="padding:6px 8px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)">{{ fmt(r.opening) }}</td>
                       <td style="padding:6px 8px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;font-weight:600">{{ fmt(r.period) }}</td>
                       <td v-if="gt.applyOverhead" style="padding:6px 6px;border-bottom:1px solid var(--border);text-align:right">
-                        <input v-model.number="r.ratio" @input="onRatioInput(r)" type="number" min="0" step="any" style="width:60px;height:28px;padding:0 4px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;font-family:inherit;outline:none;text-align:right">
+                        <input v-if="gt.overheadBasis === BASIS_MANUAL" v-model.number="r.ratio" @input="onRatioInput(r)" type="number" min="0" step="any" style="width:60px;height:28px;padding:0 4px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;font-family:inherit;outline:none;text-align:right">
+                        <span v-else style="font-variant-numeric:tabular-nums;color:var(--muted)" title="Tỷ lệ tự tính theo tiêu thức — sửa được khi chọn tiêu thức Nhập tay (%)">{{ fmt(r.ratio) }}</span>
                       </td>
                       <td v-if="gt.applyOverhead" style="padding:6px 8px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;color:var(--primary)">{{ fmt(r.overhead) }}</td>
                       <td style="padding:6px 8px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;font-weight:600">{{ fmt(wipNew(r)) }}</td>
@@ -213,7 +230,7 @@ async function onSave(alsoSubmit) {
                             <span style="font-size:10.5px;color:var(--muted);display:block;margin-bottom:3px">Giá thành đơn vị</span>
                             <div style="height:28px;min-width:120px;display:flex;align-items:center;justify-content:flex-end;padding:0 8px;background:var(--surface);border:1px solid var(--border);border-radius:6px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--primary)">{{ fmt(unitCost(r)) }}</div>
                           </div>
-                          <div style="font-size:11px;color:var(--faint);line-height:1.5;flex:1;min-width:180px">Nhập kho sinh <b>Stock Entry</b> (Material Receipt) — Nợ 155 / Có 154, giá nhập = giá thành đơn vị.</div>
+                          <div style="font-size:11px;color:var(--faint);line-height:1.5;flex:1;min-width:180px">Nhập kho sinh <b>Stock Entry</b> (Material Receipt) tăng tồn kho + <b>JE đảo</b> về 154 — NET Nợ 155 / Có 154, giá nhập = giá thành đơn vị. Item cần cấu hình TK kho 155.</div>
                         </div>
                       </td>
                     </tr>
@@ -233,7 +250,7 @@ async function onSave(alsoSubmit) {
                 </tfoot>
               </table>
             </div>
-            <div style="font-size:11.5px;color:var(--faint);line-height:1.6;margin-top:10px">Ghi sổ (Cất &amp; Kết chuyển): (1) phân bổ CP chung <b>Nợ 154 / Có 627</b> theo tỷ lệ; (2) mỗi đối tượng — <b>Nghiệm thu 632</b> sinh JE gộp Nợ 632 / Có 154, hoặc <b>Nhập kho TP 155</b> sinh Stock Entry Nợ 155 / Có 154. Dimension đối tượng gắn trên mọi bút toán 154.</div>
+            <div style="font-size:11.5px;color:var(--faint);line-height:1.6;margin-top:10px">Ghi sổ (Cất &amp; Kết chuyển): (1) phân bổ CP chung <b>Nợ 154 / Có 627</b> theo tiêu thức; (2) mỗi đối tượng — <b>Nghiệm thu 632</b> gộp JE Nợ 632 / Có 154, hoặc <b>Nhập kho TP 155</b> sinh Stock Entry (tăng tồn kho) + JE đảo → NET Nợ 155 / Có 154. Dimension đối tượng gắn trên mọi bút toán 154.</div>
           </template>
 
           <!-- Chưa bấm tập hợp lần nào -->

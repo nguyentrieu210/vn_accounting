@@ -21,7 +21,8 @@
   "fg_warehouse",
   "so_luong_nhap",
   "unit_cost",
-  "stock_entry"
+  "stock_entry",
+  "fg_reclass_je"
  ],
  "fields": [
   {
@@ -139,7 +140,16 @@
    "options": "Stock Entry",
    "read_only": 1,
    "no_copy": 1,
-   "description": "Phiếu nhập kho thành phẩm sinh khi ghi sổ (chế độ Nhập kho 155)."
+   "description": "Phiếu nhập kho thành phẩm sinh khi ghi sổ (chế độ Nhập kho 155) — Material Receipt tăng tồn kho, Nợ 155 / Có TK trung gian điều chỉnh tồn kho."
+  },
+  {
+   "fieldname": "fg_reclass_je",
+   "fieldtype": "Link",
+   "label": "JE đảo tồn kho (Nợ TK trung gian / Có 154)",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "JE đảo sinh cùng phiếu nhập kho thành phẩm: Nợ TK trung gian điều chỉnh tồn kho / Có 154 (gắn dimension đối tượng) — cộng với Stock Entry để NET đúng Nợ 155 / Có 154."
   }
  ],
  "permissions": [],

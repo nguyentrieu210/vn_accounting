@@ -106,8 +106,9 @@ const sel =
                 <div style="font-size:11px;margin-top:4px" :style="{ color: st.salary_paid ? 'var(--success)' : 'var(--faint)' }">{{ st.salary_paid ? '✓ Đã chi' + (st.salary_je ? ' · ' + st.salary_je : '') : 'Chưa chi' }}</div>
               </div>
               <div style="border:1px solid var(--border);border-radius:9px;padding:10px 12px;background:var(--surface2)">
-                <div style="font-size:11px;color:var(--muted)">Bảo hiểm phải nộp (Nợ 338)</div>
+                <div style="font-size:11px;color:var(--muted)">Bảo hiểm phải nộp (Nợ 3383/3384/3386)</div>
                 <div style="font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:3px">{{ fmt(st.total_insurance) }}</div>
+                <div style="font-size:10.5px;color:var(--faint);margin-top:3px;line-height:1.5">BHXH {{ fmt(st.fund_bhxh) }} · BHYT {{ fmt(st.fund_bhyt) }} · BHTN {{ fmt(st.fund_bhtn) }}</div>
                 <div style="font-size:11px;margin-top:4px" :style="{ color: st.insurance_paid ? 'var(--success)' : 'var(--faint)' }">{{ st.insurance_paid ? '✓ Đã nộp' + (st.insurance_je ? ' · ' + st.insurance_je : '') : 'Chưa nộp' }}</div>
               </div>
               <div style="border:1px solid var(--border);border-radius:9px;padding:10px 12px;background:var(--surface2)">
@@ -117,14 +118,20 @@ const sel =
               </div>
             </div>
 
-            <!-- TK chi tiền 111/112 -->
-            <label style="display:block;margin-bottom:14px">
-              <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">Tài khoản chi tiền (111 tiền mặt / 112 ngân hàng)</span>
-              <select v-model="pay.paidFrom" :disabled="!anyPending" :style="sel">
-                <option v-if="!pay.cashAccounts.length" value="">Không có TK tiền 111/112</option>
-                <option v-for="a in pay.cashAccounts" :key="a.name" :value="a.name">{{ accLabel(a) }}</option>
-              </select>
-            </label>
+            <!-- TK chi tiền 111/112 + ngày nộp thực tế -->
+            <div style="display:grid;grid-template-columns:1fr 160px;gap:10px;margin-bottom:14px">
+              <label style="display:block">
+                <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">Tài khoản chi tiền (111 tiền mặt / 112 ngân hàng)</span>
+                <select v-model="pay.paidFrom" :disabled="!anyPending" :style="sel">
+                  <option v-if="!pay.cashAccounts.length" value="">Không có TK tiền 111/112</option>
+                  <option v-for="a in pay.cashAccounts" :key="a.name" :value="a.name">{{ accLabel(a) }}</option>
+                </select>
+              </label>
+              <label style="display:block">
+                <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">Ngày nộp thực tế</span>
+                <input type="date" v-model="pay.payDate" :disabled="!anyPending" :style="sel" />
+              </label>
+            </div>
 
             <!-- Nút hành động -->
             <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -148,7 +155,7 @@ const sel =
               >{{ pay.paying === 'pit' ? 'Đang nộp…' : 'Nộp TNCN' }}</button>
             </div>
             <div style="font-size:11.5px;color:var(--faint);line-height:1.6;margin-top:12px">
-              Chi lương: Nợ 334 từng nhân viên / Có 111|112 = tổng thực lĩnh · Nộp bảo hiểm: Nợ 338 (BH DN + NV) / Có TK tiền · Nộp TNCN: Nợ 3335 / Có TK tiền. Mỗi khoản chỉ chi/nộp 1 lần.
+              Chi lương: Nợ 334 từng nhân viên / Có 111|112 = tổng thực lĩnh · Nộp bảo hiểm: Nợ 3383/3384/3386 (BHXH/BHYT/BHTN, DN + NV) / Có TK tiền · Nộp TNCN: Nợ 3335 / Có TK tiền. Mỗi khoản chỉ chi/nộp 1 lần, ghi theo ngày nộp thực tế.
             </div>
           </template>
 

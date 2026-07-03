@@ -48,6 +48,15 @@ COST_OBJECT_FIELD = next(
 	fieldname for doctype, _label, fieldname in DIMENSIONS if doctype == "Vietnam Cost Object"
 )
 
+#: Tiêu thức phân bổ CP chung 627 (khớp Select overhead_basis trên Vietnam Costing Period).
+BASIS_DIRECT = "Tỷ lệ chi phí trực tiếp"
+BASIS_621 = "Nguyên vật liệu trực tiếp (621)"
+BASIS_622 = "Nhân công trực tiếp (622)"
+BASIS_MANUAL = "Nhập tay (%)"
+
+#: Ánh xạ tiêu thức "621"/"622" → tiền tố TK tập hợp làm tiêu thức phân bổ.
+_BASIS_PREFIX = {BASIS_621: "621", BASIS_622: "622"}
+
 
 def has_cost_object_dimension():
 	"""Custom field dimension đối tượng THCP đã tồn tại trên GL Entry + dòng JE chưa.
@@ -124,8 +133,44 @@ def collect_overhead(company, from_date, to_date):
 	return flt(total), by_account
 
 
-def compute_overhead_allocation(objects, total_overhead, overrides=None):
-	"""Phân bổ ``total_overhead`` về các đối tượng theo tiêu thức tỷ lệ CP trực tiếp.
+def collect_basis_by_object(company, from_date, to_date, prefix):
+	"""Tiêu thức phân bổ = tổng Nợ − Có TK ``prefix*`` leaf trong kỳ theo dimension đối tượng.
+
+	Dùng cho tiêu thức "Nguyên vật liệu trực tiếp (621)" / "Nhân công trực tiếp (622)":
+	gom phát sinh TK 621*/622* CÓ gắn đối tượng THCP trong [from_date, to_date] rồi
+	cộng Nợ − Có theo từng đối tượng. Phát sinh KHÔNG gắn đối tượng bỏ qua (không có
+	tiêu thức thì không được nhận phân bổ CP chung).
+
+	Trả {cost_object: <Nợ − Có prefix* trong kỳ>} (chỉ đối tượng có tiêu thức khác 0
+	mới xuất hiện). Đọc server-side bằng frappe.get_all — cùng khuôn collect_overhead.
+	"""
+	accounts = [row["name"] for row in _leaf_accounts(company, prefix)]
+	by_object = {}
+	if not accounts:
+		return by_object
+	entries = frappe.get_all(
+		"GL Entry",
+		filters={
+			"company": company,
+			"is_cancelled": 0,
+			"account": ("in", accounts),
+			"posting_date": ("between", [getdate(from_date), getdate(to_date)]),
+		},
+		fields=[COST_OBJECT_FIELD, "debit", "credit"],
+		limit_page_length=0,
+	)
+	for e in entries:
+		cost_object = (e.get(COST_OBJECT_FIELD) or "").strip()
+		if not cost_object:
+			continue  # 621/622 không gắn đối tượng → không làm tiêu thức
+		by_object[cost_object] = by_object.get(cost_object, 0.0) + (
+			flt(e.get("debit")) - flt(e.get("credit"))
+		)
+	return by_object
+
+
+def compute_overhead_allocation(objects, total_overhead, overrides=None, bases=None):
+	"""Phân bổ ``total_overhead`` về các đối tượng theo tiêu thức phân bổ.
 
 	Args:
 		objects: {cost_object: {"opening", "period"}} — kết quả collect_costs_by_object.
@@ -134,7 +179,11 @@ def compute_overhead_allocation(objects, total_overhead, overrides=None):
 		total_overhead: tổng CP chung cần phân bổ (đọc từ collect_overhead).
 		overrides: {cost_object: ty_le_phan_bo(%)} người dùng nhập tay (tổng nên = 100).
 			Nếu có override cho >= 1 đối tượng → dùng % override; đối tượng không có
-			override coi như 0%.
+			override coi như 0%. (Tiêu thức "Nhập tay (%)".)
+		bases: {cost_object: <giá trị tiêu thức>} tiêu thức phân bổ tùy biến (vd tổng
+			621/622 theo đối tượng — collect_basis_by_object). Nếu truyền, dùng THAY cho
+			tiêu thức CP trực tiếp mặc định; chỉ phần dương mới nhận phân bổ. overrides
+			(nhập tay) vẫn được ưu tiên hơn bases nếu có.
 
 	Trả {cost_object: {"ty_le": <%>, "cp_chung": <số tiền phân bổ>}}. Tổng cp_chung
 	khớp total_overhead (chênh lệch làm tròn dồn vào đối tượng cuối để cân đối JE).
@@ -150,12 +199,18 @@ def compute_overhead_allocation(objects, total_overhead, overrides=None):
 	if use_override:
 		ratios = {c: flt(overrides.get(c)) for c in codes}
 	else:
-		# Tiêu thức: CP trực tiếp dương của đối tượng
-		bases = {c: max(flt(objects[c]["opening"]) + flt(objects[c]["period"]), 0.0) for c in codes}
-		base_sum = sum(bases.values())
+		# Tiêu thức: bases tùy biến (621/622) nếu truyền, else CP trực tiếp trên 154.
+		# Cả hai chỉ tính phần dương của từng đối tượng.
+		if bases is not None:
+			base_vals = {c: max(flt(bases.get(c)), 0.0) for c in codes}
+		else:
+			base_vals = {
+				c: max(flt(objects[c]["opening"]) + flt(objects[c]["period"]), 0.0) for c in codes
+			}
+		base_sum = sum(base_vals.values())
 		if base_sum < 0.005:
-			return result  # không có CP trực tiếp làm tiêu thức → không phân bổ
-		ratios = {c: bases[c] / base_sum * 100.0 for c in codes}
+			return result  # không có tiêu thức phân bổ → không phân bổ
+		ratios = {c: base_vals[c] / base_sum * 100.0 for c in codes}
 
 	ratio_sum = sum(ratios.values())
 	if ratio_sum < 0.005:
@@ -175,6 +230,27 @@ def compute_overhead_allocation(objects, total_overhead, overrides=None):
 	if last_code is not None:
 		result[last_code]["cp_chung"] += flt(total_overhead - allocated, 2)
 	return result
+
+
+def allocate_overhead(company, from_date, to_date, active, total_overhead, basis, overrides=None):
+	"""Bọc compute_overhead_allocation theo TIÊU THỨC (overhead_basis) — 1 nguồn logic.
+
+	Dùng chung cho preview_costs + controller (_refresh_costs_from_gl / collect_costs)
+	để tiêu thức luôn nhất quán server-side:
+	- BASIS_MANUAL: dùng overrides (% người dùng nhập trên từng dòng).
+	- BASIS_621 / BASIS_622: tiêu thức = tổng Nợ − Có 621*/622* theo đối tượng
+	  (collect_basis_by_object).
+	- BASIS_DIRECT (mặc định): tiêu thức = CP trực tiếp 154 đã tập hợp (bases=None).
+	"""
+	overrides = overrides or {}
+	basis = basis or BASIS_DIRECT
+	if basis == BASIS_MANUAL:
+		return compute_overhead_allocation(active, total_overhead, overrides=overrides)
+	prefix = _BASIS_PREFIX.get(basis)
+	if prefix:
+		bases = collect_basis_by_object(company, from_date, to_date, prefix)
+		return compute_overhead_allocation(active, total_overhead, bases=bases)
+	return compute_overhead_allocation(active, total_overhead)
 
 
 def collect_costs_by_object(company, from_date, to_date):
@@ -362,7 +438,7 @@ def list_costing_periods(company=None, limit=50):
 
 
 @frappe.whitelist()
-def preview_costs(company, from_date, to_date, apply_overhead=0):
+def preview_costs(company, from_date, to_date, apply_overhead=0, overhead_basis=None):
 	"""Bảng tập hợp chi phí 154 theo đối tượng THCP trong kỳ — nút "Tập hợp chi phí".
 
 	Returns:
@@ -400,9 +476,17 @@ def preview_costs(company, from_date, to_date, apply_overhead=0):
 		if abs(flt(objects[c]["opening"])) >= 0.005 or abs(flt(objects[c]["period"])) >= 0.005
 	}
 	# Luôn tính total_overhead để FE hiển thị "CP chung khả dụng"; chỉ PHÂN BỔ vào
-	# đề xuất kết chuyển khi người dùng BẬT apply_overhead (mặc định tắt).
+	# đề xuất kết chuyển khi người dùng BẬT apply_overhead (mặc định tắt). Tiêu thức
+	# theo overhead_basis (mặc định = tỷ lệ CP trực tiếp). "Nhập tay (%)" ở preview
+	# chưa có % người dùng → dùng tiêu thức trực tiếp cho tới khi FE gửi lại tỷ lệ.
 	total_overhead, _by_account = collect_overhead(company, from_date, to_date)
-	allocation = compute_overhead_allocation(active, total_overhead) if cint(apply_overhead) else {}
+	if cint(apply_overhead):
+		basis = overhead_basis or BASIS_DIRECT
+		if basis == BASIS_MANUAL:
+			basis = BASIS_DIRECT  # preview chưa có % nhập tay → gợi ý theo CP trực tiếp
+		allocation = allocate_overhead(company, from_date, to_date, active, total_overhead, basis)
+	else:
+		allocation = {}
 
 	rows = []
 	for cost_object in sorted(active.keys()):

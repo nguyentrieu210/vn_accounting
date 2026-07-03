@@ -17,11 +17,16 @@ mục chi phí lương — MISA "Tính lương → Hạch toán chi phí lương
 	  Có 334 leaf TỪNG NHÂN VIÊN        = gross + phụ cấp (party Employee — TK 334
 	                                      account_type Payable, party BẮT BUỘC,
 	                                      xem setup/coa_party_types.py)
-	  Có 338 leaf (ưu tiên 3383)        = BH DN
+	  Có 3383 / 3384 / 3386             = BH DN từng quỹ (BHXH / BHYT / BHTN)
 	Nợ 334 leaf TỪNG NHÂN VIÊN          = BH NV + TNCN + khấu trừ khác (party Employee)
-	  Có 338 leaf (ưu tiên 3383)        = BH NV
+	  Có 3383 / 3384 / 3386             = BH NV từng quỹ (BHXH / BHYT / BHTN)
 	  Có 3335 leaf                      = TNCN (nếu > 0)
 	  Có 3388 leaf                      = khấu trừ khác (nếu > 0)
+
+P2 — TÁCH QUỸ bảo hiểm: mỗi quỹ hạch toán riêng TK (3383 BHXH / 3384 BHYT /
+3386 BHTN). Tỷ lệ từng quỹ khai trên header (mặc định DN 17.5/3/1, NV 8/1.5/1);
+bỏ trống cả 3 quỹ một bên sẽ tự chia từ tỷ lệ gộp cũ. Nếu COA thiếu 3384/3386
+thì quỹ đó fallback gộp về 3383 (vẫn cân, mất chi tiết quỹ — xem open_issue).
 
 on_cancel hủy Journal Entry. Resolve TK leaf theo số hiệu tái dùng helper
 _leaf_account của api/advance.py (COA TT99: 642/338/334 là GROUP — phải giải
@@ -42,6 +47,16 @@ from vn_accounting.api.advance import _leaf_account
 # Tỷ lệ bảo hiểm mặc định (BHXH+BHYT+BHTN+KPCĐ) — DN đóng 21.5%, NV đóng 10.5%
 DEFAULT_INSURANCE_COMPANY_RATE = 21.5
 DEFAULT_INSURANCE_EMPLOYEE_RATE = 10.5
+
+# Tỷ lệ TÁCH QUỸ mặc định theo luật hiện hành (P2 — hạch toán Có 3383/3384/3386 riêng).
+# DN đóng: BHXH 17.5% + BHYT 3% + BHTN 1% = 21.5% (khớp DEFAULT_INSURANCE_COMPANY_RATE)
+# NV đóng: BHXH 8%   + BHYT 1.5% + BHTN 1% = 10.5% (khớp DEFAULT_INSURANCE_EMPLOYEE_RATE)
+DEFAULT_BHXH_DN_RATE = 17.5
+DEFAULT_BHYT_DN_RATE = 3.0
+DEFAULT_BHTN_DN_RATE = 1.0
+DEFAULT_BHXH_NV_RATE = 8.0
+DEFAULT_BHYT_NV_RATE = 1.5
+DEFAULT_BHTN_NV_RATE = 1.0
 
 STATUS_DRAFT = "Nháp"
 STATUS_SUBMITTED = "Đã ghi sổ"
@@ -101,6 +116,61 @@ class VietnamSalarySheet(Document):
 		):
 			if flt(rate) < 0 or flt(rate) > 100:
 				frappe.throw(_("{0} phải nằm trong khoảng 0–100%.").format(label))
+		self._resolve_fund_rates()
+
+	def _resolve_fund_rates(self):
+		"""Tỷ lệ TÁCH QUỸ (P2): BHXH 3383 / BHYT 3384 / BHTN 3386 cho cả DN lẫn NV.
+
+		Backward-compat: nếu CẢ 3 quỹ một bên (DN hoặc NV) đều bỏ trống (None) thì
+		tự chia từ tỷ lệ BH gộp hiện có (insurance_company_rate / insurance_employee_rate)
+		theo tỷ lệ luật 17.5 : 3 : 1 (DN) và 8 : 1.5 : 1 (NV) — bảng lương cũ giữ nguyên
+		hành vi (tổng BH không đổi). Nếu nhập tay ít nhất 1 quỹ thì dùng số nhập, quỹ
+		bỏ trống coi = 0. Kết thúc: aggregate rate được ĐỒNG BỘ lại = tổng 3 quỹ để
+		expense/334/JE luôn khớp Có 3383+3384+3386.
+		"""
+		for side, gross_rate, defaults, fields in (
+			(
+				"dn",
+				self.insurance_company_rate,
+				(DEFAULT_BHXH_DN_RATE, DEFAULT_BHYT_DN_RATE, DEFAULT_BHTN_DN_RATE),
+				("bhxh_dn_rate", "bhyt_dn_rate", "bhtn_dn_rate"),
+			),
+			(
+				"nv",
+				self.insurance_employee_rate,
+				(DEFAULT_BHXH_NV_RATE, DEFAULT_BHYT_NV_RATE, DEFAULT_BHTN_NV_RATE),
+				("bhxh_nv_rate", "bhyt_nv_rate", "bhtn_nv_rate"),
+			),
+		):
+			vals = [self.get(f) for f in fields]
+			# "Bỏ trống" = cả 3 quỹ đều None HOẶC đều 0 (form Desk khởi tạo Percent = 0,
+			# SPA omit = None) → tự chia từ tỷ lệ gộp. Nhập tay ≥1 quỹ > 0 thì tôn trọng số nhập.
+			all_blank = all(v is None or flt(v) == 0 for v in vals)
+			if all_blank:
+				# Chia tỷ lệ gộp theo trọng số luật (17.5:3:1 hoặc 8:1.5:1). Nếu gộp = 0
+				# thì cả 3 quỹ = 0. Nếu gộp = default tổng thì ra đúng default từng quỹ.
+				weight_total = sum(defaults)
+				gr = flt(gross_rate)
+				if weight_total > 0 and gr > 0:
+					for f, w in zip(fields, defaults):
+						self.set(f, flt(gr * w / weight_total, 4))
+				else:
+					for f in fields:
+						self.set(f, 0.0)
+			else:
+				for f in fields:
+					self.set(f, flt(self.get(f) or 0.0))
+			# Validate biên 0–100 từng quỹ
+			for f in fields:
+				r = flt(self.get(f))
+				if r < 0 or r > 100:
+					frappe.throw(_("Tỷ lệ quỹ {0} phải nằm trong khoảng 0–100%.").format(f))
+			# Đồng bộ tỷ lệ gộp = tổng 3 quỹ (nguồn sự thật cho amount là quỹ)
+			total = flt(sum(flt(self.get(f)) for f in fields), 4)
+			if side == "dn":
+				self.insurance_company_rate = total
+			else:
+				self.insurance_employee_rate = total
 
 	def _resolve_expense_account(self):
 		"""TK chi phí lương: bỏ trống → leaf 642 đầu tiên (COA TT99: 642 là GROUP)."""
@@ -133,9 +203,20 @@ class VietnamSalarySheet(Document):
 			)
 
 	def _validate_and_compute_lines(self):
-		"""Tính lại TOÀN BỘ số trên từng dòng theo tỷ lệ — không tin số FE gửi lên."""
-		co_rate = flt(self.insurance_company_rate)
-		emp_rate = flt(self.insurance_employee_rate)
+		"""Tính lại TOÀN BỘ số trên từng dòng theo tỷ lệ — không tin số FE gửi lên.
+
+		P2: tách từng quỹ BHXH/BHYT/BHTN (mỗi quỹ = phần DN + phần NV) rồi suy ra
+		BH DN = tổng phần DN 3 quỹ, BH NV = tổng phần NV 3 quỹ — đảm bảo
+		insurance_company_amount / insurance_employee_amount luôn khớp tổng 3 quỹ
+		(bút toán Có 3383+3384+3386 = Nợ chi phí BH DN + Nợ khấu trừ 334 BH NV).
+		"""
+		# Tỷ lệ từng quỹ (đã resolve + đồng bộ trong _resolve_fund_rates)
+		bhxh_dn = flt(self.bhxh_dn_rate)
+		bhyt_dn = flt(self.bhyt_dn_rate)
+		bhtn_dn = flt(self.bhtn_dn_rate)
+		bhxh_nv = flt(self.bhxh_nv_rate)
+		bhyt_nv = flt(self.bhyt_nv_rate)
+		bhtn_nv = flt(self.bhtn_nv_rate)
 		seen = set()
 		for line in self.lines:
 			if not line.employee:
@@ -182,8 +263,24 @@ class VietnamSalarySheet(Document):
 			# Lương đóng BH bỏ trống / 0 → mặc định bằng lương gross (kiểu MISA)
 			base = flt(line.insurance_base) or gross
 			line.insurance_base = base
-			line.insurance_company_amount = flt(base * co_rate / 100.0, 2)
-			line.insurance_employee_amount = flt(base * emp_rate / 100.0, 2)
+
+			# Tách từng quỹ = phần DN + phần NV (làm tròn từng phần trước khi cộng để
+			# tổng quỹ = phần DN đưa vào chi phí + phần NV khấu trừ 334, khớp bút toán)
+			bhxh_dn_amt = flt(base * bhxh_dn / 100.0, 2)
+			bhyt_dn_amt = flt(base * bhyt_dn / 100.0, 2)
+			bhtn_dn_amt = flt(base * bhtn_dn / 100.0, 2)
+			bhxh_nv_amt = flt(base * bhxh_nv / 100.0, 2)
+			bhyt_nv_amt = flt(base * bhyt_nv / 100.0, 2)
+			bhtn_nv_amt = flt(base * bhtn_nv / 100.0, 2)
+
+			# Cột từng quỹ (DN + NV) — dùng trực tiếp cho bút toán Có 3383/3384/3386
+			line.bhxh_amount = flt(bhxh_dn_amt + bhxh_nv_amt, 2)
+			line.bhyt_amount = flt(bhyt_dn_amt + bhyt_nv_amt, 2)
+			line.bhtn_amount = flt(bhtn_dn_amt + bhtn_nv_amt, 2)
+
+			# Aggregate DN / NV = tổng 3 quỹ (giữ tương thích cột cũ + expense/334)
+			line.insurance_company_amount = flt(bhxh_dn_amt + bhyt_dn_amt + bhtn_dn_amt, 2)
+			line.insurance_employee_amount = flt(bhxh_nv_amt + bhyt_nv_amt + bhtn_nv_amt, 2)
 
 			net = flt(gross + allowance - line.insurance_employee_amount - pit - other, 2)
 			if net < 0:
@@ -211,6 +308,26 @@ class VietnamSalarySheet(Document):
 	# ------------------------------------------------------------------
 	# Journal Entry
 	# ------------------------------------------------------------------
+	def _resolve_insurance_fund_accounts(self):
+		"""Resolve leaf 3383 (BHXH) / 3384 (BHYT) / 3386 (BHTN) — P2 tách quỹ.
+
+		Trả dict {"bhxh": <acc>, "bhyt": <acc>, "bhtn": <acc>}. 3383 BẮT BUỘC (fallback
+		338 leaf nếu COA đặt số khác). Nếu COA THIẾU 3384/3386 thì fallback quỹ đó về
+		3383 (gộp vào BHXH) — vẫn cân, chỉ mất chi tiết quỹ. Không throw khi thiếu
+		3384/3386 (chỉ ghi open_issue ở tài liệu).
+		"""
+		bhxh = _leaf_account(self.company, "3383", "338")
+		if not bhxh:
+			frappe.throw(
+				_("Chưa có tài khoản 338 (3383 — BHXH) chi tiết cho công ty {0}.").format(
+					self.company
+				)
+			)
+		# 3384 / 3386 có thể chưa có trong COA → gộp về 3383 để giữ cân
+		bhyt = _leaf_account(self.company, "3384") or bhxh
+		bhtn = _leaf_account(self.company, "3386") or bhxh
+		return {"bhxh": bhxh, "bhyt": bhyt, "bhtn": bhtn}
+
 	def _resolve_counter_accounts(self):
 		"""TK đối ứng leaf theo COA TT99 — throw tiếng Việt khi thiếu TK bắt buộc."""
 		liability = _leaf_account(self.company, "334")
@@ -220,16 +337,10 @@ class VietnamSalarySheet(Document):
 					self.company
 				)
 			)
-		insurance = None
+		funds = None
 		if flt(self.total_insurance_company) > 0 or flt(self.total_insurance_employee) > 0:
-			# 3383 (BHXH) nếu có, fallback leaf 338 đầu tiên
-			insurance = _leaf_account(self.company, "3383", "338")
-			if not insurance:
-				frappe.throw(
-					_("Chưa có tài khoản 338 (3383 — BHXH) chi tiết cho công ty {0}.").format(
-						self.company
-					)
-				)
+			# P2: tách quỹ 3383 / 3384 / 3386 (fallback 3384/3386 → 3383 nếu COA thiếu)
+			funds = self._resolve_insurance_fund_accounts()
 		pit = None
 		if flt(self.total_pit) > 0:
 			pit = _leaf_account(self.company, "3335")
@@ -248,10 +359,41 @@ class VietnamSalarySheet(Document):
 						self.company
 					)
 				)
-		return liability, insurance, pit, other
+		return liability, funds, pit, other
+
+	def _fund_credits(self, side, funds):
+		"""Tổng tiền TỪNG QUỸ (bhxh/bhyt/bhtn) theo phần DN hoặc NV, sum qua các dòng.
+
+		Tính LẠI từ base × rate quỹ với ĐÚNG cách làm tròn của _validate_and_compute_lines
+		(round2 từng cấu phần trước khi cộng) — nên:
+			sum(DN 3 quỹ) == total_insurance_company  và  sum(NV 3 quỹ) == total_insurance_employee
+		Nhờ vậy bút toán Có 3383+3384+3386 luôn khớp Nợ chi phí (BH DN) + Nợ 334 (BH NV).
+
+		Trả list [(fund_key, account, amount)] theo thứ tự BHXH → BHYT → BHTN.
+		"""
+		if side == "dn":
+			rates = (
+				("bhxh", flt(self.bhxh_dn_rate)),
+				("bhyt", flt(self.bhyt_dn_rate)),
+				("bhtn", flt(self.bhtn_dn_rate)),
+			)
+		else:
+			rates = (
+				("bhxh", flt(self.bhxh_nv_rate)),
+				("bhyt", flt(self.bhyt_nv_rate)),
+				("bhtn", flt(self.bhtn_nv_rate)),
+			)
+		out = []
+		for fund_key, rate in rates:
+			total = 0.0
+			for line in self.lines:
+				base = flt(line.insurance_base) or flt(line.gross_amount)
+				total = flt(total + flt(base * rate / 100.0, 2), 2)
+			out.append((fund_key, funds[fund_key], flt(total, 2)))
+		return out
 
 	def _make_journal_entry(self):
-		liability, insurance, pit, other = self._resolve_counter_accounts()
+		liability, funds, pit, other = self._resolve_counter_accounts()
 
 		# Cost center bắt buộc trên dòng GL của TK loại P&L (642) — lấy theo thứ tự:
 		# trên bảng lương → mặc định Company → cost center leaf đầu tiên.
@@ -303,14 +445,11 @@ class VietnamSalarySheet(Document):
 				}
 			)
 
-		# 3) Có 338 (3383) = BH phần DN
+		# 3) Có 3383/3384/3386 = BH phần DN từng quỹ (P2 tách quỹ)
 		if flt(self.total_insurance_company) > 0:
-			add_row(
-				{
-					"account": insurance,
-					"credit_in_account_currency": flt(self.total_insurance_company),
-				}
-			)
+			for fund_key, acc, amount in self._fund_credits(side="dn", funds=funds):
+				if amount > 0:
+					add_row({"account": acc, "credit_in_account_currency": amount})
 
 		# 4) Nợ 334 TỪNG NHÂN VIÊN = BH NV + TNCN + khấu trừ khác (party Employee)
 		for line in self.lines:
@@ -331,14 +470,11 @@ class VietnamSalarySheet(Document):
 				}
 			)
 
-		# 5) Có 338 (BH NV) + Có 3335 (TNCN) + Có 3388 (khấu trừ khác)
+		# 5) Có 3383/3384/3386 (BH NV từng quỹ) + Có 3335 (TNCN) + Có 3388 (khấu trừ khác)
 		if flt(self.total_insurance_employee) > 0:
-			add_row(
-				{
-					"account": insurance,
-					"credit_in_account_currency": flt(self.total_insurance_employee),
-				}
-			)
+			for fund_key, acc, amount in self._fund_credits(side="nv", funds=funds):
+				if amount > 0:
+					add_row({"account": acc, "credit_in_account_currency": amount})
 		if flt(self.total_pit) > 0:
 			add_row(
 				{

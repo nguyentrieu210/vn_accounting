@@ -33,6 +33,7 @@ export const pay = reactive({
   status: null, // object trả về từ endpoint (đủ số + cờ + JE)
   cashAccounts: [], // [{name, account_number, account_name}] — 111/112 leaf
   paidFrom: '', // TK 111/112 chọn để chi/nộp
+  payDate: '', // ngày nộp thực tế (posting_date của JE thanh toán) — mặc định theo bảng
   paying: '' // '' | 'salary' | 'insurance' | 'pit' — khoản đang xử lý (khóa nút)
 })
 
@@ -85,6 +86,8 @@ export async function selectSheet(name) {
     pay.status = res || null
     pay.cashAccounts = (res && res.cash_accounts) || []
     pay.paidFrom = (res && res.default_paid_from) || (pay.cashAccounts[0] && pay.cashAccounts[0].name) || ''
+    // Ngày nộp mặc định = ngày hạch toán bảng lương (kế toán chỉnh nếu nộp ngày khác)
+    pay.payDate = (res && res.posting_date) || pay.payDate || isoDate(new Date())
   } catch (e) {
     pay.status = null
     pay.statusError = e.message || 'Không tải được trạng thái thanh toán bảng lương'
@@ -109,7 +112,8 @@ export async function doPaySalary() {
   try {
     const res = await callMethod('vn_accounting.api.payroll.pay_salary', {
       salary_sheet: pay.selected,
-      paid_from: pay.paidFrom
+      paid_from: pay.paidFrom,
+      posting_date: pay.payDate || undefined
     })
     toast(
       'Đã chi trả lương ' + pay.selected + (res && res.journal_entry ? ' — bút toán ' + res.journal_entry : ''),
@@ -136,7 +140,8 @@ export async function doPayStatutory(kind) {
     const res = await callMethod('vn_accounting.api.payroll.pay_statutory', {
       salary_sheet: pay.selected,
       paid_from: pay.paidFrom,
-      kind
+      kind,
+      posting_date: pay.payDate || undefined
     })
     if (res && res.journal_entry) {
       toast('Đã nộp ' + label + ' ' + pay.selected + ' — bút toán ' + res.journal_entry, 'success')

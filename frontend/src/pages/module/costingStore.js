@@ -37,6 +37,7 @@ export const gt = reactive({
   rows: [],
   totalOverhead: 0, // tổng CP chung 627* chưa phân bổ trong kỳ
   applyOverhead: false, // BẬT mới phân bổ CP chung 627→154 (mặc định tắt = chỉ CP trực tiếp)
+  overheadBasis: 'Tỷ lệ chi phí trực tiếp', // tiêu thức phân bổ CP chung (overhead_basis)
   unassignedPeriod: 0, // phát sinh 154 trong kỳ CHƯA gắn đối tượng — cảnh báo
   saving: false
 })
@@ -44,6 +45,12 @@ export const gt = reactive({
 // Chế độ kết chuyển (khớp Select trên Vietnam Costing Period Line)
 export const MODE_COGS = 'Nghiệm thu 632'
 export const MODE_FG = 'Nhập kho thành phẩm 155'
+
+// Tiêu thức phân bổ CP chung (khớp Select overhead_basis trên Vietnam Costing Period)
+export const BASIS_DIRECT = 'Tỷ lệ chi phí trực tiếp'
+export const BASIS_621 = 'Nguyên vật liệu trực tiếp (621)'
+export const BASIS_622 = 'Nhân công trực tiếp (622)'
+export const BASIS_MANUAL = 'Nhập tay (%)'
 
 // ---------------- Danh mục dựng form (get_costing_defaults) ----------------
 async function loadDefaults() {
@@ -98,6 +105,7 @@ export async function openCosting() {
   gt.previewError = ''
   gt.rows = []
   gt.totalOverhead = 0
+  gt.overheadBasis = BASIS_DIRECT
   gt.unassignedPeriod = 0
   gt.defError = ''
   await loadDefaults()
@@ -123,7 +131,8 @@ export async function previewCosts() {
       company: gt.company,
       from_date: gt.fromDate,
       to_date: gt.toDate,
-      apply_overhead: gt.applyOverhead ? 1 : 0
+      apply_overhead: gt.applyOverhead ? 1 : 0,
+      overhead_basis: gt.overheadBasis || BASIS_DIRECT
     })
     gt.hasDimension = !res || res.has_dimension !== false
     gt.unassignedPeriod = Number(res && res.unassigned_period) || 0
@@ -163,7 +172,10 @@ export function reallocateOverhead() {
   const rows = gt.rows
   if (!rows.length) return
   const total = Number(gt.totalOverhead) || 0
-  const useOverride = rows.some((r) => Number(r.ratio) > 0 && r._ratioTouched)
+  // Chỉ dùng % nhập tay làm tiêu thức khi tiêu thức = "Nhập tay (%)"; các tiêu thức
+  // 621/622/CP trực tiếp do server tính lại khi Cất (cột % chỉ là hiển thị).
+  const manual = gt.overheadBasis === BASIS_MANUAL
+  const useOverride = manual && rows.some((r) => Number(r.ratio) > 0 && r._ratioTouched)
   let ratios
   if (useOverride) {
     ratios = rows.map((r) => Number(r.ratio) || 0)
@@ -250,6 +262,7 @@ function buildDoc() {
     to_date: gt.toDate,
     posting_date: gt.postingDate,
     apply_overhead: gt.applyOverhead ? 1 : 0,
+    overhead_basis: gt.overheadBasis || BASIS_DIRECT,
     lines: gt.rows.map((r) => {
       const isFg = r.mode === MODE_FG
       const line = {

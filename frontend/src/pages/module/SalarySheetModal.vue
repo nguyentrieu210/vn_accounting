@@ -76,7 +76,7 @@ const roCell =
               Số chứng từ: <b style="color:var(--primary)">{{ pr.savedName }}</b><br>
               Bút toán lương: <b style="color:var(--primary)">{{ pr.savedJe || '—' }}</b>
             </div>
-            <div style="font-size:11.5px;color:var(--faint);line-height:1.6;margin-top:8px">Nợ TK chi phí lương (lương + phụ cấp + BH phần DN) / Có 334 từng nhân viên · Có 338 · khấu trừ Nợ 334 / Có 338, 3335</div>
+            <div style="font-size:11.5px;color:var(--faint);line-height:1.6;margin-top:8px">Nợ TK chi phí lương (lương + phụ cấp + BH phần DN) / Có 334 từng nhân viên · Có 3383/3384/3386 (BHXH/BHYT/BHTN) · khấu trừ Nợ 334 / Có 3383/3384/3386, 3335</div>
           </div>
         </div>
 
@@ -175,7 +175,7 @@ const roCell =
                 <svg viewBox="0 0 20 20" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"></path></svg>Thêm dòng
               </button>
               <span style="flex:1"></span>
-              <span style="font-size:11.5px;color:var(--faint)">Ghi sổ: Nợ TK chi phí (lương + phụ cấp + BH DN) / Có 334 từng NV · Có 338 · Có 3335 (TNCN)</span>
+              <span style="font-size:11.5px;color:var(--faint)">Ghi sổ: Nợ TK chi phí (lương + phụ cấp + BH DN) / Có 334 từng NV · Có 3383/3384/3386 · Có 3335 (TNCN)</span>
             </div>
           </div>
         </template>

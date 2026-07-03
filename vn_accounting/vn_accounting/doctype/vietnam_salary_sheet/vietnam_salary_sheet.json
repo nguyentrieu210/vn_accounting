@@ -24,6 +24,14 @@
   "column_break_rates",
   "insurance_company_rate",
   "insurance_employee_rate",
+  "section_break_fund_rates",
+  "bhxh_dn_rate",
+  "bhyt_dn_rate",
+  "bhtn_dn_rate",
+  "column_break_fund_rates",
+  "bhxh_nv_rate",
+  "bhyt_nv_rate",
+  "bhtn_nv_rate",
   "section_break_lines",
   "lines",
   "section_break_totals",
@@ -126,6 +134,52 @@
    "label": "Tỷ lệ BH trừ lương NV (%)",
    "default": "10.5",
    "description": "BHXH 8% + BHYT 1.5% + BHTN 1% trừ vào lương nhân viên (mặc định 10.5%)."
+  },
+  {
+   "fieldname": "section_break_fund_rates",
+   "fieldtype": "Section Break",
+   "label": "Tỷ lệ từng quỹ bảo hiểm (tách 3383 BHXH / 3384 BHYT / 3386 BHTN)",
+   "description": "Tách quỹ để hạch toán Có 3383/3384/3386 riêng khi ghi sổ. Bỏ trống cả 3 quỹ một bên (DN hoặc NV) sẽ tự chia từ tỷ lệ gộp phía trên theo tỷ lệ luật 17.5/3/1 (DN) và 8/1.5/1 (NV)."
+  },
+  {
+   "fieldname": "bhxh_dn_rate",
+   "fieldtype": "Percent",
+   "label": "BHXH DN đóng (%)",
+   "description": "Quỹ BHXH (TK 3383) phần doanh nghiệp đóng — mặc định 17.5%. Bỏ trống cả 3 quỹ DN sẽ tự chia từ tỷ lệ BH DN gộp."
+  },
+  {
+   "fieldname": "bhyt_dn_rate",
+   "fieldtype": "Percent",
+   "label": "BHYT DN đóng (%)",
+   "description": "Quỹ BHYT (TK 3384) phần doanh nghiệp đóng — mặc định 3%."
+  },
+  {
+   "fieldname": "bhtn_dn_rate",
+   "fieldtype": "Percent",
+   "label": "BHTN DN đóng (%)",
+   "description": "Quỹ BHTN (TK 3386) phần doanh nghiệp đóng — mặc định 1%."
+  },
+  {
+   "fieldname": "column_break_fund_rates",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "bhxh_nv_rate",
+   "fieldtype": "Percent",
+   "label": "BHXH trừ lương NV (%)",
+   "description": "Quỹ BHXH (TK 3383) phần nhân viên đóng — mặc định 8%. Bỏ trống cả 3 quỹ NV sẽ tự chia từ tỷ lệ BH NV gộp."
+  },
+  {
+   "fieldname": "bhyt_nv_rate",
+   "fieldtype": "Percent",
+   "label": "BHYT trừ lương NV (%)",
+   "description": "Quỹ BHYT (TK 3384) phần nhân viên đóng — mặc định 1.5%."
+  },
+  {
+   "fieldname": "bhtn_nv_rate",
+   "fieldtype": "Percent",
+   "label": "BHTN trừ lương NV (%)",
+   "description": "Quỹ BHTN (TK 3386) phần nhân viên đóng — mặc định 1%."
   },
   {
    "fieldname": "section_break_lines",

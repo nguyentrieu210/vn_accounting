@@ -16,13 +16,17 @@ Quy tắc quan sát từ MISA AMIS (giá thành công trình/đơn hàng/sản x
   [from_date, to_date]) + CP chung phân bổ. Ba cột readonly — đổ lại khi Cất.
 - KẾT CHUYỂN (ghi sổ) theo chế độ từng dòng (che_do_ket_chuyen):
   * "Nghiệm thu 632": Nợ TK giá vốn (632) / Có TK 154 (gộp 1 Journal Entry, gắn
-    dimension đối tượng trên cả 2 dòng) — dịch vụ/công trình.
-  * "Nhập kho thành phẩm 155": gộp vào JE kết chuyển — Nợ 155 (TK kho thành phẩm)
-    / Có 154, tính giá thành đơn vị (= giá trị / số lượng) để tham chiếu. Không
-    được kết chuyển vượt dở dang đầu kỳ + tập hợp + CP chung phân bổ. (Tồn kho
-    perpetual của thành phẩm để v2 — ERPNext v16 chặn TK 154 stock-type làm
-    Difference Account của Stock Entry nên dùng JE thuần Nợ 155 / Có 154.)
-- Hủy chứng từ → hủy JE phân bổ CP chung + JE kết chuyển.
+    dimension đối tượng trên cả 2 dòng) — dịch vụ/công trình. Chỉ dòng chế độ này
+    nằm trong JE kết chuyển.
+  * "Nhập kho thành phẩm 155": kế toán qua JE Nợ 155 / Có 154 (gắn dimension đối
+    tượng cả 2 vế) — đúng cho công ty hạch toán kho ĐỊNH KỲ (non-perpetual, phổ
+    biến ở VN). Tồn kho: non-perpetual → thêm Stock Entry Material Receipt tăng số
+    lượng thật (phiếu KHÔNG sinh GL nên không trùng JE); BẬT perpetual inventory →
+    BỎ QUA Stock Entry để tránh trùng GL (tồn kho perpetual của thành phẩm cần
+    cấu hình kho map 155 riêng — để v2). unit_cost = giá trị / số lượng. Không kết
+    chuyển vượt dở dang + tập hợp + CP chung phân bổ.
+- Hủy chứng từ → hủy JE phân bổ CP chung + JE kết chuyển + (mỗi dòng nhập kho) JE
+  Nợ 155 / Có 154 + Stock Entry (nếu có).
 """
 
 import frappe
@@ -31,10 +35,12 @@ from frappe.model.document import Document
 from frappe.utils import flt, getdate
 
 from vn_accounting.api.costing import (
+	BASIS_DIRECT,
+	BASIS_MANUAL,
 	COST_OBJECT_FIELD,
+	allocate_overhead,
 	collect_costs_by_object,
 	collect_overhead,
-	compute_overhead_allocation,
 	get_default_cogs_account,
 	get_default_wip_account,
 	has_cost_object_dimension,
@@ -85,12 +91,13 @@ class VietnamCostingPeriod(Document):
 			)
 		# [1] Phân bổ chi phí chung 627* → Nợ 154 / Có 627 (nếu có)
 		oh_je = self._make_overhead_journal_entry()
-		# [2] Kết chuyển gộp 1 JE: mode "Nghiệm thu 632" → Nợ 632 / Có 154;
-		#     mode "Nhập kho thành phẩm 155" → Nợ 155 (TK kho thành phẩm) / Có 154.
-		#     Cùng gắn dimension đối tượng cả 2 vế. (Không dùng Stock Entry vì ERPNext
-		#     v16 chặn TK 154 stock-type làm Difference Account của phiếu nhập; tồn kho
-		#     perpetual của thành phẩm để v2.)
+		# [2] Kết chuyển các dòng "Nghiệm thu 632" gộp 1 JE: Nợ 632 / Có 154 (dimension
+		#     cả 2 vế). Dòng "Nhập kho thành phẩm 155" KHÔNG nằm trong JE này.
 		accept_je = self._make_acceptance_journal_entry()
+		# [3] Nhập kho thành phẩm 155: mỗi dòng 1 Stock Entry (Material Receipt) TĂNG
+		#     TỒN KHO + JE đảo Nợ TK trung gian / Có 154 → NET Nợ 155 / Có 154. (Né bẫy
+		#     v16: 154 stock-type không làm Difference Account của Stock Entry.)
+		self._make_finished_goods_entries()
 		updates = {"status": STATUS_ACCEPTED}
 		if accept_je:
 			updates["journal_entry"] = accept_je.name
@@ -239,11 +246,20 @@ class VietnamCostingPeriod(Document):
 		for line in self.lines:
 			agg = objects.get(line.cost_object) or {"opening": 0.0, "period": 0.0}
 			active[line.cost_object] = agg
+			# % nhập tay (đọc TRƯỚC khi writeback ghi đè) — chỉ dùng khi tiêu thức "Nhập tay".
 			if flt(line.ty_le_phan_bo):
 				overrides[line.cost_object] = flt(line.ty_le_phan_bo)
 		if self.apply_overhead:
 			total_overhead, _by_account = collect_overhead(self.company, self.from_date, self.to_date)
-			allocation = compute_overhead_allocation(active, total_overhead, overrides)
+			allocation = allocate_overhead(
+				self.company,
+				self.from_date,
+				self.to_date,
+				active,
+				total_overhead,
+				self.overhead_basis,
+				overrides,
+			)
 		else:
 			total_overhead = 0.0
 			allocation = {}
@@ -381,11 +397,16 @@ class VietnamCostingPeriod(Document):
 		return je
 
 	# ------------------------------------------------------------------
-	# Journal Entry nghiệm thu (chế độ 632) — Nợ 632 / Có 154
+	# Journal Entry nghiệm thu (CHỈ chế độ 632) — Nợ 632 / Có 154
 	# ------------------------------------------------------------------
 	def _make_acceptance_journal_entry(self):
+		# Chỉ dòng "Nghiệm thu 632" mới vào JE này; dòng "Nhập kho thành phẩm 155" đi
+		# Stock Entry + JE đảo riêng (_make_finished_goods_entries).
 		accept_lines = [
-			line for line in self.lines if flt(line.acceptance_value) > TOLERANCE
+			line
+			for line in self.lines
+			if (line.che_do_ket_chuyen or MODE_COGS) == MODE_COGS
+			and flt(line.acceptance_value) > TOLERANCE
 		]
 		if not accept_lines:
 			return None
@@ -400,16 +421,11 @@ class VietnamCostingPeriod(Document):
 		).format(self.from_date, self.to_date, self.name)
 		for line in accept_lines:
 			amount = flt(line.acceptance_value)
-			mode = line.che_do_ket_chuyen or MODE_COGS
-			# Nợ TK kết chuyển: 632 (nghiệm thu dịch vụ/công trình) hoặc 155 (nhập kho
-			# thành phẩm) — gắn dimension đối tượng để soi lại theo đối tượng.
-			debit_account = (
-				line.cogs_account if mode == MODE_COGS else self._fg_inventory_account(line)
-			)
+			# Nợ TK giá vốn 632 — gắn dimension đối tượng để soi lại theo đối tượng.
 			je.append(
 				"accounts",
 				{
-					"account": debit_account,
+					"account": line.cogs_account,
 					"debit_in_account_currency": amount,
 					"cost_center": default_cost_center,
 					COST_OBJECT_FIELD: line.cost_object,
@@ -431,9 +447,59 @@ class VietnamCostingPeriod(Document):
 		je.submit()
 		return je
 
+	# ------------------------------------------------------------------
+	# Nhập kho thành phẩm (chế độ 155) — Stock Entry + JE đảo, NET Nợ 155 / Có 154
+	# ------------------------------------------------------------------
+	def _stock_adjustment_account(self):
+		"""TK trung gian hợp lệ (KHÔNG stock-type) làm đối ứng Stock Entry + đảo về 154.
+
+		Ưu tiên Company.stock_adjustment_account (ERPNext cấu hình chuẩn); fallback TK
+		632 (giá vốn) rồi 1381 (tài sản thiếu chờ xử lý) leaf của company. TK này chỉ là
+		trạm trung chuyển: Stock Entry ghi Có nó, JE đảo ghi Nợ nó → tổng = 0.
+		"""
+		acc = frappe.get_cached_value("Company", self.company, "stock_adjustment_account")
+		if not acc:
+			rows = frappe.get_all(
+				"Account",
+				filters={
+					"company": self.company,
+					"is_group": 0,
+					"disabled": 0,
+					"account_number": ("like", "632%"),
+				},
+				pluck="name",
+				order_by="account_number, name",
+				limit=1,
+			)
+			acc = rows[0] if rows else None
+		if not acc:
+			rows = frappe.get_all(
+				"Account",
+				filters={
+					"company": self.company,
+					"is_group": 0,
+					"disabled": 0,
+					"account_number": ("like", "1381%"),
+				},
+				pluck="name",
+				order_by="account_number, name",
+				limit=1,
+			)
+			acc = rows[0] if rows else None
+		if not acc:
+			frappe.throw(
+				_(
+					"Không tìm thấy TK trung gian điều chỉnh tồn kho — cấu hình"
+					" 'Stock Adjustment Account' cho công ty {0} hoặc bổ sung TK 632/1381"
+					" vào COA để nhập kho thành phẩm 155."
+				).format(self.company),
+				title=_("Thiếu TK điều chỉnh tồn kho"),
+			)
+		return acc
+
 	def _fg_inventory_account(self, line):
-		"""TK kho thành phẩm (155) cho dòng nhập kho: ưu tiên Item Default
-		default_inventory_account của thành phẩm, else TK 155 chi tiết đầu tiên."""
+		"""TK kho thành phẩm (155): ưu tiên Item Default default_inventory_account của
+		thành phẩm, else TK 155 chi tiết đầu tiên của công ty."""
 		acc = None
 		if line.fg_item:
 			acc = frappe.db.get_value(
@@ -444,84 +510,97 @@ class VietnamCostingPeriod(Document):
 		if not acc:
 			rows = frappe.get_all(
 				"Account",
-				filters={
-					"company": self.company,
-					"is_group": 0,
-					"disabled": 0,
-					"account_number": ("like", "155%"),
-				},
+				filters={"company": self.company, "is_group": 0, "disabled": 0, "account_number": ("like", "155%")},
 				pluck="name",
 				order_by="account_number, name",
 				limit=1,
 			)
 			acc = rows[0] if rows else None
 		if not acc:
-			frappe.throw(
-				_(
-					"Dòng {0}: Không tìm thấy TK kho thành phẩm (155) — cấu hình TK kho"
-					" cho thành phẩm hoặc bổ sung TK 155 vào COA."
-				).format(line.idx)
-			)
+			frappe.throw(_("Dòng {0}: Không tìm thấy TK kho thành phẩm (155) — cấu hình TK kho cho thành phẩm hoặc bổ sung 155 vào COA.").format(line.idx))
 		return acc
 
-	# ------------------------------------------------------------------
-	# Nhập kho thành phẩm (chế độ 155) — Stock Entry Material Receipt, Có 154
-	# ------------------------------------------------------------------
 	def _make_finished_goods_entries(self):
-		"""Mỗi dòng chế độ Nhập kho thành phẩm 155: 1 Stock Entry (Material Receipt).
+		"""Mỗi dòng "Nhập kho thành phẩm 155": JE Nợ 155 / Có 154 (kế toán, gắn dimension)
+		+ Stock Entry tăng tồn kho (chỉ khi công ty KHÔNG bật perpetual inventory).
 
-		Item nhập vào kho với basic_rate = giá thành đơn vị (unit_cost). Đặt
-		expense_account của dòng = TK 154 (wip_account) → phần Có của phiếu nhập
-		ghi vào 154 thay vì TK chênh lệch mặc định → GL Nợ 155 (TK kho của Item/
-		Warehouse) / Có 154. Gắn dimension đối tượng lên dòng nếu Stock Entry Detail
-		có field dimension (để trừ đúng đối tượng ở kỳ sau).
+		Kế toán LUÔN qua JE Nợ 155 / Có 154 — đúng cho công ty hạch toán kho ĐỊNH KỲ
+		(non-perpetual, phổ biến ở VN; phiếu nhập kho KHÔNG sinh GL). Tồn kho: Stock
+		Entry Material Receipt tăng số lượng thật (non-perpetual → không GL nên không
+		trùng với JE). Công ty BẬT perpetual: phiếu nhập tự hạch toán theo TK kho → BỎ
+		QUA Stock Entry ở đây để tránh trùng GL (tồn kho perpetual của thành phẩm cần
+		cấu hình kho map 155 riêng — để v2). Lưu line.fg_reclass_je (JE) + line.stock_entry.
 		"""
 		fg_lines = [
 			line
 			for line in self.lines
-			if (line.che_do_ket_chuyen or MODE_COGS) == MODE_FG
-			and flt(line.acceptance_value) > TOLERANCE
+			if (line.che_do_ket_chuyen or MODE_COGS) == MODE_FG and flt(line.acceptance_value) > TOLERANCE
 		]
 		if not fg_lines:
 			return
 
 		default_cc = self._default_cost_center()
+		perpetual = frappe.utils.cint(
+			frappe.get_cached_value("Company", self.company, "enable_perpetual_inventory")
+		)
+		adjust_account = self._stock_adjustment_account()
 		has_dim_on_sed = frappe.get_meta("Stock Entry Detail").has_field(COST_OBJECT_FIELD)
 		for line in fg_lines:
 			qty = flt(line.so_luong_nhap)
 			amount = flt(line.acceptance_value)
-			basic_rate = flt(line.unit_cost) or (flt(amount / qty) if qty else 0.0)
-			item_row = {
-				"item_code": line.fg_item,
-				"qty": qty,
-				"t_warehouse": line.fg_warehouse,
-				# TK đối ứng Có của phiếu nhập = 154 (thay vì TK chênh lệch mặc định)
-				"expense_account": self.wip_account,
-				"basic_rate": basic_rate,
-				"allow_zero_valuation_rate": 0,
-			}
-			if default_cc:
-				item_row["cost_center"] = default_cc
-			if has_dim_on_sed:
-				item_row[COST_OBJECT_FIELD] = line.cost_object
+			fg_account = self._fg_inventory_account(line)
 
-			se = frappe.new_doc("Stock Entry")
-			se.stock_entry_type = "Material Receipt"
-			se.purpose = "Material Receipt"
-			se.company = self.company
-			se.posting_date = self.posting_date
-			se.set_posting_time = 1
-			if frappe.get_meta("Stock Entry").has_field("vn_stock_voucher_type"):
-				se.vn_stock_voucher_type = "Nhập kho thành phẩm sản xuất"
-			se.append("items", item_row)
-			se.flags.ignore_permissions = True
-			se.flags.ignore_vn_books_closing = True
-			se.insert(ignore_permissions=True)
-			se.submit()
-			line.db_set("stock_entry", se.name)
+			# (1) Kế toán: JE Nợ 155 / Có 154 (gắn dimension đối tượng cả 2 vế)
+			je = frappe.new_doc("Journal Entry")
+			je.voucher_type = "Journal Entry"
+			je.company = self.company
+			je.posting_date = self.posting_date
+			je.user_remark = _(
+				"Nhập kho thành phẩm 155 — đối tượng {0}, kỳ {1} – {2} — chứng từ {3}"
+			).format(line.cost_object, self.from_date, self.to_date, self.name)
+			je.append("accounts", {"account": fg_account, "debit_in_account_currency": amount, "cost_center": default_cc, COST_OBJECT_FIELD: line.cost_object})
+			je.append("accounts", {"account": self.wip_account, "credit_in_account_currency": amount, "cost_center": default_cc, COST_OBJECT_FIELD: line.cost_object})
+			je.flags.ignore_permissions = True
+			je.flags.ignore_vn_books_closing = True
+			je.insert(ignore_permissions=True)
+			je.submit()
+			line.db_set("fg_reclass_je", je.name)
+
+			# (2) Tồn kho: chỉ khi công ty KHÔNG bật perpetual (non-perpetual → phiếu nhập
+			#     không sinh GL nên không trùng JE trên). Perpetual → bỏ qua (để v2).
+			if not perpetual and line.fg_item and line.fg_warehouse and qty > 0:
+				basic_rate = flt(line.unit_cost) or (flt(amount / qty) if qty else 0.0)
+				item_row = {
+					"item_code": line.fg_item,
+					"qty": qty,
+					"t_warehouse": line.fg_warehouse,
+					"expense_account": adjust_account,
+					"basic_rate": basic_rate,
+					"allow_zero_valuation_rate": 1,
+				}
+				if default_cc:
+					item_row["cost_center"] = default_cc
+				if has_dim_on_sed:
+					item_row[COST_OBJECT_FIELD] = line.cost_object
+				se = frappe.new_doc("Stock Entry")
+				se.stock_entry_type = "Material Receipt"
+				se.purpose = "Material Receipt"
+				se.company = self.company
+				se.posting_date = self.posting_date
+				se.set_posting_time = 1
+				if frappe.get_meta("Stock Entry").has_field("vn_stock_voucher_type"):
+					se.vn_stock_voucher_type = "Nhập kho thành phẩm sản xuất"
+				se.append("items", item_row)
+				se.flags.ignore_permissions = True
+				se.flags.ignore_vn_books_closing = True
+				se.insert(ignore_permissions=True)
+				se.submit()
+				line.db_set("stock_entry", se.name)
 
 	def _cancel_journal_entry(self, je_name):
 		if not je_name:
+			return
+		if not frappe.db.exists("Journal Entry", je_name):
 			return
 		je = frappe.get_doc("Journal Entry", je_name)
 		if je.docstatus == 1:
@@ -530,7 +609,11 @@ class VietnamCostingPeriod(Document):
 			je.cancel()
 
 	def _cancel_finished_goods_entries(self):
+		"""Hủy JE đảo tồn kho trước, rồi hủy Stock Entry của mỗi dòng nhập kho 155."""
 		for line in self.lines:
+			# JE đảo (Nợ TK trung gian / Có 154) — hủy trước cho gọn
+			self._cancel_journal_entry(line.fg_reclass_je)
+			# Stock Entry (Material Receipt) — hủy để rút tồn kho về
 			if not line.stock_entry:
 				continue
 			if not frappe.db.exists("Stock Entry", line.stock_entry):
@@ -576,9 +659,16 @@ class VietnamCostingPeriod(Document):
 			or abs(flt(objects[c]["period"])) >= TOLERANCE
 		}
 		# CP chung chỉ tính khi BẬT apply_overhead (mặc định tắt — chỉ CP trực tiếp).
+		# Tiêu thức theo overhead_basis; "Nhập tay (%)" khi collect chưa có % người dùng
+		# → gợi ý theo CP trực tiếp cho tới khi người dùng sửa cột Tỷ lệ % rồi Cất lại.
 		if self.apply_overhead:
 			total_overhead, _by_account = collect_overhead(self.company, self.from_date, self.to_date)
-			allocation = compute_overhead_allocation(active, total_overhead)
+			basis = self.overhead_basis or BASIS_DIRECT
+			if basis == BASIS_MANUAL:
+				basis = BASIS_DIRECT
+			allocation = allocate_overhead(
+				self.company, self.from_date, self.to_date, active, total_overhead, basis
+			)
 		else:
 			total_overhead = 0.0
 			allocation = {}

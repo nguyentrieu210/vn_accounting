@@ -15,6 +15,9 @@
   "insurance_base",
   "insurance_company_amount",
   "insurance_employee_amount",
+  "bhxh_amount",
+  "bhyt_amount",
+  "bhtn_amount",
   "pit_amount",
   "other_deduction",
   "net_amount"
@@ -74,6 +77,30 @@
    "no_copy": 1,
    "in_list_view": 1,
    "columns": 1
+  },
+  {
+   "fieldname": "bhxh_amount",
+   "fieldtype": "Currency",
+   "label": "BHXH (DN + NV)",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Tổng BHXH quỹ 3383 phần DN + phần NV — server tự tính khi Cất."
+  },
+  {
+   "fieldname": "bhyt_amount",
+   "fieldtype": "Currency",
+   "label": "BHYT (DN + NV)",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Tổng BHYT quỹ 3384 phần DN + phần NV — server tự tính khi Cất."
+  },
+  {
+   "fieldname": "bhtn_amount",
+   "fieldtype": "Currency",
+   "label": "BHTN (DN + NV)",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Tổng BHTN quỹ 3386 phần DN + phần NV — server tự tính khi Cất."
   },
   {
    "fieldname": "pit_amount",

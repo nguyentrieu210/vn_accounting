@@ -18,9 +18,11 @@ Ba endpoint GHI cho nghiệp vụ THANH TOÁN bảng lương ĐÃ GHI SỔ (docs
 - pay_salary(salary_sheet, paid_from, posting_date): JE Nợ 334 TỪNG NV (party
   Employee) / Có 111|112 = tổng thực lĩnh; đánh dấu vn_salary_paid + link JE,
   chặn chi 2 lần.
-- pay_statutory(salary_sheet, paid_from, kind): kind='insurance' → JE Nợ 338 /
-  Có 112 (tổng BH DN+NV); kind='pit' → JE Nợ 3335 / Có 112 (tổng TNCN). Bỏ qua
-  khi số tiền 0; đánh dấu vn_insurance_paid / vn_pit_paid + link JE.
+- pay_statutory(salary_sheet, paid_from, kind, posting_date, fund): kind='insurance'
+  → JE Nợ 3383/3384/3386 (tách quỹ BHXH/BHYT/BHTN) / Có 112 (tổng BH DN+NV);
+  kind='pit' → JE Nợ 3335 / Có 112 (tổng TNCN). fund='bhxh'|'bhyt'|'bhtn' nộp
+  riêng 1 quỹ (không đặt cờ), fund=None nộp tất cả (đặt cờ vn_insurance_paid).
+  posting_date tùy chọn (mặc định = posting_date bảng lương). Bỏ qua khi số tiền 0.
 
 Mọi endpoint gọi require_accounting_read ở dòng đầu. Đọc bằng frappe.get_all /
 frappe.db.sql server-side (né field-permission v16 — pattern api/misc.py,
@@ -233,12 +235,16 @@ def _recompute_settlement_amounts(doc):
 	bảng). Trả dict:
 		- net_by_employee: {employee: thực lĩnh}  (chỉ NV thực lĩnh > 0)
 		- total_net:       tổng thực lĩnh
-		- total_insurance: tổng BH phải nộp = BH DN + BH NV (Nợ 338 khi nộp)
+		- total_insurance: tổng BH phải nộp = BH DN + BH NV (Nợ 3383+3384+3386 khi nộp)
+		- fund_bhxh / fund_bhyt / fund_bhtn: tổng từng quỹ (DN + NV) — P2 tách quỹ
 		- total_pit:       tổng TNCN đã khấu trừ (Nợ 3335 khi nộp)
 	"""
 	net_by_employee = {}
 	total_net = 0.0
 	total_insurance = 0.0
+	fund_bhxh = 0.0
+	fund_bhyt = 0.0
+	fund_bhtn = 0.0
 	total_pit = 0.0
 	for l in doc.lines:
 		net = flt(l.net_amount, 2)
@@ -249,11 +255,26 @@ def _recompute_settlement_amounts(doc):
 		total_insurance = flt(
 			total_insurance + flt(l.insurance_company_amount) + flt(l.insurance_employee_amount), 2
 		)
+		# Cột từng quỹ (bhxh_amount/... đã gộp DN + NV do controller P2 tính).
+		fund_bhxh = flt(fund_bhxh + flt(l.get("bhxh_amount")), 2)
+		fund_bhyt = flt(fund_bhyt + flt(l.get("bhyt_amount")), 2)
+		fund_bhtn = flt(fund_bhtn + flt(l.get("bhtn_amount")), 2)
 		total_pit = flt(total_pit + flt(l.pit_amount), 2)
+
+	# Bảng lương CŨ (trước P2, cột quỹ = 0 sau migrate) → tổng quỹ không khớp tổng BH:
+	# dồn toàn bộ bảo hiểm vào quỹ BHXH (3383) để nộp all vẫn cân, không mất số.
+	if abs(flt(fund_bhxh + fund_bhyt + fund_bhtn, 2) - flt(total_insurance)) > 0.01:
+		fund_bhxh = flt(total_insurance)
+		fund_bhyt = 0.0
+		fund_bhtn = 0.0
+
 	return {
 		"net_by_employee": net_by_employee,
 		"total_net": total_net,
 		"total_insurance": total_insurance,
+		"fund_bhxh": fund_bhxh,
+		"fund_bhyt": fund_bhyt,
+		"fund_bhtn": fund_bhtn,
 		"total_pit": total_pit,
 	}
 
@@ -290,6 +311,32 @@ def _resolve_cash_account(company, paid_from):
 			_("Chưa có tài khoản tiền (111/112) chi tiết cho công ty {0}.").format(company)
 		)
 	return account
+
+
+#: Map fund key → (tiền tố số hiệu ưu tiên, có fallback về 3383/338 hay không).
+#: P2 — nộp bảo hiểm tách quỹ: Nợ 3383/3384/3386 riêng / Có 112.
+_FUND_KEYS = ("bhxh", "bhyt", "bhtn")
+
+
+def _resolve_fund_account(company, fund):
+	"""Resolve leaf TK quỹ bảo hiểm theo P2 — cùng quy tắc controller ghi sổ.
+
+	bhxh → 3383 (fallback 338 leaf); bhyt → 3384 (fallback 3383/338); bhtn → 3386
+	(fallback 3383/338). Nhờ fallback, COA thiếu 3384/3386 vẫn nộp được (gộp về BHXH).
+	Throw tiếng Việt nếu không có cả 3383/338.
+	"""
+	bhxh = _leaf_account(company, "3383", "338")
+	if not bhxh:
+		frappe.throw(
+			_("Chưa có tài khoản 338 (3383 — BHXH) chi tiết cho công ty {0}.").format(company)
+		)
+	if fund == "bhxh":
+		return bhxh
+	if fund == "bhyt":
+		return _leaf_account(company, "3384") or bhxh
+	if fund == "bhtn":
+		return _leaf_account(company, "3386") or bhxh
+	frappe.throw(_("Quỹ bảo hiểm {0} không hợp lệ.").format(fund))
 
 
 def _default_cost_center(company):
@@ -338,6 +385,10 @@ def get_salary_settlement_status(salary_sheet):
 		"posting_date": doc.posting_date,
 		"total_net": flt(amt["total_net"]),
 		"total_insurance": flt(amt["total_insurance"]),
+		# P2 — tách quỹ: FE có thể hiển thị / nộp từng quỹ (bhxh|bhyt|bhtn)
+		"fund_bhxh": flt(amt["fund_bhxh"]),
+		"fund_bhyt": flt(amt["fund_bhyt"]),
+		"fund_bhtn": flt(amt["fund_bhtn"]),
 		"total_pit": flt(amt["total_pit"]),
 		"salary_paid": bool(cint(doc.get("vn_salary_paid"))),
 		"insurance_paid": bool(cint(doc.get("vn_insurance_paid"))),
@@ -425,15 +476,22 @@ def pay_salary(salary_sheet, paid_from=None, posting_date=None):
 
 
 @frappe.whitelist()
-def pay_statutory(salary_sheet, paid_from=None, kind="insurance"):
+def pay_statutory(salary_sheet, paid_from=None, kind="insurance", posting_date=None, fund=None):
 	"""Nộp nghĩa vụ khấu trừ trên bảng lương đã ghi sổ — bảo hiểm hoặc thuế TNCN.
 
-	kind='insurance': Nợ 338 (tổng BH DN + BH NV) / Có <paid_from 112|111>.
-	kind='pit':       Nợ 3335 (tổng TNCN)          / Có <paid_from 112|111>.
+	kind='insurance': Nợ 3383/3384/3386 (từng quỹ, tổng BH DN + BH NV) / Có <paid_from 112|111>.
+	kind='pit':       Nợ 3335 (tổng TNCN)                              / Có <paid_from 112|111>.
 
-	Số tiền tính LẠI từ từng dòng NV. Bỏ qua (không tạo JE) nếu số tiền = 0. Chặn nộp
-	2 lần (cờ vn_insurance_paid / vn_pit_paid). Đánh dấu cờ + link JE sau khi ghi sổ.
-	Trả {journal_entry, amount, kind} (journal_entry=None nếu số tiền 0 — đã đánh dấu).
+	P2 tách quỹ (chỉ kind='insurance'):
+	- fund=None (mặc định): nộp TẤT CẢ quỹ — 1 JE nhiều dòng Nợ 3383 + Nợ 3384 + Nợ 3386
+	  / Có tiền = tổng bảo hiểm. Đánh dấu vn_insurance_paid=1 + link JE, chặn nộp 2 lần.
+	- fund='bhxh'|'bhyt'|'bhtn': nộp RIÊNG 1 quỹ — Nợ TK quỹ đó / Có tiền = số quỹ đó.
+	  KHÔNG đặt cờ vn_insurance_paid (vẫn còn quỹ khác) và KHÔNG ghi đè vn_insurance_je.
+	  (open_issue: chưa có cờ per-quỹ nên nộp riêng lặp lại không bị chặn — dùng thận trọng.)
+
+	posting_date: ngày ghi JE thanh toán (bỏ trống → posting_date bảng lương → nowdate).
+	Số tiền tính LẠI từ từng dòng NV. Bỏ qua (không tạo JE) nếu số tiền = 0. Trả
+	{journal_entry, amount, kind, fund} (journal_entry=None nếu số tiền 0 & nộp all).
 	"""
 	if kind not in _STATUTORY_KINDS:
 		frappe.throw(
@@ -444,11 +502,21 @@ def pay_statutory(salary_sheet, paid_from=None, kind="insurance"):
 	doc = _load_submitted_sheet(salary_sheet)
 
 	is_insurance = kind == "insurance"
+	fund = (fund or None) if is_insurance else None
+	if fund is not None and fund not in _FUND_KEYS:
+		frappe.throw(
+			_("Quỹ bảo hiểm {0} không hợp lệ — chỉ 'bhxh', 'bhyt', 'bhtn' hoặc để trống (nộp tất cả).").format(
+				fund
+			)
+		)
+
 	paid_field = "vn_insurance_paid" if is_insurance else "vn_pit_paid"
 	je_field = "vn_insurance_je" if is_insurance else "vn_pit_je"
 	label = _("bảo hiểm") if is_insurance else _("thuế TNCN")
+	# Nộp riêng 1 quỹ = thanh toán từng phần → không đặt/không kiểm cờ tổng.
+	mark_paid = fund is None
 
-	if cint(doc.get(paid_field)):
+	if mark_paid and cint(doc.get(paid_field)):
 		frappe.throw(
 			_("Bảng lương {0} đã nộp {1} (bút toán {2}) — không nộp lần 2.").format(
 				doc.name, label, doc.get(je_field) or "?"
@@ -456,48 +524,69 @@ def pay_statutory(salary_sheet, paid_from=None, kind="insurance"):
 		)
 
 	amt = _recompute_settlement_amounts(doc)
-	amount = flt(amt["total_insurance"]) if is_insurance else flt(amt["total_pit"])
-
-	# Số tiền 0 → không cần bút toán, chỉ đánh dấu đã xử lý (khỏi vướng nút FE).
-	if amount <= 0:
-		doc.db_set(paid_field, 1)
-		return {"journal_entry": None, "amount": 0.0, "kind": kind}
-
-	if is_insurance:
-		payable = _leaf_account(doc.company, "3383", "338")
-		if not payable:
-			frappe.throw(
-				_("Chưa có tài khoản 338 (3383 — BHXH) chi tiết cho công ty {0}.").format(doc.company)
-			)
+	if not is_insurance:
+		amount = flt(amt["total_pit"])
+	elif fund is None:
+		amount = flt(amt["total_insurance"])
 	else:
+		amount = flt(amt["fund_" + fund])
+
+	# Số tiền 0 → không cần bút toán. Nộp all thì đánh dấu đã xử lý (khỏi vướng nút FE);
+	# nộp riêng 1 quỹ = 0 thì chỉ trả về (không có cờ per-quỹ để đặt).
+	if amount <= 0:
+		if mark_paid:
+			doc.db_set(paid_field, 1)
+		return {"journal_entry": None, "amount": 0.0, "kind": kind, "fund": fund}
+
+	# TK Nợ: PIT = 3335; bảo hiểm all = 3 quỹ (nhiều dòng); bảo hiểm 1 quỹ = TK quỹ đó.
+	debit_rows = []  # [(account, amount, remark_suffix)]
+	if not is_insurance:
 		payable = _leaf_account(doc.company, "3335")
 		if not payable:
 			frappe.throw(
 				_("Chưa có tài khoản 3335 (Thuế TNCN) chi tiết cho công ty {0}.").format(doc.company)
 			)
+		debit_rows.append((payable, amount, ""))
+	elif fund is None:
+		# Nộp tất cả: 1 dòng Nợ / quỹ (3383/3384/3386) = tổng quỹ đó (DN + NV).
+		# _recompute_settlement_amounts đã đảm bảo tổng 3 quỹ == total_insurance (kể cả
+		# bảng lương cũ đã dồn về BHXH) → JE luôn cân.
+		for fk in _FUND_KEYS:
+			fund_amount = flt(amt["fund_" + fk])
+			if fund_amount <= 0:
+				continue
+			acc = _resolve_fund_account(doc.company, fk)
+			debit_rows.append((acc, fund_amount, " " + fk.upper()))
+	else:
+		acc = _resolve_fund_account(doc.company, fund)
+		debit_rows.append((acc, amount, " " + fund.upper()))
 
 	cash_account = _resolve_cash_account(doc.company, paid_from)
 	cost_center = _default_cost_center(doc.company)
-
-	debit_row = {"account": payable, "debit_in_account_currency": amount}
-	credit_row = {"account": cash_account, "credit_in_account_currency": amount}
-	if cost_center:
-		debit_row["cost_center"] = cost_center
-		credit_row["cost_center"] = cost_center
+	pdate = posting_date or doc.posting_date or nowdate()
 
 	je = frappe.new_doc("Journal Entry")
 	je.voucher_type = "Journal Entry"
 	je.company = doc.company
-	je.posting_date = doc.posting_date or nowdate()
-	je.user_remark = _("Nộp {0} bảng lương tháng {1}/{2} — {3}").format(
-		label, doc.month, doc.year, doc.name
+	je.posting_date = pdate
+	je.user_remark = _("Nộp {0}{1} bảng lương tháng {2}/{3} — {4}").format(
+		label, (" " + fund.upper()) if fund else "", doc.month, doc.year, doc.name
 	)
-	je.append("accounts", debit_row)
+	for acc, amt_row, suffix in debit_rows:
+		row = {"account": acc, "debit_in_account_currency": flt(amt_row, 2)}
+		if cost_center:
+			row["cost_center"] = cost_center
+		je.append("accounts", row)
+	credit_row = {"account": cash_account, "credit_in_account_currency": flt(amount, 2)}
+	if cost_center:
+		credit_row["cost_center"] = cost_center
 	je.append("accounts", credit_row)
+
 	je.flags.ignore_permissions = True
 	je.flags.ignore_vn_books_closing = True
 	je.insert(ignore_permissions=True)
 	je.submit()
 
-	doc.db_set({paid_field: 1, je_field: je.name})
-	return {"journal_entry": je.name, "amount": amount, "kind": kind}
+	if mark_paid:
+		doc.db_set({paid_field: 1, je_field: je.name})
+	return {"journal_entry": je.name, "amount": amount, "kind": kind, "fund": fund}

@@ -1,0 +1,161 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Notes To FS",
+ "module": "VN Accounting",
+ "description": "Bản thuyết minh báo cáo tài chính (Mẫu B09-DN theo TT200/2014 hoặc TT99/2025). Lưu nội dung thuyết minh theo công ty và năm tài chính; chủ yếu NHẬP TAY theo mẫu. Mỗi mục là một dòng trong bảng notes (số thuyết minh, tiêu đề, nội dung). Render qua Print Format 'Ban Thuyet Minh BCTC B09'. Nguồn BA: 06_Print_Format_Specification.md.",
+ "custom": 0,
+ "istable": 0,
+ "is_submittable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "autoname": "format:TMBCTC-{company}-{fiscal_year}",
+ "naming_rule": "Expression",
+ "title_field": "title",
+ "search_fields": "company,fiscal_year",
+ "field_order": [
+  "section_break_main",
+  "company",
+  "fiscal_year",
+  "column_break_main",
+  "title",
+  "status",
+  "section_break_notes",
+  "notes",
+  "section_break_other",
+  "remarks",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_break_main",
+   "fieldtype": "Section Break",
+   "label": "Thông tin chung"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Công ty",
+   "options": "Company",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "remember_last_selected_value": 1
+  },
+  {
+   "fieldname": "fiscal_year",
+   "fieldtype": "Data",
+   "label": "Năm tài chính (YYYY)",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Năm tài chính của bản thuyết minh, định dạng YYYY (vd 2025)"
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Tiêu đề",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Tự sinh: Bản thuyết minh BCTC năm <năm> — <công ty>"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Trạng thái",
+   "options": "Nhap\nDa ghi nhan\nDa huy",
+   "default": "Nhap",
+   "read_only": 1,
+   "no_copy": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Nhap khi soạn; Da ghi nhan khi ghi sổ (submit); Da huy khi hủy"
+  },
+  {
+   "fieldname": "section_break_notes",
+   "fieldtype": "Section Break",
+   "label": "Nội dung thuyết minh"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Table",
+   "label": "Các mục thuyết minh",
+   "options": "Vietnam Notes To FS Item",
+   "description": "Mỗi dòng là một mục thuyết minh: số thuyết minh (I, II.1...), tiêu đề mục và nội dung. Nhập tay theo mẫu B09-DN."
+  },
+  {
+   "fieldname": "section_break_other",
+   "fieldtype": "Section Break",
+   "label": "Khác"
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Ghi chú"
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Sửa đổi từ",
+   "options": "Vietnam Notes To FS",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam Chief Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam General Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1
+  }
+ ],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-07-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

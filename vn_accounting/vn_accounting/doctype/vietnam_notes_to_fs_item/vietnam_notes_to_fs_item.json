@@ -1,0 +1,50 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Notes To FS Item",
+ "module": "VN Accounting",
+ "description": "Dòng nội dung Bản thuyết minh báo cáo tài chính (child của Vietnam Notes To FS): số thuyết minh (I, II.1...), tiêu đề mục và nội dung trình bày. Chủ yếu nhập tay theo mẫu B09-DN (TT200/TT99). Nguồn BA: 06_Print_Format_Specification.md (Bản thuyết minh BCTC).",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "note_no",
+  "title",
+  "content"
+ ],
+ "fields": [
+  {
+   "fieldname": "note_no",
+   "fieldtype": "Data",
+   "label": "Số thuyết minh",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Số/mã mục thuyết minh (vd I, II, II.1, V.01...) theo mẫu B09-DN"
+  },
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Tiêu đề mục",
+   "in_list_view": 1,
+   "columns": 4,
+   "description": "Tên/tiêu đề mục thuyết minh (vd Đặc điểm hoạt động của doanh nghiệp, Chính sách kế toán áp dụng...)"
+  },
+  {
+   "fieldname": "content",
+   "fieldtype": "Text",
+   "label": "Nội dung",
+   "in_list_view": 1,
+   "columns": 5,
+   "description": "Nội dung thuyết minh chi tiết — nhập tay theo mẫu"
+  }
+ ],
+ "permissions": [],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-07-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

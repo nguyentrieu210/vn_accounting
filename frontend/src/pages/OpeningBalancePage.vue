@@ -8,7 +8,9 @@ import { callMethod, toast } from '../api.js'
 import { fmt, resolveCompany } from './masters/masterConfig.js'
 import OpeningItemCard from './opening/OpeningItemCard.vue'
 import StockOpeningModal from './opening/StockOpeningModal.vue'
+import OpeningExcelModal from './opening/OpeningExcelModal.vue'
 import { openOpeningStock } from './opening/openingStockStore.js'
+import { openOpeningImport } from './opening/openingImportStore.js'
 
 const router = useRouter()
 
@@ -147,11 +149,14 @@ async function onTay(c) {
         const res = await callMethod('vn_accounting.api.misc.get_opening_entry_prefill', args)
         const rows = (res && res.accounts) || []
         if (rows.length) {
+          // TK công nợ: backend trả MỖI ĐỐI TƯỢNG 1 dòng (party_type + party thật);
+          // dòng chưa có đối tượng chỉ mang party_type gợi ý để người dùng chọn.
           opts.accounts = rows.map((a) => ({
             account: a.account,
             debit_in_account_currency: Number(a.opening_debit) || 0,
             credit_in_account_currency: Number(a.opening_credit) || 0,
-            party_type: a.group === 'receivable' ? 'Customer' : a.group === 'payable' ? 'Supplier' : undefined
+            party_type: a.party_type || (a.group === 'receivable' ? 'Customer' : a.group === 'payable' ? 'Supplier' : undefined),
+            party: a.party || undefined
           }))
         } else {
           toast('Nhóm này chưa có tài khoản chi tiết để mở sổ — mở form trống để nhập tay', 'info')
@@ -172,9 +177,10 @@ async function onTay(c) {
   }
 }
 
-// Excel: giữ điều hướng /nhap-excel (route thật trong SPA)
+// Excel: mở wizard nhập SỐ DƯ BAN ĐẦU từ Excel (api/import_opening — 4 bước, có hoàn tác).
+// KHÔNG đẩy sang /nhap-excel nữa: wizard đó chỉ nhập danh mục KH/NCC/hàng hóa.
 function onExcel() {
-  router.push('/nhap-excel')
+  openOpeningImport()
 }
 
 // Từ năm trước: CHƯA kết nối hạ tầng kết chuyển số dư năm trước → nút LUÔN disabled ở card
@@ -241,6 +247,9 @@ function onNamTruoc() {
 
     <!-- Modal nhập tồn kho đầu kỳ (Stock Reconciliation 'Opening Stock') -->
     <StockOpeningModal @saved="load" />
+
+    <!-- Modal nhập số dư ban đầu từ Excel (Journal Entry is_opening, có hoàn tác) -->
+    <OpeningExcelModal @saved="load" />
   </div>
 </template>
 

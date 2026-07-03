@@ -158,6 +158,66 @@ def get_bank_reconciliation_data(company, bank_account, from_date, to_date):
 	}
 
 
+def _party_balance_rows(company, account_names):
+	"""Số dư sổ theo TỪNG ĐỐI TƯỢNG của các TK công nợ (Receivable/Payable).
+
+	GROUP BY (account, party_type, party) trên GL Entry — trả dict
+	{account: [{party_type, party, party_name, balance}]}. Dùng cho prefill
+	Số dư ban đầu: công nợ đầu kỳ phải khai theo từng KH/NCC/NV, không gộp TK.
+	"""
+	if not account_names:
+		return {}
+	rows = frappe.db.sql(
+		"""
+		SELECT account, party_type, party,
+			SUM(debit) - SUM(credit) AS balance
+		FROM `tabGL Entry`
+		WHERE company = %(company)s
+			AND is_cancelled = 0
+			AND account IN %(accounts)s
+			AND IFNULL(party, '') != ''
+		GROUP BY account, party_type, party
+		ORDER BY account, party_type, party
+		""",
+		{"company": company, "accounts": account_names},
+		as_dict=True,
+	)
+
+	# Tên hiển thị đối tượng (Tên (mã)) — tra 1 lần theo từng party_type
+	names = {}
+	by_type = {}
+	for r in rows:
+		by_type.setdefault(r.party_type, set()).add(r.party)
+	name_field = {
+		"Customer": "customer_name",
+		"Supplier": "supplier_name",
+		"Employee": "employee_name",
+	}
+	for party_type, parties in by_type.items():
+		field = name_field.get(party_type)
+		if not field:
+			continue
+		for name, display in frappe.get_all(
+			party_type,
+			filters={"name": ("in", list(parties))},
+			fields=["name", field],
+			as_list=True,
+		):
+			names[(party_type, name)] = display
+
+	out = {}
+	for r in rows:
+		out.setdefault(r.account, []).append(
+			{
+				"party_type": r.party_type,
+				"party": r.party,
+				"party_name": names.get((r.party_type, r.party)) or r.party,
+				"balance": flt(r.balance),
+			}
+		)
+	return out
+
+
 @frappe.whitelist()
 def get_opening_entry_prefill(company, group=None):
 	"""Cấu trúc dòng để màn Số dư ban đầu mở nhanh Journal Entry is_opening prefill.
@@ -166,6 +226,13 @@ def get_opening_entry_prefill(company, group=None):
 	(cash/bank/receivable/payable/stock/fixed_asset). Mỗi dòng gồm account, số
 	hiệu, tên, account_type, root_type và số dư sổ hiện có (existing_balance) để
 	FE điền sẵn dòng Journal Entry mở sổ (chiều Nợ/Có gợi ý theo root_type).
+
+	TK CÔNG NỢ (account_type Receivable/Payable) trả theo TỪNG ĐỐI TƯỢNG: mỗi
+	(tài khoản × đối tượng) có số dư sổ là 1 dòng {party_type, party, party_name,
+	opening_debit/credit theo dấu số dư}; phần dư không gắn đối tượng (nếu có)
+	là 1 dòng riêng không party. TK công nợ chưa có số dư nào → 1 dòng trống với
+	party_type gợi ý (Receivable→Customer, Payable→Supplier) để người dùng chọn
+	đối tượng và nhập tay.
 
 	Tham số group (tùy chọn): 1 key trong _OPENING_GROUPS để lọc; bỏ trống → mọi
 	nhóm. Trả về {company, group, accounts: [...]}.
@@ -206,25 +273,67 @@ def get_opening_entry_prefill(company, group=None):
 
 	from erpnext.accounts.utils import get_balance_on
 
+	# Số dư theo TỪNG ĐỐI TƯỢNG cho các TK công nợ (131/331/1388/3388… có
+	# account_type Receivable/Payable) — công nợ đầu kỳ không được gộp theo TK.
+	party_accounts = [a.name for a in accounts if a.account_type in ("Receivable", "Payable")]
+	party_balances = _party_balance_rows(company, party_accounts)
+
+	def make_row(acc, balance, party_type=None, party=None, party_name=None, signed=False):
+		"""Dòng prefill: signed=True → chiều Nợ/Có theo DẤU số dư thật (dòng theo
+		đối tượng); signed=False → gợi ý theo bản chất TK (root_type)."""
+		balance = flt(balance)
+		if signed:
+			is_debit = balance >= 0
+			amount = abs(balance)
+		else:
+			is_debit = acc.root_type in ("Asset", "Expense")
+			amount = balance
+		return {
+			"account": acc.name,
+			"account_number": acc.account_number,
+			"account_name": acc.account_name,
+			"account_type": acc.account_type,
+			"root_type": acc.root_type,
+			"group": group_of_type.get(acc.account_type, "other"),
+			"party_type": party_type,
+			"party": party,
+			"party_name": party_name,
+			"existing_balance": balance,
+			"opening_debit": flt(amount) if is_debit else 0.0,
+			"opening_credit": 0.0 if is_debit else flt(amount),
+		}
+
 	rows = []
 	for acc in accounts:
+		if acc.account_type in ("Receivable", "Payable"):
+			by_party = party_balances.get(acc.name) or []
+			party_total = 0.0
+			for pb in by_party:
+				party_total += flt(pb["balance"])
+				rows.append(
+					make_row(
+						acc,
+						pb["balance"],
+						party_type=pb["party_type"],
+						party=pb["party"],
+						party_name=pb["party_name"],
+						signed=True,
+					)
+				)
+			# Phần dư KHÔNG gắn đối tượng (nếu có) → 1 dòng riêng để đối chiếu;
+			# TK công nợ chưa có số dư nào → 1 dòng trống với party_type gợi ý.
+			residual = flt(get_balance_on(account=acc.name, company=company)) - party_total
+			if abs(residual) > TOLERANCE or not by_party:
+				suggested = "Customer" if acc.account_type == "Receivable" else "Supplier"
+				rows.append(
+					make_row(acc, residual, party_type=suggested, signed=bool(by_party))
+				)
+			continue
+
 		balance = flt(get_balance_on(account=acc.name, company=company))
 		# Gợi ý chiều ghi sổ mở đầu theo root_type: Asset/Expense → dư Nợ, còn lại
 		# → dư Có. FE có thể đảo lại; đây chỉ là prefill.
-		is_debit_nature = acc.root_type in ("Asset", "Expense")
-		rows.append(
-			{
-				"account": acc.name,
-				"account_number": acc.account_number,
-				"account_name": acc.account_name,
-				"account_type": acc.account_type,
-				"root_type": acc.root_type,
-				"group": group_of_type.get(acc.account_type, "other"),
-				"existing_balance": balance,
-				"opening_debit": flt(balance) if is_debit_nature else 0.0,
-				"opening_credit": 0.0 if is_debit_nature else flt(balance),
-			}
-		)
+		rows.append(make_row(acc, balance))
 
 	return {"company": company, "group": group, "accounts": rows}
 

@@ -11,15 +11,21 @@ import {
   startCashCount,
   cancelCashCount,
   saveCashCount,
+  submitCashCount,
   printCashCount,
-  kkStatusMeta
+  kkStatusMeta,
+  kkDenomTotal
 } from './cashStore'
+
+// Tổng tiền đếm theo mệnh giá (0 nếu chưa nhập) — khi > 0 sẽ là Số thực tế kiểm kê.
+const denomTotal = computed(() => kkDenomTotal())
 
 const rows = computed(() =>
   kk.rows.map((r) => {
     const m = kkStatusMeta(r.status)
     return {
       name: r.name,
+      draft: r.docstatus === 0,
       ngay: fmtDate(r.count_date),
       account: r.account,
       book: r.book_balance != null ? fmt(r.book_balance) : '—',
@@ -61,9 +67,28 @@ const rows = computed(() =>
           </label>
           <label style="display:block">
             <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">Số thực tế kiểm kê</span>
-            <input v-model="kk.form.counted_amount" type="number" min="0" placeholder="0" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-family:inherit;outline:none;text-align:right">
+            <input v-if="denomTotal > 0" :value="fmt(denomTotal)" readonly title="Tự tính từ bảng mệnh giá bên dưới" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface2);color:var(--text);font-size:12.5px;font-family:inherit;outline:none;text-align:right;font-weight:600">
+            <input v-else v-model="kk.form.counted_amount" type="number" min="0" placeholder="0" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-family:inherit;outline:none;text-align:right">
           </label>
         </div>
+
+        <!-- Đếm chi tiết theo mệnh giá (tùy chọn) — tổng tự điền vào Số thực tế -->
+        <details style="margin-top:12px" :open="denomTotal > 0">
+          <summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--muted);user-select:none">Đếm chi tiết theo mệnh giá (tùy chọn)</summary>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px 18px;margin-top:10px">
+            <div v-for="(d, i) in kk.form.denoms" :key="d.denomination" style="display:flex;align-items:center;gap:8px">
+              <span style="flex:1;text-align:right;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums">{{ fmt(d.denomination) }}</span>
+              <span style="font-size:11px;color:var(--faint)">×</span>
+              <input v-model="kk.form.denoms[i].quantity" type="number" min="0" placeholder="0" style="width:64px;height:28px;padding:0 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;font-family:inherit;outline:none;text-align:right">
+              <span style="width:96px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums;color:var(--text)">{{ Number(d.quantity) > 0 ? fmt(d.denomination * Number(d.quantity)) : '' }}</span>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:10px;padding-top:8px;border-top:1px dashed var(--border);font-size:12.5px;font-weight:600">
+            <span style="color:var(--muted)">Tổng đếm được:</span>
+            <span style="font-variant-numeric:tabular-nums">{{ fmt(denomTotal) }}</span>
+          </div>
+        </details>
+
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
           <button class="h-bd" @click="cancelCashCount" style="height:32px;padding:0 14px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-weight:500;cursor:pointer">Hủy</button>
           <button class="h-prim" @click="saveCashCount" :disabled="kk.saving" style="height:32px;padding:0 14px;border:none;border-radius:7px;background:var(--primary);color:#fff;font-size:12.5px;font-weight:600;cursor:pointer">{{ kk.saving ? 'Đang lưu…' : 'Tạo phiếu Nháp' }}</button>
@@ -107,7 +132,12 @@ const rows = computed(() =>
               <td style="padding:8px 14px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums">{{ r.counted }}</td>
               <td :style="`padding:8px 14px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;font-weight:600;color:${r.diffCl}`">{{ r.diff }}</td>
               <td style="padding:8px 14px;border-bottom:1px solid var(--border)"><span :style="`display:inline-flex;align-items:center;gap:5px;height:21px;padding:0 8px;border-radius:99px;background:${r.stBg};color:${r.stCl};font-size:11px;font-weight:600;white-space:nowrap`"><span style="width:6px;height:6px;border-radius:99px;background:currentColor"></span>{{ r.st }}</span></td>
-              <td style="padding:6px 14px;border-bottom:1px solid var(--border);text-align:right"><button class="h-bd" @click="printCashCount(r.name)" title="In Biên bản kiểm kê quỹ" style="display:grid;place-items:center;width:28px;height:28px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--muted);cursor:pointer;margin-left:auto"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7V3h8v4M6 14H3.5V7h13V14H14M6 11.5h8V17H6z"></path></svg></button></td>
+              <td style="padding:6px 14px;border-bottom:1px solid var(--border)">
+                <div style="display:flex;align-items:center;gap:6px;justify-content:flex-end">
+                  <button v-if="r.draft" class="h-prim" @click="submitCashCount(r.name)" :disabled="kk.submitting === r.name" title="Ghi sổ phiếu kiểm kê (chốt số dư sổ + chênh lệch)" style="display:flex;align-items:center;gap:5px;height:28px;padding:0 10px;border:none;border-radius:6px;background:var(--primary);color:#fff;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap"><svg viewBox="0 0 20 20" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"></path></svg>{{ kk.submitting === r.name ? 'Đang ghi…' : 'Ghi sổ' }}</button>
+                  <button class="h-bd" @click="printCashCount(r.name)" title="In Biên bản kiểm kê quỹ" style="display:grid;place-items:center;width:28px;height:28px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--muted);cursor:pointer"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7V3h8v4M6 14H3.5V7h13V14H14M6 11.5h8V17H6z"></path></svg></button>
+                </div>
+              </td>
             </tr>
           </tbody>
         </table>

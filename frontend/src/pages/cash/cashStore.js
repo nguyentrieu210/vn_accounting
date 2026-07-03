@@ -588,6 +588,18 @@ export async function loadVersions(name) {
 }
 
 // ---------------- Kiểm kê quỹ (WIRE THẬT: Vietnam Cash Count) ----------------
+// Mệnh giá tiền VND để đếm chi tiết (denominations child) — tổng = counted_amount.
+export const CASH_DENOMS = [500000, 200000, 100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200]
+function newDenoms() {
+  return CASH_DENOMS.map((d) => ({ denomination: d, quantity: '' }))
+}
+// Tổng tiền đếm theo mệnh giá (0 nếu chưa nhập dòng nào)
+export function kkDenomTotal() {
+  return (kk.form.denoms || []).reduce(
+    (s, d) => s + d.denomination * (Number(d.quantity) || 0),
+    0
+  )
+}
 export const kk = reactive({
   open: false,
   loading: false,
@@ -596,7 +608,8 @@ export const kk = reactive({
   // form tạo mới
   creating: false,
   saving: false,
-  form: { account: '', count_date: todayISO(), counted_amount: '' },
+  submitting: '', // name phiếu đang ghi sổ
+  form: { account: '', count_date: todayISO(), counted_amount: '', denoms: newDenoms() },
   accounts: [], // TK 111 (ledger) của công ty để chọn
   accLoading: false
 })
@@ -642,7 +655,7 @@ export async function loadCashCounts() {
 }
 export async function startCashCount() {
   kk.creating = true
-  kk.form = { account: '', count_date: todayISO(), counted_amount: '' }
+  kk.form = { account: '', count_date: todayISO(), counted_amount: '', denoms: newDenoms() }
   kk.accLoading = true
   try {
     if (!state.company) state.company = await resolveCompany()
@@ -676,27 +689,57 @@ export async function saveCashCount() {
     toast('Chọn ngày kiểm kê', 'warning')
     return
   }
-  if (f.counted_amount === '' || f.counted_amount == null || isNaN(Number(f.counted_amount))) {
-    toast('Nhập số thực tế kiểm kê được', 'warning')
+  // Đếm chi tiết theo mệnh giá (nếu có nhập) sẽ quyết định số thực tế; nếu không,
+  // dùng số nhập tay ở ô "Số thực tế kiểm kê".
+  const denomRows = (f.denoms || [])
+    .filter((d) => Number(d.quantity) > 0)
+    .map((d) => ({
+      denomination: d.denomination,
+      quantity: Number(d.quantity),
+      amount: d.denomination * Number(d.quantity)
+    }))
+  const denomTotal = denomRows.reduce((s, d) => s + d.amount, 0)
+  const counted = denomRows.length ? denomTotal : Number(f.counted_amount)
+  if (!denomRows.length && (f.counted_amount === '' || f.counted_amount == null || isNaN(Number(f.counted_amount)))) {
+    toast('Nhập số thực tế kiểm kê, hoặc đếm theo mệnh giá', 'warning')
     return
   }
   kk.saving = true
   try {
     if (!state.company) state.company = await resolveCompany()
-    const res = await insertDoc({
+    const payload = {
       doctype: 'Vietnam Cash Count',
       company: state.company,
       account: f.account,
       count_date: f.count_date,
-      counted_amount: Number(f.counted_amount)
-    })
-    toast('Đã tạo phiếu kiểm kê ' + ((res && res.name) || '') + ' (Nháp)', 'success')
+      counted_amount: counted
+    }
+    if (denomRows.length) payload.denominations = denomRows
+    const res = await insertDoc(payload)
+    const nm = (res && (res.name || (res.data && res.data.name))) || ''
+    toast('Đã tạo phiếu kiểm kê ' + nm + ' (Nháp)', 'success')
     kk.creating = false
     await loadCashCounts()
   } catch (e) {
     toast('Không tạo được phiếu kiểm kê: ' + (e.message || ''), 'danger')
   } finally {
     kk.saving = false
+  }
+}
+// Ghi sổ phiếu kiểm kê Nháp: submit -> on_submit chốt số dư sổ + chênh lệch
+// (+ sinh bút toán điều chỉnh nếu phiếu bật create_adjustment).
+export async function submitCashCount(name) {
+  kk.submitting = name
+  try {
+    const res = await getDoc('Vietnam Cash Count', name)
+    const doc = (res && res.data) || res
+    await submitDoc(doc)
+    await loadCashCounts()
+    toast('Đã ghi sổ phiếu kiểm kê ' + name, 'success')
+  } catch (e) {
+    toast('Không ghi sổ được phiếu kiểm kê: ' + (e.message || ''), 'danger')
+  } finally {
+    kk.submitting = ''
   }
 }
 // In Biên bản kiểm kê quỹ (print format thật của doctype)

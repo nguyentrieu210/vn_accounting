@@ -12,7 +12,7 @@ import PurchaseEInvoiceTab from './PurchaseEInvoiceTab.vue'
 import {
   fmt, parseDigits, toISO, todayDMY, addDaysDMY, resolveCompany,
   loadWarehouses, loadTaxTemplates, loadItemTaxTemplates, templateForRate, taxesFromTemplate,
-  createInstantPayment, fetchImportDutyAccounts
+  createInstantPayment, fetchImportDutyAccounts, createImportVatJe
 } from './purchaseUtils.js'
 
 const props = defineProps({
@@ -55,6 +55,9 @@ const form = reactive({
   hdNgay: todayDMY(),
   hdMaTC: '',
   thueNK: 0, // Thuế nhập khẩu (số tiền) — chỉ dùng khi loại "2. Mua hàng nhập khẩu"
+  vatNKSuat: 8, // %VAT hàng NK để tự tính GTGT hàng NK trên (giá + thuế NK)
+  thueGTGTNK: 0, // GTGT hàng nhập khẩu (số tiền) — nộp ở hải quan, ghi JE Nợ 1331/Có 33312
+  vatNKTuTinh: true, // true = tự tính GTGT hàng NK = %VAT × (tiền hàng + thuế NK)
   chietKhau: 0, // Chiết khấu thương mại mức HÓA ĐƠN (số tiền) — giảm giá tính thuế
   defaultWarehouse: '',
   rows: [{ ma: '', ten: '', kho: '', sl: 1, gia: 0, vat: 8 }]
@@ -69,7 +72,8 @@ const taxTemplates = ref([])
 const itemTaxTemplates = ref([]) // đa thuế suất: Item Tax Template theo từng dòng
 const serverResult = ref(null)
 // TK thuế cho mua NK — nạp lười khi chọn loại "2. Nhập khẩu"
-const importDuty = reactive({ account: '', fallback: false, loaded: false, loading: false, error: '' })
+// account = TK 3333 (thuế NK); vatPayable = TK 33312, inputVat = TK 1331 (cho JE GTGT hàng NK)
+const importDuty = reactive({ account: '', vatPayable: '', inputVat: '', fallback: false, loaded: false, loading: false, error: '' })
 
 // Cờ loại giao dịch (reactive) — dùng cho UI ẩn/hiện + nhánh doSave
 const laDichVu = computed(() => isDichVu(form.loai))
@@ -154,6 +158,17 @@ const tongThue = computed(() => {
 // Tổng thanh toán ~ tiền hàng − chiết khấu + thuế (server tính chuẩn ở serverResult)
 const tongThanhToan = computed(() => Math.max(0, tongHang.value - (Number(form.chietKhau) || 0)) + tongThue.value)
 
+// GTGT hàng nhập khẩu: tính trên (giá + thuế NK) — cơ sở tính thuế GTGT ở khâu hải quan.
+// Tự tính = %VAT × (tiền hàng − chiết khấu + thuế NK); hoặc dùng số nhập tay khi tắt tự tính.
+// LƯU Ý: đây KHÔNG phải GTGT nội địa (đã có ở dòng thuế 1331 của PI) — mà là khoản nộp
+// riêng ở hải quan, sẽ ghi Journal Entry Nợ 1331 / Có 33312 sau khi ghi sổ PI.
+const gtgtNKCoSo = computed(() => Math.max(0, tongHang.value - (Number(form.chietKhau) || 0)) + (Number(form.thueNK) || 0))
+const gtgtNKAmount = computed(() => {
+  if (!laNhapKhau.value) return 0
+  if (form.vatNKTuTinh) return Math.round((gtgtNKCoSo.value * (Number(form.vatNKSuat) || 0)) / 100)
+  return Math.max(0, Number(form.thueGTGTNK) || 0)
+})
+
 // Nạp TK thuế nhập khẩu (3333) của company khi cần — lười, chỉ 1 lần.
 async function ensureImportDutyAccount() {
   if (importDuty.loaded || importDuty.loading) return
@@ -162,12 +177,18 @@ async function ensureImportDutyAccount() {
   try {
     const res = await fetchImportDutyAccounts(form.company)
     importDuty.account = (res && res.import_duty_account) || ''
+    importDuty.vatPayable = (res && res.import_vat_payable_account) || '' // 33312
+    importDuty.inputVat = (res && res.input_vat_account) || '' // 1331
     importDuty.fallback = !!(res && res.import_duty_fallback)
     importDuty.loaded = true
     if (!importDuty.account) {
       importDuty.error = 'Công ty chưa có tài khoản thuế (Tax) — không lắp được thuế nhập khẩu'
     } else if (importDuty.fallback) {
       toast('Không thấy TK 3333 "Thuế xuất, nhập khẩu" — tạm dùng ' + importDuty.account + ', hãy kiểm tra lại', 'warning')
+    }
+    // GTGT hàng NK cần 33312 (Có) + 1331 (Nợ) để ghi Journal Entry riêng ở hải quan.
+    if (!importDuty.vatPayable || !importDuty.inputVat) {
+      toast('Thiếu TK 33312 (GTGT hàng NK phải nộp) hoặc 1331 (khấu trừ) — không ghi được GTGT hàng nhập khẩu', 'warning')
     }
   } catch (e) {
     importDuty.error = e.message || 'lỗi tra tài khoản thuế nhập khẩu'
@@ -190,9 +211,9 @@ function chonLoai(l) {
     // Rời khỏi dịch vụ → bật lại kiêm nhập mặc định cho hàng hóa
     form.kiemNhap = true
   }
-  // '2. Nhập khẩu' — nạp TK thuế NK để lắp dòng thuế khi Cất
+  // '2. Nhập khẩu' — nạp TK thuế NK (3333) + 33312/1331 để lắp thuế NK và ghi GTGT hàng NK khi Cất
   if (isNhapKhau(l)) ensureImportDutyAccount()
-  else form.thueNK = 0
+  else { form.thueNK = 0; form.thueGTGTNK = 0 }
   form.loaiTruoc = l
 }
 function setPayChua() {
@@ -373,7 +394,10 @@ async function doSave() {
       grand_total: Number(saved.grand_total) || 0,
       posted: false,
       payment: null,
-      paymentError: ''
+      paymentError: '',
+      importVatJe: null, // JE GTGT hàng NK (Nợ 1331/Có 33312)
+      importVat: 0,
+      importVatError: ''
     }
     // Ghi sổ ngay như MISA (Cất = ghi sổ): submit Purchase Invoice → phát sinh
     // GL Entry (công nợ 331 / thuế 1331 / chi phí-tồn kho) + Stock Ledger nếu kiêm nhập.
@@ -388,6 +412,25 @@ async function doSave() {
       toast(`Đã cất nháp ${name} nhưng GHI SỔ lỗi: ${e.message || 'không xác định'} — kiểm tra rồi ghi sổ lại`, 'danger')
       emit('saved', name)
       return name
+    }
+    // '2. Nhập khẩu' + có GTGT hàng NK: sau khi PI đã ghi sổ, tạo Journal Entry riêng
+    // Nợ 1331 / Có 33312 cho khoản GTGT nộp ở HẢI QUAN (không qua công nợ NCC 331).
+    // PI đã submit thành công dù bước này lỗi — chỉ cảnh báo để hạch toán bù, không rollback PI.
+    if (laNhapKhau.value && gtgtNKAmount.value > 0) {
+      if (!importDuty.vatPayable || !importDuty.inputVat) {
+        serverResult.value.importVatError = 'Thiếu TK 33312/1331 — chưa ghi được GTGT hàng NK'
+        toast(`Đã ghi sổ ${name} nhưng chưa ghi GTGT hàng NK: thiếu TK 33312/1331`, 'danger')
+      } else {
+        try {
+          const je = await createImportVatJe(form.company, name, gtgtNKAmount.value, toISO(form.ngayHT))
+          serverResult.value.importVatJe = je.name
+          serverResult.value.importVat = Number(je.vat_amount) || gtgtNKAmount.value
+          toast(`Đã ghi GTGT hàng NK ${fmt(gtgtNKAmount.value)} — Nợ 1331/Có 33312 (${je.name})`, 'success')
+        } catch (e) {
+          serverResult.value.importVatError = e.message || 'lỗi không xác định'
+          toast(`Đã ghi sổ ${name} nhưng chưa ghi GTGT hàng NK: ${serverResult.value.importVatError}`, 'danger')
+        }
+      }
     }
     if (form.pay === 'ngay') {
       try {
@@ -502,6 +545,20 @@ async function saveDong() {
             <span style="color:var(--muted)">Thuế nhập khẩu</span>
             <input v-model.number="form.thueNK" type="number" min="0" step="any" placeholder="0" style="width:130px;height:30px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;text-align:right;font-family:inherit;outline:none">
           </label>
+          <!-- '2. Nhập khẩu': GTGT hàng NK (nộp ở HẢI QUAN) — ghi JE riêng Nợ 1331/Có 33312, KHÔNG qua công nợ NCC 331 -->
+          <div v-if="laNhapKhau" style="display:flex;align-items:center;gap:7px;font-size:13px;color:var(--text);white-space:nowrap">
+            <span style="color:var(--muted)">Thuế GTGT hàng NK</span>
+            <label style="display:flex;align-items:center;gap:5px;cursor:pointer" title="Tự tính = %VAT × (tiền hàng − chiết khấu + thuế NK)">
+              <span :style="{ borderColor: form.vatNKTuTinh ? 'var(--primary)' : 'var(--border2)', background: form.vatNKTuTinh ? 'var(--primary)' : 'transparent' }" style="width:15px;height:15px;border-radius:4px;border:1.5px solid var(--border2);display:grid;place-items:center;color:#fff" @click="form.vatNKTuTinh = !form.vatNKTuTinh"><svg v-if="form.vatNKTuTinh" viewBox="0 0 20 20" width="10" height="10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"></path></svg></span>
+              <span style="color:var(--faint);font-size:12px" @click="form.vatNKTuTinh = !form.vatNKTuTinh">tự tính</span>
+            </label>
+            <template v-if="form.vatNKTuTinh">
+              <input v-model.number="form.vatNKSuat" type="number" min="0" step="any" style="width:56px;height:30px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;text-align:right;font-family:inherit;outline:none">
+              <span style="color:var(--faint);font-size:12px">%</span>
+              <b style="font-variant-numeric:tabular-nums;min-width:90px;text-align:right">{{ fmt(gtgtNKAmount) }}</b>
+            </template>
+            <input v-else v-model.number="form.thueGTGTNK" type="number" min="0" step="any" placeholder="0" style="width:130px;height:30px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;text-align:right;font-family:inherit;outline:none">
+          </div>
         </div>
 
         <div style="display:flex;align-items:center;gap:2px;margin-top:14px;border-bottom:1px solid var(--border)">
@@ -517,6 +574,8 @@ async function saveDong() {
         <div v-if="serverResult" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:14px;background:var(--success-soft);border:1px solid var(--success);border-radius:10px;padding:10px 14px;font-size:12.5px;color:var(--text)">
           <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="var(--success)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"></path></svg>
           <span><b style="font-weight:600">{{ serverResult.name }}</b> đã cất — server tính: tiền hàng <b style="font-variant-numeric:tabular-nums">{{ fmt(serverResult.net_total) }}</b> · thuế được khấu trừ <b style="font-variant-numeric:tabular-nums">{{ fmt(serverResult.total_taxes) }}</b> · tổng thanh toán <b style="font-variant-numeric:tabular-nums;color:var(--success)">{{ fmt(serverResult.grand_total) }}</b></span>
+          <span v-if="serverResult.importVatJe">· GTGT hàng NK <b style="font-variant-numeric:tabular-nums">{{ fmt(serverResult.importVat) }}</b> — Nợ 1331/Có 33312 (<b style="font-weight:600">{{ serverResult.importVatJe }}</b>)</span>
+          <span v-else-if="serverResult.importVatError" style="color:var(--danger)">· GTGT hàng NK lỗi: {{ serverResult.importVatError }}</span>
           <span v-if="serverResult.payment">· Phiếu chi <b style="font-weight:600">{{ serverResult.payment }}</b> đã ghi sổ</span>
           <span v-else-if="serverResult.paymentError" style="color:var(--danger)">· Phiếu chi lỗi: {{ serverResult.paymentError }}</span>
         </div>

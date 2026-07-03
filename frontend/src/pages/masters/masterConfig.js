@@ -34,6 +34,17 @@ export const HUB_GROUPS = [
 
 // Map danh mục generic → doctype thật + cột hiển thị + map row → cells
 // map(r) trả { code, cells: [..sau cột mã..], active: true/false/null (null = không có cột trạng thái) }
+//
+// form (tùy chọn) — thêm/sửa NGAY TRONG SPA (side panel, không mở Frappe desk):
+//   fields: [{ key, label, type: 'text'|'check'|'select', options, required, lockOnEdit, from, default, placeholder }]
+//     - from: field lấy giá trị prefill khi sửa (mặc định = key; 'name' cho field autoname)
+//     - lockOnEdit: không cho sửa (field cấu thành tên bản ghi — đổi = rename, làm trên desk)
+//   toDoc(m, ctx)   → doc insert qua /api/resource (ctx.company khi needsCompany)
+//   toUpdate(m)     → data PUT khi sửa (chỉ field sửa được)
+//   needsCompany    → tự resolve company hiện hành đưa vào ctx
+//   prepare(m, ctx, api) → hook async chạy trước khi cất (VD: tự tạo Bank chưa có)
+// Danh mục KHÔNG có form (Nhân viên/Hệ thống tài khoản/Hợp đồng — nhiều field bắt
+// buộc/cây TK/điều khoản) giữ fallback mở form hệ thống như cũ.
 export const GENERIC_TYPES = {
   'Nhân viên': {
     label: 'Nhân viên',
@@ -53,7 +64,16 @@ export const GENERIC_TYPES = {
     order_by: 'name asc',
     cols: [{ label: 'Mã' }, { label: 'Tên kho' }, { label: 'Loại kho' }, { label: 'Cấp' }, { label: 'Trạng thái' }],
     st: ST_DEFAULT,
-    map: (r) => ({ code: r.name, cells: [r.warehouse_name || r.name, r.warehouse_type || '—', r.is_group ? 'Nhóm kho' : 'Kho chi tiết'], active: !r.disabled })
+    map: (r) => ({ code: r.name, cells: [r.warehouse_name || r.name, r.warehouse_type || '—', r.is_group ? 'Nhóm kho' : 'Kho chi tiết'], active: !r.disabled }),
+    form: {
+      needsCompany: true,
+      fields: [
+        { key: 'warehouse_name', label: 'Tên kho', required: true, lockOnEdit: true },
+        { key: 'disabled', label: 'Ngừng theo dõi', type: 'check' }
+      ],
+      toDoc: (m, ctx) => ({ doctype: 'Warehouse', warehouse_name: m.warehouse_name, company: ctx.company, disabled: m.disabled ? 1 : 0 }),
+      toUpdate: (m) => ({ disabled: m.disabled ? 1 : 0 })
+    }
   },
   'Đơn vị tính': {
     label: 'Đơn vị tính',
@@ -63,7 +83,16 @@ export const GENERIC_TYPES = {
     order_by: 'name asc',
     cols: [{ label: 'Mã' }, { label: 'Tên đơn vị tính' }, { label: 'Chỉ nhận số nguyên' }, { label: 'Trạng thái' }],
     st: ST_DEFAULT,
-    map: (r) => ({ code: r.name, cells: [r.uom_name || r.name, r.must_be_whole_number ? 'Có' : 'Không'], active: !!r.enabled })
+    map: (r) => ({ code: r.name, cells: [r.uom_name || r.name, r.must_be_whole_number ? 'Có' : 'Không'], active: !!r.enabled }),
+    form: {
+      fields: [
+        { key: 'uom_name', label: 'Tên đơn vị tính', required: true, lockOnEdit: true },
+        { key: 'must_be_whole_number', label: 'Chỉ nhận số nguyên (không lẻ)', type: 'check' },
+        { key: 'enabled', label: 'Đang sử dụng', type: 'check', default: true }
+      ],
+      toDoc: (m) => ({ doctype: 'UOM', uom_name: m.uom_name, must_be_whole_number: m.must_be_whole_number ? 1 : 0, enabled: m.enabled ? 1 : 0 }),
+      toUpdate: (m) => ({ must_be_whole_number: m.must_be_whole_number ? 1 : 0, enabled: m.enabled ? 1 : 0 })
+    }
   },
   'Hệ thống tài khoản': {
     label: 'Hệ thống tài khoản',
@@ -92,7 +121,17 @@ export const GENERIC_TYPES = {
     order_by: 'name asc',
     cols: [{ label: 'Mã' }, { label: 'Tên khoản mục' }, { label: 'Khoản mục cha' }, { label: 'Trạng thái' }],
     st: ST_DEFAULT,
-    map: (r) => ({ code: r.name, cells: [r.item_name || r.name, r.parent_expense_item || '—'], active: !r.disabled })
+    map: (r) => ({ code: r.name, cells: [r.item_name || r.name, r.parent_expense_item || '—'], active: !r.disabled }),
+    form: {
+      fields: [
+        { key: 'code', label: 'Mã khoản mục', required: true, lockOnEdit: true, from: 'name', placeholder: 'VD: KM001' },
+        { key: 'item_name', label: 'Tên khoản mục', required: true },
+        { key: 'parent_expense_item', label: 'Khoản mục cha (mã — bỏ trống nếu không có)' },
+        { key: 'disabled', label: 'Ngừng theo dõi', type: 'check' }
+      ],
+      toDoc: (m) => ({ doctype: 'Vietnam Expense Item', code: m.code, item_name: m.item_name, parent_expense_item: m.parent_expense_item || undefined, disabled: m.disabled ? 1 : 0 }),
+      toUpdate: (m) => ({ item_name: m.item_name, parent_expense_item: m.parent_expense_item || '', disabled: m.disabled ? 1 : 0 })
+    }
   },
   // Chưa có doctype tương ứng trên site — hiển thị empty state thật, không mở bảng giả
   'Mục thu / chi': { label: 'Mục thu / chi', doctype: null },
@@ -104,7 +143,25 @@ export const GENERIC_TYPES = {
     order_by: 'name asc',
     cols: [{ label: 'Mã' }, { label: 'Tên tài khoản' }, { label: 'Ngân hàng' }, { label: 'Số tài khoản' }, { label: 'Trạng thái' }],
     st: ST_DEFAULT,
-    map: (r) => ({ code: r.name, cells: [r.account_name || r.name, r.bank || '—', r.bank_account_no || '—'], active: !r.disabled })
+    map: (r) => ({ code: r.name, cells: [r.account_name || r.name, r.bank || '—', r.bank_account_no || '—'], active: !r.disabled }),
+    form: {
+      needsCompany: true,
+      fields: [
+        { key: 'account_name', label: 'Tên tài khoản', required: true, lockOnEdit: true },
+        { key: 'bank', label: 'Ngân hàng', required: true, lockOnEdit: true, placeholder: 'VD: Vietcombank' },
+        { key: 'bank_account_no', label: 'Số tài khoản' },
+        { key: 'disabled', label: 'Ngừng theo dõi', type: 'check' }
+      ],
+      // Ngân hàng chưa có trong danh mục Bank → tự tạo (khỏi bắt người dùng rời SPA)
+      prepare: async (m, ctx, api) => {
+        const bank = (m.bank || '').trim()
+        if (!bank) return
+        const found = await api.getList('Bank', { name: bank }, ['name'], 1)
+        if (!found || !found.length) await api.insertDoc({ doctype: 'Bank', bank_name: bank })
+      },
+      toDoc: (m, ctx) => ({ doctype: 'Bank Account', account_name: m.account_name, bank: (m.bank || '').trim(), bank_account_no: m.bank_account_no || undefined, is_company_account: 1, company: ctx.company, disabled: m.disabled ? 1 : 0 }),
+      toUpdate: (m) => ({ bank_account_no: m.bank_account_no || '', disabled: m.disabled ? 1 : 0 })
+    }
   },
   'Loại tiền': {
     label: 'Loại tiền',
@@ -114,7 +171,16 @@ export const GENERIC_TYPES = {
     order_by: 'name asc',
     cols: [{ label: 'Mã' }, { label: 'Tên loại tiền' }, { label: 'Ký hiệu' }, { label: 'Trạng thái' }],
     st: ST_DEFAULT,
-    map: (r) => ({ code: r.name, cells: [r.currency_name || r.name, r.symbol || '—'], active: !!r.enabled })
+    map: (r) => ({ code: r.name, cells: [r.currency_name || r.name, r.symbol || '—'], active: !!r.enabled }),
+    form: {
+      fields: [
+        { key: 'currency_name', label: 'Mã / tên loại tiền', required: true, lockOnEdit: true, from: 'name', placeholder: 'VD: USD' },
+        { key: 'symbol', label: 'Ký hiệu', placeholder: 'VD: $' },
+        { key: 'enabled', label: 'Đang sử dụng', type: 'check', default: true }
+      ],
+      toDoc: (m) => ({ doctype: 'Currency', currency_name: m.currency_name, symbol: m.symbol || undefined, enabled: m.enabled ? 1 : 0 }),
+      toUpdate: (m) => ({ symbol: m.symbol || '', enabled: m.enabled ? 1 : 0 })
+    }
   },
   'Phòng ban': {
     label: 'Phòng ban',
@@ -124,7 +190,16 @@ export const GENERIC_TYPES = {
     order_by: 'name asc',
     cols: [{ label: 'Mã' }, { label: 'Tên phòng ban' }, { label: 'Công ty' }, { label: 'Trạng thái' }],
     st: ST_DEFAULT,
-    map: (r) => ({ code: r.name, cells: [r.department_name || r.name, r.company || '—'], active: !r.disabled })
+    map: (r) => ({ code: r.name, cells: [r.department_name || r.name, r.company || '—'], active: !r.disabled }),
+    form: {
+      needsCompany: true,
+      fields: [
+        { key: 'department_name', label: 'Tên phòng ban', required: true, lockOnEdit: true },
+        { key: 'disabled', label: 'Ngừng theo dõi', type: 'check' }
+      ],
+      toDoc: (m, ctx) => ({ doctype: 'Department', department_name: m.department_name, company: ctx.company, disabled: m.disabled ? 1 : 0 }),
+      toUpdate: (m) => ({ disabled: m.disabled ? 1 : 0 })
+    }
   },
   'Công trình, dự án': {
     label: 'Công trình, dự án',
@@ -134,7 +209,26 @@ export const GENERIC_TYPES = {
     order_by: 'name asc',
     cols: [{ label: 'Mã' }, { label: 'Tên công trình, dự án' }, { label: 'Công ty' }, { label: 'Trạng thái' }],
     st: { on: 'Đang thực hiện', off: 'Đã đóng' },
-    map: (r) => ({ code: r.name, cells: [r.project_name || r.name, r.company || '—'], active: r.status === 'Open' })
+    map: (r) => ({ code: r.name, cells: [r.project_name || r.name, r.company || '—'], active: r.status === 'Open' }),
+    form: {
+      needsCompany: true,
+      fields: [
+        { key: 'project_name', label: 'Tên công trình, dự án', required: true },
+        {
+          key: 'status',
+          label: 'Trạng thái',
+          type: 'select',
+          default: 'Open',
+          options: [
+            { value: 'Open', label: 'Đang thực hiện' },
+            { value: 'Completed', label: 'Hoàn thành' },
+            { value: 'Cancelled', label: 'Đã hủy' }
+          ]
+        }
+      ],
+      toDoc: (m, ctx) => ({ doctype: 'Project', project_name: m.project_name, company: ctx.company, status: m.status || 'Open' }),
+      toUpdate: (m) => ({ project_name: m.project_name, status: m.status || 'Open' })
+    }
   },
   'Hợp đồng': {
     label: 'Hợp đồng',
@@ -154,7 +248,18 @@ export const GENERIC_TYPES = {
     order_by: 'name asc',
     cols: [{ label: 'Mã' }, { label: 'Tên đối tượng' }, { label: 'Loại đối tượng' }, { label: 'Công ty' }, { label: 'Trạng thái' }],
     st: ST_DEFAULT,
-    map: (r) => ({ code: r.name, cells: [r.object_name || r.name, r.object_type || '—', r.company || '—'], active: !r.disabled })
+    map: (r) => ({ code: r.name, cells: [r.object_name || r.name, r.object_type || '—', r.company || '—'], active: !r.disabled }),
+    form: {
+      needsCompany: true,
+      fields: [
+        { key: 'code', label: 'Mã đối tượng', required: true, lockOnEdit: true, from: 'name', placeholder: 'VD: DT001' },
+        { key: 'object_name', label: 'Tên đối tượng', required: true },
+        { key: 'object_type', label: 'Loại đối tượng', type: 'select', options: ['Sản phẩm', 'Công trình', 'Đơn hàng', 'Hợp đồng', 'Phân xưởng', 'Khác'] },
+        { key: 'disabled', label: 'Ngừng theo dõi', type: 'check' }
+      ],
+      toDoc: (m, ctx) => ({ doctype: 'Vietnam Cost Object', code: m.code, object_name: m.object_name, object_type: m.object_type || undefined, company: ctx.company, disabled: m.disabled ? 1 : 0 }),
+      toUpdate: (m) => ({ object_name: m.object_name, object_type: m.object_type || '', disabled: m.disabled ? 1 : 0 })
+    }
   },
   'Mã thống kê': {
     label: 'Mã thống kê',
@@ -164,7 +269,16 @@ export const GENERIC_TYPES = {
     order_by: 'name asc',
     cols: [{ label: 'Mã' }, { label: 'Tên mã thống kê' }, { label: 'Trạng thái' }],
     st: ST_DEFAULT,
-    map: (r) => ({ code: r.name, cells: [r.statistic_name || r.name], active: !r.disabled })
+    map: (r) => ({ code: r.name, cells: [r.statistic_name || r.name], active: !r.disabled }),
+    form: {
+      fields: [
+        { key: 'code', label: 'Mã thống kê', required: true, lockOnEdit: true, from: 'name', placeholder: 'VD: TK001' },
+        { key: 'statistic_name', label: 'Tên mã thống kê', required: true },
+        { key: 'disabled', label: 'Ngừng theo dõi', type: 'check' }
+      ],
+      toDoc: (m) => ({ doctype: 'Vietnam Statistic Code', code: m.code, statistic_name: m.statistic_name, disabled: m.disabled ? 1 : 0 }),
+      toUpdate: (m) => ({ statistic_name: m.statistic_name, disabled: m.disabled ? 1 : 0 })
+    }
   }
 }
 

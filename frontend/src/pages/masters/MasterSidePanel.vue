@@ -30,6 +30,10 @@ const emit = defineEmits(['close', 'save'])
         <div><label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">{{ labels.g1 }}</label><input v-model="model.tk" class="fi" style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 9px;font-size:13px;font-weight:600;font-family:inherit;background:var(--surface);color:var(--text);outline:none;font-variant-numeric:tabular-nums"></div>
         <div><label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">{{ labels.g2 }}</label><input v-model="model.han" class="fi" style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 9px;font-size:13px;font-family:inherit;background:var(--surface);color:var(--text);outline:none"></div>
       </div>
+      <!-- TK ngầm định bổ sung (Hàng hóa: DT/giá vốn/CP/CK/trả lại/giảm giá) — lưu thật qua api.masters -->
+      <div v-if="labels.accounts && labels.accounts.length" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div v-for="a in labels.accounts" :key="a.key"><label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">{{ a.label }}</label><input v-model="model.acc[a.key]" class="fi" :placeholder="a.placeholder || ''" style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 9px;font-size:13px;font-weight:600;font-family:inherit;background:var(--surface);color:var(--text);outline:none;font-variant-numeric:tabular-nums"></div>
+      </div>
       <!-- Tính chất mặt hàng (Item) — chỉ hiện khi danh mục có cấu hình natureLabel -->
       <div v-if="labels.natureLabel"><label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">{{ labels.natureLabel }}</label>
         <select v-model="model.nature" class="fi" style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 9px;font-size:13px;font-family:inherit;background:var(--surface);color:var(--text);outline:none">

@@ -95,8 +95,26 @@ const TYPES = {
       { label: 'Tồn kho hiện tại', align: 'right' },
       { label: 'Trạng thái' }
     ],
-    labels: { name: 'Tên hàng hóa, dịch vụ', f1: 'Nhóm hàng', f2: 'Đơn vị tính', addr: 'Mô tả', g1: 'TK kho', g2: 'Thuế suất GTGT', natureLabel: 'Tính chất', natureOptions: ['Hàng hóa', 'Dịch vụ', 'Nguyên vật liệu', 'Thành phẩm', 'Công cụ dụng cụ'] },
-    defaults: { tk: '156', han: '10%' },
+    labels: {
+      name: 'Tên hàng hóa, dịch vụ',
+      f1: 'Nhóm hàng',
+      f2: 'Đơn vị tính',
+      addr: 'Mô tả',
+      g1: 'TK kho',
+      g2: 'Thuế suất GTGT (%)',
+      natureLabel: 'Tính chất',
+      natureOptions: ['Hàng hóa', 'Dịch vụ', 'Nguyên vật liệu', 'Thành phẩm', 'Công cụ dụng cụ'],
+      // TK ngầm định theo Item×Company — LƯU THẬT vào Item Default (api.masters)
+      accounts: [
+        { key: 'dt', label: 'TK doanh thu', placeholder: 'VD: 5111' },
+        { key: 'gv', label: 'TK giá vốn', placeholder: 'VD: 632' },
+        { key: 'cp', label: 'TK chi phí', placeholder: 'VD: 642' },
+        { key: 'ck', label: 'TK chiết khấu', placeholder: 'VD: 521' },
+        { key: 'tl', label: 'TK hàng bán trả lại', placeholder: 'VD: 521' },
+        { key: 'gg', label: 'TK giảm giá hàng bán', placeholder: 'VD: 521' }
+      ]
+    },
+    defaults: { tk: '156', han: '10' },
     foot: { label: 'Tồn kho hiện tại', link: 'Xem sổ chi tiết tồn kho →' },
     stOn: 'Đang sử dụng',
     stOff: 'Ngừng theo dõi',
@@ -140,8 +158,83 @@ const panel = reactive({
   code: '',
   addressName: '', // Address doc gắn với KH/NCC đang mở (rỗng = chưa có)
   // nature: Tính chất (Item) · internal: cờ đối tượng nội bộ (KH/NCC)
-  model: { name: '', mst: '', phone: '', addr: '', tk: '', han: '', congno: '—', nature: '', internal: false }
+  // acc: TK ngầm định bổ sung của Hàng hóa (dt/gv/cp/ck/tl/gg) — lưu thật vào Item Default
+  model: { name: '', mst: '', phone: '', addr: '', tk: '', han: '', congno: '—', nature: '', internal: false, acc: { dt: '', gv: '', cp: '', ck: '', tl: '', gg: '' } }
 })
+
+function resetPanelAcc() {
+  for (const k of Object.keys(panel.model.acc)) panel.model.acc[k] = ''
+}
+
+// Đọc giá trị ĐÃ LƯU THẬT: TK công nợ + hạn nợ (KH/NCC — Party Account/payment_terms)
+// hoặc TK ngầm định + thuế suất (Hàng hóa — Item Default/vn_vat_rate) qua api.masters
+async function loadPanelDefaults(t, code) {
+  if (!t.partyType && t.key !== 'hanghoa') return
+  try {
+    if (!company.value) company.value = await resolveCompany()
+    if (!company.value) return
+    if (t.partyType) {
+      const d = await callMethod('vn_accounting.api.masters.get_party_defaults', {
+        party_type: t.partyType,
+        party: code,
+        company: company.value
+      })
+      if (panel.code !== code || !d) return
+      if (d.account) panel.model.tk = d.account
+      if (d.credit_days !== null && d.credit_days !== undefined) panel.model.han = d.credit_days + ' ngày'
+    } else {
+      const d = await callMethod('vn_accounting.api.masters.get_item_defaults', {
+        item: code,
+        company: company.value
+      })
+      if (panel.code !== code || !d) return
+      if (d.stock_account) panel.model.tk = d.stock_account
+      if (d.vat_rate !== null && d.vat_rate !== undefined) panel.model.han = String(d.vat_rate)
+      panel.model.acc.dt = d.income_account || ''
+      panel.model.acc.gv = d.cogs_account || ''
+      panel.model.acc.cp = d.expense_account || ''
+      panel.model.acc.ck = d.discount_account || ''
+      panel.model.acc.tl = d.return_account || ''
+      panel.model.acc.gg = d.allowance_account || ''
+    }
+  } catch (e) {
+    toast('Không tải được TK ngầm định đã lưu — đang hiển thị giá trị gợi ý', 'warning')
+  }
+}
+
+// LƯU THẬT TK ngầm định/hạn nợ sau khi cất bản ghi chính (cùng pattern saveAddress)
+async function saveDefaults(t, linkName) {
+  if (!t.partyType && t.key !== 'hanghoa') return
+  try {
+    if (!company.value) company.value = await resolveCompany()
+    if (!company.value) throw new Error('chưa xác định được công ty làm việc')
+    if (t.partyType) {
+      await callMethod('vn_accounting.api.masters.save_party_defaults', {
+        party_type: t.partyType,
+        party: linkName,
+        company: company.value,
+        account: (panel.model.tk || '').trim(),
+        credit_days: String(parseInt(panel.model.han, 10) || 0)
+      })
+    } else {
+      const vr = parseFloat(panel.model.han)
+      await callMethod('vn_accounting.api.masters.save_item_defaults', {
+        item: linkName,
+        company: company.value,
+        stock_account: (panel.model.tk || '').trim(),
+        income_account: (panel.model.acc.dt || '').trim(),
+        cogs_account: (panel.model.acc.gv || '').trim(),
+        expense_account: (panel.model.acc.cp || '').trim(),
+        discount_account: (panel.model.acc.ck || '').trim(),
+        return_account: (panel.model.acc.tl || '').trim(),
+        allowance_account: (panel.model.acc.gg || '').trim(),
+        vat_rate: Number.isFinite(vr) ? String(vr) : ''
+      })
+    }
+  } catch (e) {
+    toast('Đã cất danh mục nhưng chưa lưu được TK ngầm định: ' + (e.message || 'lỗi máy chủ'), 'warning')
+  }
+}
 
 function closePanel() {
   panel.on = false
@@ -162,8 +255,11 @@ async function selectRow(r) {
   panel.model.congno = r.congno
   panel.model.nature = r.nature || ''
   panel.model.internal = !!r.internal
+  resetPanelAcc()
   panel.addressName = ''
   panel.on = true
+  // TK ngầm định/hạn nợ ĐÃ LƯU thật (api.masters) — đè lên giá trị gợi ý
+  loadPanelDefaults(t, r.code)
   // Địa chỉ thật: doctype Address liên kết qua Dynamic Link (KH/NCC)
   if (t.hasAddress) {
     try {
@@ -198,6 +294,7 @@ function openAdd() {
   panel.model.congno = '—'
   panel.model.nature = ''
   panel.model.internal = false
+  resetPanelAcc()
   panel.addressName = ''
   panel.on = true
 }
@@ -237,6 +334,7 @@ async function savePanel() {
     try {
       const doc = await insertDoc(t.buildDoc(panel.model))
       await saveAddress(t, doc && doc.name)
+      await saveDefaults(t, doc && doc.name)
       toast('Đã cất thay đổi danh mục ' + t.label.toLowerCase(), 'success')
       closePanel()
       loadRows()
@@ -248,6 +346,7 @@ async function savePanel() {
     try {
       await updateDoc(t.doctype, panel.code, t.buildUpdate(panel.model))
       await saveAddress(t, panel.code)
+      await saveDefaults(t, panel.code)
       toast('Đã cất thay đổi danh mục ' + t.label.toLowerCase(), 'success')
       closePanel()
       loadRows()

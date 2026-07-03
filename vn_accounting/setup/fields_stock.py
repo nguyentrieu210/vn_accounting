@@ -48,6 +48,18 @@ def get_custom_fields():
 	return {
 		"Item": [
 			{
+				"fieldname": "vn_vat_rate",
+				"fieldtype": "Percent",
+				"label": "Thuế suất GTGT (%)",
+				"insert_after": "vn_item_nature",
+				"non_negative": 1,
+				"description": (
+					"Thuế suất GTGT riêng theo mặt hàng (MISA AMIS: 0/5/8/10%) — "
+					"gợi ý thuế suất khi lập hóa đơn mua/bán có mặt hàng này. "
+					"Để trống nếu dùng thuế suất theo nhóm thuế chung."
+				),
+			},
+			{
 				"fieldname": "vn_item_nature",
 				"fieldtype": "Select",
 				"label": "Tính chất",
@@ -60,6 +72,27 @@ def get_custom_fields():
 					"Nguyên vật liệu (152) / Thành phẩm (155) / Công cụ dụng cụ (153). "
 					"Dùng để lọc danh mục và gợi ý TK kho khi lập chứng từ."
 				),
+			},
+		],
+		# TK ngầm định theo Item×Company: ERPNext v16 Item Default đã có sẵn TK kho/
+		# doanh thu/giá vốn/chi phí/chiết khấu — chỉ thiếu 2 TK đặc thù VN dưới đây
+		# (api/masters.py ghi/đọc; side-panel Hàng hóa của SPA /kt nhập theo số hiệu).
+		"Item Default": [
+			{
+				"fieldname": "vn_sales_return_account",
+				"fieldtype": "Link",
+				"label": "TK hàng bán trả lại",
+				"options": "Account",
+				"insert_after": "income_account",
+				"description": "TK ngầm định hạch toán hàng bán bị trả lại của mặt hàng (VD 5212/521).",
+			},
+			{
+				"fieldname": "vn_sales_allowance_account",
+				"fieldtype": "Link",
+				"label": "TK giảm giá hàng bán",
+				"options": "Account",
+				"insert_after": "vn_sales_return_account",
+				"description": "TK ngầm định hạch toán giảm giá hàng bán của mặt hàng (VD 5213/521).",
 			},
 		],
 		"Stock Entry": [

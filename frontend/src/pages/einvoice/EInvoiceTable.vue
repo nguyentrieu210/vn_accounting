@@ -4,10 +4,13 @@ defineProps({
   rows: { type: Array, required: true },
   loading: { type: Boolean, default: false },
   // Phát hành thật cần nối nhà cung cấp HĐĐT (chưa có hạ tầng) → nút disabled
-  disabledTitle: { type: String, default: 'Chưa kết nối nhà cung cấp HĐĐT' }
+  disabledTitle: { type: String, default: 'Chưa kết nối nhà cung cấp HĐĐT' },
+  // Tên HĐ đang chuyển trạng thái nội bộ (chặn double-click nút phát hành/hủy)
+  statusBusy: { type: String, default: '' }
 })
-// Phát ra khi bấm "Lập ĐC/TT" — cha (EInvoicePage) mở AdjustInvoiceModal.
-const emit = defineEmits(['adjust'])
+// adjust: mở AdjustInvoiceModal. mark-issued / cancel-invoice: chuyển TRẠNG THÁI NỘI BỘ
+// (set_einvoice_status) — KHÔNG ký số / cấp mã CQT hợp pháp.
+const emit = defineEmits(['adjust', 'mark-issued', 'cancel-invoice'])
 </script>
 
 <template>
@@ -42,15 +45,33 @@ const emit = defineEmits(['adjust'])
             <td style="padding:8px 12px;border-bottom:1px solid var(--border);color:var(--faint);font-size:11.5px;font-variant-numeric:tabular-nums;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.macqt }}</td>
             <td style="padding:8px 12px;border-bottom:1px solid var(--border)"><span :style="{ background: r.stBg, color: r.stCl }" style="display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap"><span style="width:6px;height:6px;border-radius:99px;background:currentColor"></span>{{ r.st }}</span></td>
             <td style="padding:8px 14px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap">
-              <button v-if="r.canIssue" disabled :title="disabledTitle" style="height:26px;padding:0 11px;border:1px solid var(--border);border-radius:6px;background:var(--surface2);color:var(--faint);font-size:11.5px;font-weight:600;white-space:nowrap;opacity:.7;cursor:not-allowed">Phát hành</button>
-              <button v-if="r.canAdjust" class="btn-adjust" :title="'Lập hóa đơn điều chỉnh / thay thế cho ' + r.goc" @click="emit('adjust', r.goc)" style="height:26px;padding:0 11px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--warning);font-size:11.5px;font-weight:600;white-space:nowrap;cursor:pointer">Lập ĐC/TT</button>
+              <div style="display:inline-flex;align-items:center;gap:6px;justify-content:flex-end">
+                <button v-if="r.canIssue" disabled :title="disabledTitle" style="height:26px;padding:0 11px;border:1px solid var(--border);border-radius:6px;background:var(--surface2);color:var(--faint);font-size:11.5px;font-weight:600;white-space:nowrap;opacity:.7;cursor:not-allowed">Ký số (HĐĐT)</button>
+                <button
+                  v-if="r.canMarkIssued"
+                  class="btn-mark"
+                  :disabled="statusBusy === r.goc"
+                  :title="'Đánh dấu TRẠNG THÁI NỘI BỘ đã phát hành cho ' + r.goc + ' — không ký số pháp lý'"
+                  @click="emit('mark-issued', r.goc)"
+                  style="height:26px;padding:0 11px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--success);font-size:11.5px;font-weight:600;white-space:nowrap;cursor:pointer"
+                >{{ statusBusy === r.goc ? 'Đang lưu…' : 'Đánh dấu đã phát hành' }}</button>
+                <button
+                  v-if="r.canCancel"
+                  class="btn-cancel"
+                  :disabled="statusBusy === r.goc"
+                  :title="'Đánh dấu TRẠNG THÁI NỘI BỘ đã hủy cho ' + r.goc + ' — không thay cho hủy HĐĐT pháp lý'"
+                  @click="emit('cancel-invoice', r.goc)"
+                  style="height:26px;padding:0 11px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--danger);font-size:11.5px;font-weight:600;white-space:nowrap;cursor:pointer"
+                >{{ statusBusy === r.goc ? 'Đang lưu…' : 'Hủy HĐ' }}</button>
+                <button v-if="r.canAdjust" class="btn-adjust" :title="'Lập hóa đơn điều chỉnh / thay thế cho ' + r.goc" @click="emit('adjust', r.goc)" style="height:26px;padding:0 11px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--warning);font-size:11.5px;font-weight:600;white-space:nowrap;cursor:pointer">Lập ĐC/TT</button>
+              </div>
             </td>
           </tr>
         </tbody>
       </table>
     </div>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:9px 16px;border-top:1px solid var(--border);background:var(--surface2);font-size:11.5px;color:var(--faint)">
-      <span>Hóa đơn điều chỉnh / thay thế giữ liên kết tới hóa đơn gốc — click số HĐ để xem chuỗi</span>
+      <span>"Đánh dấu đã phát hành" / "Hủy HĐ" chỉ đổi TRẠNG THÁI NỘI BỘ để theo dõi — không ký số, không cấp mã CQT pháp lý</span>
       <span>Truyền nhận với CQT qua đơn vị trung gian đã kết nối</span>
     </div>
   </div>
@@ -60,4 +81,7 @@ const emit = defineEmits(['adjust'])
 .inv-row:hover { background: var(--surface2); }
 .btn-issue:hover { background: var(--primary-ring) !important; }
 .btn-adjust:hover { background: var(--warning-soft) !important; border-color: var(--warning) !important; }
+.btn-mark:hover:not(:disabled) { background: var(--success-soft) !important; border-color: var(--success) !important; }
+.btn-cancel:hover:not(:disabled) { background: var(--danger-soft) !important; border-color: var(--danger) !important; }
+.btn-mark:disabled, .btn-cancel:disabled { opacity: .6; cursor: progress; }
 </style>

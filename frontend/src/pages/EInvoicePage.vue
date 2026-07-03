@@ -6,7 +6,7 @@
 // Phát hành thật cần nối nhà cung cấp HĐĐT → nút disabled trạng thái thật.
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { getCount, request, toast } from '../api.js'
+import { callMethod, getCount, request, toast } from '../api.js'
 import { resolveCompany } from './gl/glUtil.js'
 import EInvoiceMetrics from './einvoice/EInvoiceMetrics.vue'
 import EInvoiceTable from './einvoice/EInvoiceTable.vue'
@@ -74,6 +74,7 @@ function mapDoc(d) {
     goc: d.name,
     tien: d.grand_total || 0,
     st: key,
+    docstatus: d.docstatus, // 1 = đã ghi sổ (điều kiện để đánh dấu đã phát hành)
     macqt: d.vn_einvoice_lookup_code || '—' // mã tra cứu CQT thật
   }
 }
@@ -210,6 +211,10 @@ const rows = computed(() =>
       tien: fmt(d.tien), macqt: d.macqt,
       st: m.l, stCl: m.cl, stBg: m.bg,
       canIssue: d.st === 'chua',
+      // Đánh dấu ĐÃ PHÁT HÀNH (trạng thái nội bộ) — chỉ HĐ 'Chưa phát hành' đã ghi sổ
+      canMarkIssued: d.st === 'chua' && d.docstatus === 1,
+      // Hủy HĐ (trạng thái nội bộ) — chỉ HĐ đang 'Đã phát hành'
+      canCancel: d.st === 'ph',
       // Chỉ lập HĐ điều chỉnh/thay thế từ HĐ đã phát hành (chưa hủy/chưa lập lại)
       canAdjust: d.st === 'ph'
     }
@@ -222,6 +227,35 @@ function onAdjust(originalName) {
 }
 function onAdjusted() {
   loadAll()
+}
+
+// ---------- Chuyển trạng thái HĐĐT NỘI BỘ (batch 20 set_einvoice_status) ----------
+// LƯU Ý: đây chỉ là trạng thái theo dõi nội bộ, KHÔNG phải ký số / cấp mã CQT hợp pháp.
+const statusBusy = ref('') // tên HĐ đang xử lý — chặn double-click
+const ACTION_LABEL = { phat_hanh: 'đánh dấu đã phát hành', huy: 'hủy' }
+
+async function onSetStatus(invoiceName, action) {
+  if (statusBusy.value) return
+  const label = ACTION_LABEL[action] || action
+  statusBusy.value = invoiceName
+  try {
+    await callMethod('vn_accounting.api.einvoice.set_einvoice_status', {
+      invoice: invoiceName,
+      action
+    })
+    toast('Đã ' + label + ' hóa đơn ' + invoiceName + ' (trạng thái nội bộ)', 'success')
+    await loadAll()
+  } catch (e) {
+    toast('Không ' + label + ' được hóa đơn: ' + (e.message || ''), 'danger')
+  } finally {
+    statusBusy.value = ''
+  }
+}
+function onMarkIssued(invoiceName) {
+  onSetStatus(invoiceName, 'phat_hanh')
+}
+function onCancelInvoice(invoiceName) {
+  onSetStatus(invoiceName, 'huy')
 }
 
 // ---------- hành vi ----------
@@ -287,7 +321,15 @@ function exportBK() {
           <div style="flex:1"></div>
           <button class="btn-export" style="display:flex;align-items:center;gap:6px;height:32px;padding:0 11px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--muted);font-size:12.5px;font-weight:500;cursor:pointer;white-space:nowrap" @click="exportBK"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12V3M6 8.5L10 12.5l4-4M4 16.5h12"></path></svg>Bảng kê</button>
         </div>
-        <EInvoiceTable :rows="rows" :loading="loading" :disabled-title="EINV_DISABLED_TITLE" @adjust="onAdjust" />
+        <EInvoiceTable
+          :rows="rows"
+          :loading="loading"
+          :disabled-title="EINV_DISABLED_TITLE"
+          :status-busy="statusBusy"
+          @adjust="onAdjust"
+          @mark-issued="onMarkIssued"
+          @cancel-invoice="onCancelInvoice"
+        />
         </template>
       </div>
     </div>

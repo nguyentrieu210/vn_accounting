@@ -7,6 +7,8 @@ import { useRouter } from 'vue-router'
 import { callMethod, toast } from '../api.js'
 import { fmt, resolveCompany } from './masters/masterConfig.js'
 import OpeningItemCard from './opening/OpeningItemCard.vue'
+import StockOpeningModal from './opening/StockOpeningModal.vue'
+import { openOpeningStock } from './opening/openingStockStore.js'
 
 const router = useRouter()
 
@@ -121,6 +123,17 @@ const tayBusy = ref(false)
 
 async function onTay(c) {
   if (tayBusy.value) return
+  // Tồn kho đầu kỳ: mở modal Stock Reconciliation 'Opening Stock' (JE không tạo tồn thực)
+  if (c && c.key === 'stock') {
+    openOpeningStock()
+    return
+  }
+  // TSCĐ đầu kỳ: dùng form Ghi tăng TSCĐ (có ô Hao mòn lũy kế đầu kỳ) ở module Tài sản cố định
+  if (c && c.key === 'fixed_asset') {
+    toast('Khai TSCĐ đầu kỳ ở màn Tài sản cố định → Ghi tăng tài sản (điền Hao mòn lũy kế đầu kỳ)', 'info')
+    router.push('/module/tai-san-co-dinh')
+    return
+  }
   tayBusy.value = true
   try {
     if (!company.value) company.value = await resolveCompany()
@@ -206,8 +219,9 @@ function onNamTruoc() {
         <svg viewBox="0 0 20 20" width="30" height="30" fill="none" stroke="var(--faint)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:10px"><path d="M10 3v14M5 5.5L2.4 10.7a2.9 2.9 0 005.2 0L5 5.5zM15 5.5l-2.6 5.2a2.9 2.9 0 005.2 0L15 5.5zM4 5.5h12M7 17h6"></path></svg>
         <div style="font-size:13.5px;font-weight:600;margin-bottom:4px">Chưa khai số dư ban đầu</div>
         <div style="font-size:12px;color:var(--faint);margin-bottom:16px">Chưa có bút toán mở sổ (is_opening) nào cho công ty này — chọn một cách nhập bên dưới để bắt đầu khai trình số dư đầu kỳ.</div>
-        <div style="display:inline-flex;gap:8px">
+        <div style="display:inline-flex;gap:8px;flex-wrap:wrap;justify-content:center">
           <button class="add-btn" @click="onTay({})" style="height:32px;padding:0 14px;border:none;border-radius:7px;background:var(--primary);color:#fff;font-size:12.5px;font-weight:600;cursor:pointer">Nhập tay (bút toán mở sổ)</button>
+          <button class="ghost-btn" @click="onTay({ key: 'stock' })" style="height:32px;padding:0 14px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer">Nhập tồn kho đầu kỳ</button>
           <button class="ghost-btn" @click="onExcel" style="height:32px;padding:0 14px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer">Nhập từ Excel</button>
         </div>
       </div>
@@ -224,6 +238,9 @@ function onNamTruoc() {
         />
       </div>
     </div>
+
+    <!-- Modal nhập tồn kho đầu kỳ (Stock Reconciliation 'Opening Stock') -->
+    <StockOpeningModal @saved="load" />
   </div>
 </template>
 

@@ -252,3 +252,58 @@ def create_stock_count(company, warehouse, posting_date=None, rows=None, conclus
 	# Đếm dòng có chênh lệch (số kiểm kê khác tồn sổ)
 	diff_count = sum(1 for it in doc.items if flt(it.get("quantity_difference")))
 	return {"name": doc.name, "difference_count": diff_count, "warehouse": warehouse}
+
+
+@frappe.whitelist()
+def create_opening_stock(company, warehouse, posting_date=None, rows=None):
+	"""Nhập tồn kho ĐẦU KỲ = Stock Reconciliation purpose 'Opening Stock'.
+
+	rows: list [{item_code, qty, valuation_rate}]. Tạo tồn thực (Stock Ledger) không sinh
+	chênh lệch chi phí (opening). Submit ngay. Trả {name, item_count, warehouse}.
+	"""
+	require_accounting_read(company)
+	if isinstance(rows, str):
+		import json
+
+		rows = json.loads(rows)
+	rows = rows or []
+	if not warehouse:
+		frappe.throw(_("Vui lòng chọn kho."))
+	items = []
+	for r in rows:
+		code = (r or {}).get("item_code")
+		qty = flt((r or {}).get("qty"))
+		if not code or qty <= 0:
+			continue
+		items.append(
+			{
+				"item_code": code,
+				"warehouse": warehouse,
+				"qty": qty,
+				"valuation_rate": flt((r or {}).get("valuation_rate")),
+			}
+		)
+	if not items:
+		frappe.throw(_("Chưa có mặt hàng nào có số lượng > 0 để nhập tồn đầu kỳ."))
+
+	doc_dict = {
+		"doctype": "Stock Reconciliation",
+		"company": company,
+		"purpose": "Opening Stock",
+		"posting_date": posting_date or nowdate(),
+		"set_posting_time": 1,
+		"items": items,
+	}
+	# Opening Entry: TK chênh lệch BẮT BUỘC là Asset/Liability (không dùng 8112 chi phí).
+	# Dùng 3388 (phải trả khác — Liability) làm TK đối ứng số dư mở đầu; fallback 1381.
+	opening_account = _leaf_account(company, "3388", "1381", "331")
+	if opening_account:
+		doc_dict["expense_account"] = opening_account
+	cc = frappe.get_cached_value("Company", company, "cost_center")
+	if cc:
+		doc_dict["cost_center"] = cc
+	doc = frappe.get_doc(doc_dict)
+	doc.flags.ignore_vn_books_closing = True
+	doc.insert(ignore_permissions=True)
+	doc.submit()
+	return {"name": doc.name, "item_count": len(items), "warehouse": warehouse}

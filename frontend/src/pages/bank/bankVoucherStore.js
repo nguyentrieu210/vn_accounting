@@ -15,13 +15,14 @@ import { resolveCompany } from '../gl/glUtil.js'
 export const bv = reactive({
   open: false,
   company: '',
-  mode: 'unc', // 'unc' = Ủy nhiệm chi (Pay) | 'bc' = Báo có / thu tiền gửi (Receive)
+  mode: 'unc', // 'unc' = Ủy nhiệm chi (Pay) | 'bc' = Báo có / thu tiền gửi (Receive) | 'nb' = Chuyển tiền nội bộ (Internal Transfer)
   defLoading: false,
   defError: '',
   bankAccounts: [], // [{name, account_number, account_name}] — TK 112 chi tiết
   parties: [], // [{name, label}] — Supplier (unc) / Customer (bc)
   // Giá trị nhập
-  bankAccount: '',
+  bankAccount: '', // TK 112 nguồn (paid_from khi chi / nội bộ) hoặc đích (paid_to khi thu)
+  bankAccountTo: '', // TK 112 đích — chỉ dùng khi Chuyển tiền nội bộ
   party: '',
   amount: 0,
   postingDate: isoDate(new Date()),
@@ -31,35 +32,49 @@ export const bv = reactive({
 })
 
 export const isPay = () => bv.mode === 'unc'
+export const isInternal = () => bv.mode === 'nb'
 const partyDoctype = () => (isPay() ? 'Supplier' : 'Customer')
 const partyNameField = () => (isPay() ? 'supplier_name' : 'customer_name')
 
-export const bvTitle = () => (isPay() ? 'Ủy nhiệm chi — chi tiền gửi (Có 112)' : 'Báo có — thu tiền gửi (Nợ 112)')
+export const bvTitle = () =>
+  isInternal()
+    ? 'Chuyển tiền nội bộ giữa các tài khoản ngân hàng'
+    : isPay()
+      ? 'Ủy nhiệm chi — chi tiền gửi (Có 112)'
+      : 'Báo có — thu tiền gửi (Nợ 112)'
 
 async function loadDefaults(preselectBank) {
   bv.defLoading = true
   bv.defError = ''
   try {
     if (!bv.company) bv.company = await resolveCompany()
-    const [banks, parties] = await Promise.all([
-      getList(
-        'Account',
-        { company: bv.company, account_type: 'Bank', is_group: 0, disabled: 0 },
-        ['name', 'account_number', 'account_name'],
-        50
-      ),
-      getList(partyDoctype(), {}, ['name', partyNameField()], 100)
-    ])
+    const banks = await getList(
+      'Account',
+      { company: bv.company, account_type: 'Bank', is_group: 0, disabled: 0 },
+      ['name', 'account_number', 'account_name'],
+      50
+    )
     bv.bankAccounts = Array.isArray(banks) ? banks : []
-    bv.parties = (Array.isArray(parties) ? parties : []).map((p) => ({
-      name: p.name,
-      label: p[partyNameField()] || p.name
-    }))
+    // Chuyển tiền nội bộ không cần đối tượng (party) — bỏ qua tải danh mục NCC/KH
+    if (isInternal()) {
+      bv.parties = []
+    } else {
+      const parties = await getList(partyDoctype(), {}, ['name', partyNameField()], 100)
+      bv.parties = (Array.isArray(parties) ? parties : []).map((p) => ({
+        name: p.name,
+        label: p[partyNameField()] || p.name
+      }))
+    }
     // Ưu tiên TK ngân hàng đang lọc ở màn Tiền gửi; nếu không có thì TK 112 đầu tiên
     const preselectValid = preselectBank && bv.bankAccounts.some((b) => b.name === preselectBank)
     bv.bankAccount = preselectValid
       ? preselectBank
       : (bv.bankAccounts[0] && bv.bankAccounts[0].name) || ''
+    // TK đích mặc định (nội bộ): TK 112 đầu tiên khác TK nguồn
+    if (isInternal()) {
+      const other = bv.bankAccounts.find((b) => b.name !== bv.bankAccount)
+      bv.bankAccountTo = other ? other.name : ''
+    }
   } catch (e) {
     bv.defError = e.message || 'Không tải được danh mục tài khoản ngân hàng / đối tượng'
   } finally {
@@ -69,9 +84,10 @@ async function loadDefaults(preselectBank) {
 
 export async function openBankVoucher(mode, bankAccount) {
   bv.open = true
-  bv.mode = mode === 'bc' ? 'bc' : 'unc'
+  bv.mode = mode === 'bc' ? 'bc' : mode === 'nb' ? 'nb' : 'unc'
   bv.saving = false
   bv.party = ''
+  bv.bankAccountTo = ''
   bv.amount = 0
   bv.remarks = ''
   bv.referenceNo = ''
@@ -90,13 +106,43 @@ function buildDoc() {
     toast('Chọn tài khoản ngân hàng (TK 112) trước khi cất', 'warning')
     return null
   }
-  if (!bv.party) {
-    toast('Chọn ' + (isPay() ? 'nhà cung cấp' : 'khách hàng') + ' trước khi cất', 'warning')
-    return null
-  }
   const amount = Number(bv.amount) || 0
   if (!(amount > 0)) {
     toast('Số tiền phải lớn hơn 0', 'warning')
+    return null
+  }
+
+  // ---- Chuyển tiền nội bộ: Payment Entry Internal Transfer (112 → 112), không party ----
+  if (isInternal()) {
+    if (!bv.bankAccountTo) {
+      toast('Chọn tài khoản ngân hàng nhận (TK 112 đích) trước khi cất', 'warning')
+      return null
+    }
+    if (bv.bankAccountTo === bv.bankAccount) {
+      toast('Tài khoản nguồn và tài khoản nhận phải khác nhau', 'warning')
+      return null
+    }
+    return {
+      doctype: 'Payment Entry',
+      payment_type: 'Internal Transfer',
+      company: bv.company,
+      posting_date: bv.postingDate,
+      paid_from: bv.bankAccount,
+      paid_to: bv.bankAccountTo,
+      paid_amount: amount,
+      received_amount: amount,
+      source_exchange_rate: 1,
+      target_exchange_rate: 1,
+      reference_no: (bv.referenceNo || '').trim() || 'CTNB ' + bv.postingDate,
+      reference_date: bv.postingDate,
+      vn_payment_method: 'Ủy nhiệm chi',
+      naming_series: 'UNC-.#####',
+      remarks: bv.remarks || bvTitle()
+    }
+  }
+
+  if (!bv.party) {
+    toast('Chọn ' + (isPay() ? 'nhà cung cấp' : 'khách hàng') + ' trước khi cất', 'warning')
     return null
   }
   const pe = {
@@ -136,7 +182,11 @@ export async function saveBankVoucher(onSaved) {
       const sub = await submitDoc({ ...inserted })
       name = (sub && sub.name) || name
       toast(
-        (isPay() ? 'Đã ghi sổ Ủy nhiệm chi ' : 'Đã ghi sổ chứng từ thu tiền gửi ') + name,
+        (isInternal()
+          ? 'Đã ghi sổ Chuyển tiền nội bộ '
+          : isPay()
+            ? 'Đã ghi sổ Ủy nhiệm chi '
+            : 'Đã ghi sổ chứng từ thu tiền gửi ') + name,
         'success'
       )
     } catch (e) {

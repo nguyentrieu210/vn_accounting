@@ -3,7 +3,7 @@
 // Thay cho việc điều hướng NHẦM sang form phiếu tiền mặt. Loading/error THẬT, toast THẬT.
 import { computed } from 'vue'
 import { fmt } from '../../lib/format.js'
-import { bv, isPay, bvTitle, closeBankVoucher, saveBankVoucher } from './bankVoucherStore.js'
+import { bv, isPay, isInternal, bvTitle, closeBankVoucher, saveBankVoucher } from './bankVoucherStore.js'
 
 const emit = defineEmits(['saved'])
 const canSave = computed(() => !bv.saving && !bv.defLoading && !bv.defError)
@@ -44,14 +44,22 @@ function onSave() {
           <!-- TK ngân hàng + đối tượng -->
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px">
             <label style="display:block">
-              <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">Tài khoản ngân hàng (TK 112)</span>
+              <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">{{ isInternal() ? 'Từ tài khoản (chuyển đi, Có 112)' : 'Tài khoản ngân hàng (TK 112)' }}</span>
               <select v-model="bv.bankAccount" :disabled="bv.defLoading" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-family:inherit;outline:none">
                 <option v-if="bv.defLoading" value="">Đang tải…</option>
                 <option v-else-if="!bv.bankAccounts.length" value="">Không có TK ngân hàng</option>
                 <option v-for="a in bv.bankAccounts" :key="a.name" :value="a.name">{{ accLabel(a) }}</option>
               </select>
             </label>
-            <label style="display:block">
+            <!-- Nội bộ: TK đích là 1 TK ngân hàng khác; ngược lại là đối tượng NCC/KH -->
+            <label v-if="isInternal()" style="display:block">
+              <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">Đến tài khoản (nhận về, Nợ 112)</span>
+              <select v-model="bv.bankAccountTo" :disabled="bv.defLoading" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-family:inherit;outline:none">
+                <option value="">— chọn —</option>
+                <option v-for="a in bv.bankAccounts" :key="a.name" :value="a.name" :disabled="a.name === bv.bankAccount">{{ accLabel(a) }}</option>
+              </select>
+            </label>
+            <label v-else style="display:block">
               <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">{{ isPay() ? 'Nhà cung cấp (chi trả)' : 'Khách hàng (thu về)' }}</span>
               <select v-model="bv.party" :disabled="bv.defLoading" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-family:inherit;outline:none">
                 <option value="">— chọn —</option>
@@ -84,7 +92,10 @@ function onSave() {
             </label>
           </div>
 
-          <div style="margin-top:14px;font-size:11.5px;color:var(--faint);line-height:1.6">
+          <div v-if="isInternal()" style="margin-top:14px;font-size:11.5px;color:var(--faint);line-height:1.6">
+            Định khoản: Nợ 112 (TK nhận) / Có 112 (TK chuyển) — {{ fmt(Number(bv.amount) || 0) }}. Chuyển tiền nội bộ giữa 2 tài khoản ngân hàng của công ty, không phát sinh công nợ.
+          </div>
+          <div v-else style="margin-top:14px;font-size:11.5px;color:var(--faint);line-height:1.6">
             Định khoản: {{ isPay() ? 'Nợ 331 (công nợ NCC) / Có 112 (' + fmt(Number(bv.amount) || 0) + ')' : 'Nợ 112 / Có 131 (công nợ KH)' }}. TK công nợ do hệ thống tự điền theo đối tượng.
           </div>
         </template>

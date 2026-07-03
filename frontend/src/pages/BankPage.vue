@@ -212,6 +212,10 @@ function addBC() {
 function addUNC() {
   openBankVoucher('unc', bankTk.value !== 'all' ? bankTk.value : null)
 }
+// Chuyển tiền nội bộ giữa 2 TK ngân hàng (Payment Entry Internal Transfer, 112 → 112)
+function addNB() {
+  openBankVoucher('nb', bankTk.value !== 'all' ? bankTk.value : null)
+}
 function openAi() {
   // AI panel do shell (App.vue) sở hữu — mở qua event toka:open-ai
   window.dispatchEvent(new CustomEvent('toka:open-ai'))
@@ -275,6 +279,7 @@ function pickTk(k) {
         <div style="display:flex;align-items:center;gap:8px;margin-top:14px;flex-wrap:wrap">
           <button class="btn-primary" style="display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:none;border-radius:7px;background:var(--primary);color:#fff;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap" @click="addBC"><svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"></path></svg>Thu tiền gửi (Báo có)</button>
           <button class="btn-primary-soft" style="display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--primary);border-radius:7px;background:var(--primary-soft);color:var(--primary);font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap" @click="addUNC"><svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"></path></svg>Chi tiền gửi (UNC)</button>
+          <button class="btn-outline" style="display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap" @click="addNB"><svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9l-2.5-2.5M16 13H7l2.5 2.5"></path></svg>Chuyển tiền nội bộ</button>
           <div style="border-radius:8px;padding:1px;background:var(--ai-grad)">
             <button class="btn-ai" style="display:flex;align-items:center;gap:6px;height:30px;padding:0 11px;border:none;border-radius:7px;background:var(--surface);cursor:pointer;white-space:nowrap" @click="openAi">
               <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="var(--locked)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5l1.8 5.7 5.7 1.8-5.7 1.8L10 17.5l-1.8-5.7-5.7-1.8 5.7-1.8z"></path></svg>

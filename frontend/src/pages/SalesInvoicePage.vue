@@ -18,6 +18,7 @@ import SalesInvoiceList from './sales/SalesInvoiceList.vue'
 import SalesInvoiceForm from './sales/SalesInvoiceForm.vue'
 import QuotationTab from './sales/QuotationTab.vue'
 import SalesOrderTab from './sales/SalesOrderTab.vue'
+import SalesContractTab from './sales/SalesContractTab.vue'
 import SalesReturnModal from './sales/SalesReturnModal.vue'
 import SalesReturnTab from './sales/SalesReturnTab.vue'
 import SalesDiscountTab from './sales/SalesDiscountTab.vue'
@@ -193,6 +194,11 @@ function onReturnDone() {
 function onOrdered() {
   activeTab.value = 'dondat'
 }
+// Hợp đồng bán → Đơn đặt hàng nháp: chuyển sang tab Đơn đặt hàng để hoàn thiện & ghi sổ
+function onContractOrdered(soName) {
+  activeTab.value = 'dondat'
+  toast(`Đã tạo đơn đặt hàng nháp ${soName} từ hợp đồng — mở tab Đơn đặt hàng để ghi sổ`, 'success')
+}
 function onInvoiced() {
   activeTab.value = 'banhang'
   mode.value = 'list'
@@ -234,15 +240,8 @@ onMounted(() => {
     <!-- Đơn đặt hàng -->
     <SalesOrderTab v-else-if="activeTab === 'dondat'" @invoiced="onInvoiced" />
 
-    <!-- Hợp đồng bán hàng (cấu trúc MISA — chưa dựng backend riêng) -->
-    <WorkspacePlaceholder
-      v-else-if="activeTab === 'hopdong'"
-      title="Hợp đồng bán hàng"
-      desc="Quản lý hợp đồng khung với khách hàng: điều khoản, hạn mức, tiến độ giao & xuất hóa đơn theo hợp đồng. Hiện lập trực tiếp Đơn đặt hàng / Chứng từ bán hàng."
-      wip="Đang phát triển — theo lộ trình gần MISA"
-      :ctas="[{ label: 'Sang Đơn đặt hàng', to: '' }]"
-      @go="activeTab = 'dondat'"
-    />
+    <!-- Hợp đồng bán hàng (Blanket Order Selling) — WIRE THẬT api.contract -->
+    <SalesContractTab v-else-if="activeTab === 'hopdong'" @open-so="onContractOrdered" />
 
     <!-- Bán hàng — Chứng từ bán hàng (list + ghi sổ + trả lại) -->
     <template v-else-if="activeTab === 'banhang'">

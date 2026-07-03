@@ -17,6 +17,7 @@ import DebtToolsPage from './DebtToolsPage.vue'
 import PurchaseInvoiceList from './purchase/PurchaseInvoiceList.vue'
 import PurchaseInvoiceForm from './purchase/PurchaseInvoiceForm.vue'
 import PurchaseOrderTab from './purchase/PurchaseOrderTab.vue'
+import PurchaseContractTab from './purchase/PurchaseContractTab.vue'
 import PurchaseReturnTab from './purchase/PurchaseReturnTab.vue'
 import PurchaseDiscountTab from './purchase/PurchaseDiscountTab.vue'
 
@@ -200,14 +201,10 @@ onMounted(() => {
       @open-invoice="openInvoiceFromPO"
     />
 
-    <!-- Hợp đồng mua -->
-    <WorkspacePlaceholder
+    <!-- Hợp đồng mua (Blanket Order Buying) — WIRE THẬT -->
+    <PurchaseContractTab
       v-else-if="activeTab === 'hopdongmua'"
-      title="Hợp đồng mua"
-      desc="Quản lý hợp đồng khung với nhà cung cấp: điều khoản, hạn mức, tiến độ nhận hàng & hóa đơn theo hợp đồng."
-      wip="Đang phát triển"
-      :ctas="[{ label: 'Sang Mua hàng hóa, dịch vụ', to: '' }]"
-      @go="activeTab = 'muahang'"
+      @open-po="() => { activeTab = 'donmua' }"
     />
 
     <!-- Mua hàng hóa, dịch vụ — Chứng từ mua hàng (list + form) -->

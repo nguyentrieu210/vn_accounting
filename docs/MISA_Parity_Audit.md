@@ -463,3 +463,4 @@
 ## Đã sửa
 - **Batch 1** (commit e26aa56): Mua hàng ghi sổ · B01-DN cân đối (421b) · Thuế 8% tách nhóm.
 - **Batch 2** (commit 111ddee, 4ab89b4): Tiền gửi UNC/Báo có → Payment Entry đúng (Có/Nợ 112, hết lỗi mở nhầm form tiền mặt 111) · Màn Chứng từ nghiệp vụ khác (NVK) — Journal Entry đa dòng Nợ/Có cân, ghi sổ.
+- **Batch 3** (commit 63e54ee): TSCĐ Ghi tăng bật khấu hao — sinh Asset Finance Book + Lịch khấu hao tự động (trước đây tài sản không hề trích khấu hao).

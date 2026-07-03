@@ -1,0 +1,149 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Periodic Valuation Line",
+ "module": "VN Accounting",
+ "description": "Dòng (Mã hàng, Kho) của Kỳ tính giá xuất kho bình quân cuối kỳ. Tồn đầu / nhập trong kỳ / đơn giá BQGQ / xuất trong kỳ / giá trị xuất theo BQGQ / giá vốn đã ghi / chênh lệch — tất cả cột số readonly, hệ thống tự đổ từ Stock Ledger Entry (engine report tinh_gia_xuat_kho_dinh_ky). Chênh lệch (BQGQ − đã ghi) gộp theo TK tồn kho để sinh JE điều chỉnh giá vốn khi kết chuyển.",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "item_code",
+  "item_name",
+  "warehouse",
+  "open_qty",
+  "open_val",
+  "in_qty",
+  "in_val",
+  "avg_rate",
+  "out_qty",
+  "out_val_bqgq",
+  "out_val_booked",
+  "diff",
+  "inventory_account"
+ ],
+ "fields": [
+  {
+   "fieldname": "item_code",
+   "fieldtype": "Link",
+   "label": "Mã hàng",
+   "options": "Item",
+   "reqd": 1,
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "item_name",
+   "fieldtype": "Data",
+   "label": "Tên hàng",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "warehouse",
+   "fieldtype": "Link",
+   "label": "Kho",
+   "options": "Warehouse",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "open_qty",
+   "fieldtype": "Float",
+   "label": "SL tồn đầu",
+   "read_only": 1,
+   "columns": 1,
+   "description": "Số lượng tồn đầu kỳ = lũy kế actual_qty Stock Ledger Entry trước Từ ngày."
+  },
+  {
+   "fieldname": "open_val",
+   "fieldtype": "Currency",
+   "label": "GT tồn đầu",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "columns": 1,
+   "description": "Giá trị tồn đầu kỳ = lũy kế stock_value_difference trước Từ ngày."
+  },
+  {
+   "fieldname": "in_qty",
+   "fieldtype": "Float",
+   "label": "SL nhập kỳ",
+   "read_only": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "in_val",
+   "fieldtype": "Currency",
+   "label": "GT nhập kỳ",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "avg_rate",
+   "fieldtype": "Currency",
+   "label": "Đơn giá BQGQ",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Đơn giá bình quân gia quyền cả kỳ = (GT tồn đầu + GT nhập) / (SL tồn đầu + SL nhập)."
+  },
+  {
+   "fieldname": "out_qty",
+   "fieldtype": "Float",
+   "label": "SL xuất kỳ",
+   "read_only": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "out_val_bqgq",
+   "fieldtype": "Currency",
+   "label": "GT xuất BQGQ",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "columns": 1,
+   "description": "Giá trị xuất theo BQGQ = SL xuất × đơn giá BQGQ."
+  },
+  {
+   "fieldname": "out_val_booked",
+   "fieldtype": "Currency",
+   "label": "Giá vốn đã ghi",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "columns": 1,
+   "description": "Giá vốn đã ghi trên sổ = tổng -stock_value_difference các dòng xuất (bình quân di động / FIFO của ERPNext)."
+  },
+  {
+   "fieldname": "diff",
+   "fieldtype": "Currency",
+   "label": "Chênh lệch",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Chênh lệch = GT xuất BQGQ − Giá vốn đã ghi. Dương → tăng giá vốn (Nợ 632 / Có kho); âm → giảm giá vốn (Nợ kho / Có 632)."
+  },
+  {
+   "fieldname": "inventory_account",
+   "fieldtype": "Link",
+   "label": "TK tồn kho",
+   "options": "Account",
+   "read_only": 1,
+   "columns": 2,
+   "description": "TK tồn kho (15x) của mặt hàng — vế đối ứng với 632 khi ghi sổ điều chỉnh. Ưu tiên Item Default default_inventory_account, else TK 156/155/152 chi tiết của công ty."
+  }
+ ],
+ "permissions": [],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

@@ -1,0 +1,219 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Periodic Valuation",
+ "module": "VN Accounting",
+ "description": "Kỳ tính giá xuất kho bình quân gia quyền CUỐI KỲ (nhân bản MISA \"Tính giá xuất kho\"). Tính lại đơn giá BQGQ cả kỳ cho từng (Mã hàng, Kho) từ Stock Ledger Entry (engine report tinh_gia_xuat_kho_dinh_ky), suy ra giá trị xuất theo BQGQ và so sánh với giá vốn đã ghi trên sổ. Ghi sổ (submit) sinh 1 Journal Entry điều chỉnh giá vốn: gộp chênh lệch theo TK tồn kho, Nợ 632 / Có 15x (nếu BQGQ > đã ghi) hoặc Nợ 15x / Có 632 (nếu ngược lại).",
+ "custom": 0,
+ "istable": 0,
+ "is_submittable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "autoname": "GXK-.YYYY.-.####",
+ "naming_rule": "Expression (old style)",
+ "title_field": "",
+ "search_fields": "company,status,from_date,to_date",
+ "field_order": [
+  "section_break_main",
+  "company",
+  "from_date",
+  "to_date",
+  "column_break_main",
+  "posting_date",
+  "cogs_account",
+  "section_break_lines",
+  "lines",
+  "section_break_totals",
+  "total_bqgq_cogs",
+  "total_booked_cogs",
+  "column_break_totals",
+  "total_diff",
+  "section_break_status",
+  "status",
+  "journal_entry",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_break_main",
+   "fieldtype": "Section Break",
+   "label": "Kỳ tính giá xuất kho (BQGQ cuối kỳ)"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Công ty",
+   "options": "Company",
+   "reqd": 1,
+   "in_standard_filter": 1,
+   "remember_last_selected_value": 1
+  },
+  {
+   "fieldname": "from_date",
+   "fieldtype": "Date",
+   "label": "Từ ngày",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "Nhập/xuất trong kỳ = Stock Ledger Entry từ ngày này; tồn đầu kỳ = lũy kế trước ngày này."
+  },
+  {
+   "fieldname": "to_date",
+   "fieldtype": "Date",
+   "label": "Đến ngày",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "posting_date",
+   "fieldtype": "Date",
+   "label": "Ngày hạch toán",
+   "reqd": 1,
+   "default": "Today",
+   "description": "Ngày ghi sổ bút toán điều chỉnh giá vốn. Bỏ trống → lấy Đến ngày."
+  },
+  {
+   "fieldname": "cogs_account",
+   "fieldtype": "Link",
+   "label": "TK giá vốn (632)",
+   "options": "Account",
+   "description": "TK giá vốn hàng bán 632 dùng cho bút toán điều chỉnh. Bỏ trống → tự lấy TK 632 chi tiết đầu tiên của công ty."
+  },
+  {
+   "fieldname": "section_break_lines",
+   "fieldtype": "Section Break",
+   "label": "Bảng tính giá xuất kho theo mặt hàng / kho"
+  },
+  {
+   "fieldname": "lines",
+   "fieldtype": "Table",
+   "label": "Dòng mặt hàng / kho",
+   "options": "Vietnam Periodic Valuation Line",
+   "description": "Bấm \"Tính giá BQGQ\" (collect) để đổ số liệu từ Stock Ledger Entry theo (Mã hàng, Kho)."
+  },
+  {
+   "fieldname": "section_break_totals",
+   "fieldtype": "Section Break",
+   "label": "Tổng hợp"
+  },
+  {
+   "fieldname": "total_bqgq_cogs",
+   "fieldtype": "Currency",
+   "label": "Tổng giá trị xuất BQGQ",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "total_booked_cogs",
+   "fieldtype": "Currency",
+   "label": "Tổng giá vốn đã ghi",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "column_break_totals",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "total_diff",
+   "fieldtype": "Currency",
+   "label": "Tổng chênh lệch điều chỉnh",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Tổng chênh lệch BQGQ − đã ghi. Dương → tăng giá vốn (Nợ 632 / Có 15x); âm → giảm giá vốn (Nợ 15x / Có 632)."
+  },
+  {
+   "fieldname": "section_break_status",
+   "fieldtype": "Section Break",
+   "label": "Trạng thái"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Trạng thái",
+   "options": "Nháp\nĐã kết chuyển\nĐã hủy",
+   "default": "Nháp",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "journal_entry",
+   "fieldtype": "Link",
+   "label": "Chứng từ điều chỉnh (Journal Entry)",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1,
+   "description": "JE điều chỉnh giá vốn theo BQGQ cuối kỳ. Trống nếu tổng chênh lệch ≈ 0 (không cần điều chỉnh)."
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Sửa đổi từ",
+   "options": "Vietnam Periodic Valuation",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam Chief Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam General Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1
+  }
+ ],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

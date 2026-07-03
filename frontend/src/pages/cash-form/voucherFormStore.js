@@ -689,6 +689,33 @@ export function pickLoai(label) {
   mark()
 }
 
+// ---------------- Đối tượng công nợ theo tiền tố TK ----------------
+// 331x/341x → Supplier (NCC / chủ nợ vay), 131x → Customer, 141x/334x → Employee
+// (account_type Receivable/Payable set qua setup/coa_party_types.py — JE BẮT BUỘC
+// party trên các TK này). 338x (BHXH, phải trả khác) / 1388 (phải thu khác) gắn
+// party Supplier "MỀM": account_type để rỗng (3388/3381/1381 còn dùng cho bút toán
+// hệ thống không party) nhưng GL/JE vẫn nhận party trên TK type rỗng, nên khi
+// người dùng chọn đối tượng thì bút toán vẫn gắn được để lên sổ công nợ.
+function applyParty(row, no, dt) {
+  const s = String(no || '')
+  if (s.indexOf('331') === 0 && (dt || state.ncc)) {
+    row.party_type = 'Supplier'
+    row.party = dt || state.ncc
+  } else if (s.indexOf('341') === 0 && (dt || state.ncc)) {
+    row.party_type = 'Supplier' // chủ nợ (ngân hàng/bên cho vay) quản lý như NCC
+    row.party = dt || state.ncc
+  } else if (s.indexOf('131') === 0 && (dt || state.ncc)) {
+    row.party_type = 'Customer'
+    row.party = dt || state.ncc
+  } else if ((s.indexOf('141') === 0 || s.indexOf('334') === 0) && (dt || state.employee)) {
+    row.party_type = 'Employee'
+    row.party = dt || state.employee
+  } else if ((s.indexOf('338') === 0 || s.indexOf('1388') === 0) && (dt || state.ncc)) {
+    row.party_type = 'Supplier' // cơ quan BHXH/đối tượng phải trả-phải thu khác
+    row.party = dt || state.ncc
+  }
+}
+
 // ---------------- Cất (insert mới / update nháp tại chỗ) ----------------
 function buildDoc() {
   const lines = state.rows.filter((r) => (r.tien || 0) > 0)
@@ -717,18 +744,10 @@ function buildDoc() {
     }
     // Khoản mục CP — Accounting Dimension vietnam_expense_item trên dòng Nợ
     if ((r.km || '').trim()) row.vietnam_expense_item = r.km.trim()
-    // Đối tượng công nợ: 331x → Supplier, 131x → Customer, 141x/334x → Employee
-    // (JE bắt buộc party cho TK Receivable/Payable — 141/334 set qua setup.coa_party_types)
-    if (String(r.no).indexOf('331') === 0 && (r.dt || state.ncc)) {
-      row.party_type = 'Supplier'
-      row.party = r.dt || state.ncc
-    } else if (String(r.no).indexOf('131') === 0 && (r.dt || state.ncc)) {
-      row.party_type = 'Customer'
-      row.party = r.dt || state.ncc
-    } else if ((String(r.no).indexOf('141') === 0 || String(r.no).indexOf('334') === 0) && (r.dt || state.employee)) {
-      row.party_type = 'Employee'
-      row.party = r.dt || state.employee
-    }
+    // Đối tượng công nợ: 331x/341x → Supplier, 131x → Customer, 141x/334x → Employee
+    // (JE bắt buộc party cho TK Receivable/Payable — 141/334/341 set qua setup.coa_party_types);
+    // 338x/1388 gắn party "mềm" (account_type rỗng — GL/JE vẫn nhận Supplier) khi có đối tượng.
+    applyParty(row, r.no, r.dt)
     jeRows.push(row)
     creditAgg[coName] = creditAgg[coName] || { sum: 0, no: r.co, dt: r.dt }
     creditAgg[coName].sum += r.tien
@@ -740,16 +759,7 @@ function buildDoc() {
       credit_in_account_currency: agg.sum,
       user_remark: state.lydo
     }
-    if (String(agg.no).indexOf('331') === 0 && (agg.dt || state.ncc)) {
-      row.party_type = 'Supplier'
-      row.party = agg.dt || state.ncc
-    } else if (String(agg.no).indexOf('131') === 0 && (agg.dt || state.ncc)) {
-      row.party_type = 'Customer'
-      row.party = agg.dt || state.ncc
-    } else if ((String(agg.no).indexOf('141') === 0 || String(agg.no).indexOf('334') === 0) && (agg.dt || state.employee)) {
-      row.party_type = 'Employee'
-      row.party = agg.dt || state.employee
-    }
+    applyParty(row, agg.no, agg.dt)
     jeRows.push(row)
   }
   const m = meta.value

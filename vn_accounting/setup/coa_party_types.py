@@ -26,9 +26,24 @@ Mọi hàm idempotent: chạy lại nhiều lần không đổi kết quả.
 import frappe
 
 # Tiền tố số hiệu TK → account_type cần gắn (MISA/TT99: 141 thu lại, 334 phải trả)
+#
+# 341 (vay và nợ thuê tài chính): MISA theo dõi chi tiết theo CHỦ NỢ (ngân
+# hàng/bên cho vay) — trong hệ này chủ nợ là Supplier (Party Type Supplier có
+# account_type='Payable' khớp). Gắn Payable để JE/PE bắt buộc + chấp nhận party
+# Supplier trên dòng 341 (UNC loại 2 "Trả các khoản vay", phiếu chi loại 9,
+# phiếu thu loại 3 "Thu tiền vay").
+#
+# CHỦ Ý KHÔNG gắn 338/1388 (audit "cân nhắc"): 3388 đang là TK đối ứng số dư
+# mở đầu tồn kho (api/stock.py post KHÔNG party), 3381/1381 là TK chênh lệch
+# kiểm kê quỹ (vietnam_cash_count post KHÔNG party) — nếu ép Payable/Receivable
+# thì các bút toán hệ thống đó vỡ ngay. GL/JE của ERPNext VẪN cho gắn party
+# trên TK account_type rỗng (validate_account_party_type chỉ chặn khi
+# account_type có giá trị ngoài Receivable/Payable/Equity), nên frontend gắn
+# party "mềm" cho 338x/1388 khi người dùng chọn đối tượng — không cần đổi type.
 PARTY_ACCOUNT_TYPES = {
 	"141": "Receivable",  # Tạm ứng cho nhân viên
 	"334": "Payable",     # Phải trả người lao động
+	"341": "Payable",     # Vay và nợ thuê tài chính — chủ nợ (Supplier)
 }
 
 

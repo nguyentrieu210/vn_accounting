@@ -67,6 +67,40 @@ PAYMENT_PURPOSES = [
 	"10. Nộp thuế TNDN tạm tính",
 ]
 
+# 10 loại lý do chi của UNC (chứng từ TIỀN GỬI — Payment Entry) — NGUYÊN VĂN
+# MISA (_raw/tong-quan-tien.md dòng 211, form UNC): cấu trúc giống Phiếu chi
+# nhưng thứ tự khác và thêm "Trả các khoản vay"/"Chuyển tiền cho chi nhánh
+# khác"/"Chi cho vay". Bảng map loại→TK Nợ nằm ở frontend
+# (bank/bankVoucherStore.js UNC_RULES — 1:331, 2:341, 3:141, 7:1368/136, 8:1288...).
+UNC_PAYMENT_PURPOSES = [
+	"1. Trả tiền nhà cung cấp (không theo hóa đơn)",
+	"2. Trả các khoản vay",
+	"3. Tạm ứng cho nhân viên",
+	"4. Chi mua ngoài có hóa đơn",
+	"5. Trả lương tạm ứng cho nhân viên",
+	"6. Trả lương nhân viên",
+	"7. Chuyển tiền cho chi nhánh khác",
+	"8. Chi cho vay",
+	"9. Chi khác",
+	"10. Nộp thuế TNDN tạm tính",
+]
+
+# Loại lý do THU tiền gửi (Báo có — Payment Entry Receive) — theo audit
+# MISA_Parity_Audit.md (gap UNC/Báo có): Thu KH / hoàn ứng / thu vay / thu khác.
+# Đối xứng 5 loại lý do thu tiền mặt nhưng BỎ "Rút tiền gửi về quỹ" (nghiệp vụ
+# đó thuộc chiều tiền mặt/chuyển nội bộ, không phải Báo có).
+BANK_RECEIPT_PURPOSES = [
+	"1. Thu tiền khách hàng",
+	"2. Thu hoàn tạm ứng",
+	"3. Thu tiền vay",
+	"4. Thu khác",
+]
+
+# Options Select cho Payment Entry.vn_voucher_purpose: dòng rỗng + 10 CHI (UNC)
+# + 4 THU (Báo có). Frontend tách 2 nhóm theo chỗ số thứ tự reset về 1
+# (bankVoucherStore.loadBankPurposeOptions — cùng thuật toán voucherFormStore).
+BANK_PURPOSE_OPTIONS = "\n".join([""] + UNC_PAYMENT_PURPOSES + BANK_RECEIPT_PURPOSES)
+
 # Backward-compat: bộ option cũ theo tên MISA quan sát trong
 # misa-amis-ba/_raw/tong-quan-tien.md (form PT00005/PC00001) — GIỮ trong list
 # để chứng từ đã lập với giá trị cũ không bị mất giá trị Select khi migrate.
@@ -189,10 +223,24 @@ def get_custom_fields():
 				"translatable": 0,
 			},
 			{
+				"fieldname": "vn_voucher_purpose",
+				"fieldtype": "Select",
+				"label": "Loại lý do chi",
+				"options": BANK_PURPOSE_OPTIONS,
+				"insert_after": "vn_payment_method",
+				"in_standard_filter": 1,
+				"description": (
+					"Danh mục lý do chứng từ tiền gửi theo MISA: 10 loại lý do chi (UNC) "
+					"+ 4 loại lý do thu (Báo có). Bảng map loại→TK đối ứng nằm ở form "
+					"Tiền gửi của SPA /kt (bankVoucherStore)."
+				),
+				"translatable": 0,
+			},
+			{
 				"fieldname": "vn_counterparty_name",
 				"fieldtype": "Data",
 				"label": "Người nộp/nhận tiền",
-				"insert_after": "vn_payment_method",
+				"insert_after": "vn_voucher_purpose",
 				"description": "Họ tên người nộp/nhận tiền in trên chứng từ (tách riêng với Tên đối tượng).",
 				"translatable": 0,
 			},

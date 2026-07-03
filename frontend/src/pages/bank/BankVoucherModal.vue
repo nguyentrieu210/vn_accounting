@@ -3,10 +3,15 @@
 // Thay cho việc điều hướng NHẦM sang form phiếu tiền mặt. Loading/error THẬT, toast THẬT.
 import { computed } from 'vue'
 import { fmt } from '../../lib/format.js'
-import { bv, isPay, isInternal, bvTitle, closeBankVoucher, saveBankVoucher } from './bankVoucherStore.js'
+import {
+  bv, isPay, isInternal, bvTitle, closeBankVoucher, saveBankVoucher,
+  purposeCatalog, paymentMethods, purposePartyType, partyOptions, partyLabel,
+  previewEntry, onPurposeChange
+} from './bankVoucherStore.js'
 
 const emit = defineEmits(['saved'])
 const canSave = computed(() => !bv.saving && !bv.defLoading && !bv.defError)
+const showParty = computed(() => !isInternal() && !!purposePartyType())
 const accLabel = (a) =>
   a.account_number ? a.account_number + ' — ' + (a.account_name || a.name) : a.name
 function onSave() {
@@ -41,6 +46,22 @@ function onSave() {
         </div>
 
         <template v-else>
+          <!-- Loại lý do thu/chi + phương thức thanh toán (ẩn khi chuyển nội bộ) -->
+          <div v-if="!isInternal()" style="display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-bottom:14px">
+            <label style="display:block">
+              <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">{{ isPay() ? 'Loại lý do chi' : 'Loại lý do thu' }}</span>
+              <select v-model="bv.purpose" @change="onPurposeChange" :disabled="bv.defLoading" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-family:inherit;outline:none">
+                <option v-for="p in purposeCatalog()" :key="p.code" :value="p.code">{{ p.code }}</option>
+              </select>
+            </label>
+            <label style="display:block">
+              <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">Phương thức</span>
+              <select v-model="bv.paymentMethod" :disabled="bv.defLoading" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-family:inherit;outline:none">
+                <option v-for="m in paymentMethods()" :key="m" :value="m">{{ m }}</option>
+              </select>
+            </label>
+          </div>
+
           <!-- TK ngân hàng + đối tượng -->
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px">
             <label style="display:block">
@@ -51,7 +72,7 @@ function onSave() {
                 <option v-for="a in bv.bankAccounts" :key="a.name" :value="a.name">{{ accLabel(a) }}</option>
               </select>
             </label>
-            <!-- Nội bộ: TK đích là 1 TK ngân hàng khác; ngược lại là đối tượng NCC/KH -->
+            <!-- Nội bộ: TK đích là 1 TK ngân hàng khác -->
             <label v-if="isInternal()" style="display:block">
               <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">Đến tài khoản (nhận về, Nợ 112)</span>
               <select v-model="bv.bankAccountTo" :disabled="bv.defLoading" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-family:inherit;outline:none">
@@ -59,13 +80,15 @@ function onSave() {
                 <option v-for="a in bv.bankAccounts" :key="a.name" :value="a.name" :disabled="a.name === bv.bankAccount">{{ accLabel(a) }}</option>
               </select>
             </label>
-            <label v-else style="display:block">
-              <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">{{ isPay() ? 'Nhà cung cấp (chi trả)' : 'Khách hàng (thu về)' }}</span>
+            <!-- Đối tượng chỉ hiện với lý do có công nợ (NCC/KH/Nhân viên) -->
+            <label v-else-if="showParty" style="display:block">
+              <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">{{ partyLabel() }}</span>
               <select v-model="bv.party" :disabled="bv.defLoading" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-family:inherit;outline:none">
                 <option value="">— chọn —</option>
-                <option v-for="p in bv.parties" :key="p.name" :value="p.name">{{ p.name }} — {{ p.label }}</option>
+                <option v-for="p in partyOptions()" :key="p.name" :value="p.name">{{ p.name }} — {{ p.label }}</option>
               </select>
             </label>
+            <div v-else></div>
           </div>
 
           <!-- Số tiền + ngày -->
@@ -96,7 +119,7 @@ function onSave() {
             Định khoản: Nợ 112 (TK nhận) / Có 112 (TK chuyển) — {{ fmt(Number(bv.amount) || 0) }}. Chuyển tiền nội bộ giữa 2 tài khoản ngân hàng của công ty, không phát sinh công nợ.
           </div>
           <div v-else style="margin-top:14px;font-size:11.5px;color:var(--faint);line-height:1.6">
-            Định khoản: {{ isPay() ? 'Nợ 331 (công nợ NCC) / Có 112 (' + fmt(Number(bv.amount) || 0) + ')' : 'Nợ 112 / Có 131 (công nợ KH)' }}. TK công nợ do hệ thống tự điền theo đối tượng.
+            Định khoản: {{ previewEntry() }} — {{ fmt(Number(bv.amount) || 0) }}. <template v-if="showParty">TK công nợ gắn theo {{ partyLabel().toLowerCase() }} đã chọn.</template><template v-else>Chi/thu không gắn đối tượng công nợ.</template>
           </div>
         </template>
       </div>

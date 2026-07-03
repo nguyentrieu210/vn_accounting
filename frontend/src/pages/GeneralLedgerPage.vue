@@ -26,6 +26,9 @@
 
     <!-- Tab Kết chuyển -->
     <AllocationTab v-if="tab === 'ketchuyen'" :key="'kc-' + companyEpoch" />
+
+    <!-- Tab Chứng từ nghiệp vụ khác (Journal Entry đa dòng Nợ/Có) -->
+    <NvkTab v-if="tab === 'nvk'" :key="'nvk-' + companyEpoch" />
   </div>
 </template>
 
@@ -33,12 +36,12 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import ClosingTab from './gl/ClosingTab.vue'
 import AllocationTab from './gl/AllocationTab.vue'
+import NvkTab from './gl/NvkTab.vue'
 
 const tabs = [
   { k: 'khoaso', label: 'Khóa sổ' },
   { k: 'ketchuyen', label: 'Kết chuyển lãi lỗ' },
-  // Tab NVK chưa có hạ tầng thật — trạng thái disabled thật, không toast giả
-  { k: 'nvk', label: 'Chứng từ nghiệp vụ khác', disabled: true }
+  { k: 'nvk', label: 'Chứng từ nghiệp vụ khác' }
 ]
 const tab = ref('khoaso')
 

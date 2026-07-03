@@ -58,6 +58,7 @@ const form = reactive({
   shop: '',
   soDon: '',
   ngayGiao: '',
+  chietKhau: 0, // Chiết khấu thương mại mức HÓA ĐƠN (số tiền) — giảm giá tính thuế
   defaultWarehouse: '',
   rows: [{ ma: '', ten: '', kho: '', sl: 1, gia: 0, vat: 8 }]
 })
@@ -105,6 +106,10 @@ function hydrateFromDoc(doc) {
   form.khTen = doc.customer_name || ''
   form.dienGiai = doc.remarks || ''
   form.kiemXuat = Number(doc.update_stock) === 1
+  // Chiết khấu mức hóa đơn (chép nếu doc gốc áp trên Net Total)
+  if (doc.apply_discount_on === 'Net Total' && Number(doc.discount_amount) > 0) {
+    form.chietKhau = Number(doc.discount_amount)
+  }
   // VAT suy từ mẫu thuế gắn trên chứng từ gốc (rate của dòng taxes đầu tiên)
   const taxRate = doc.taxes && doc.taxes.length ? Number(doc.taxes[0].rate) || 0 : 0
   const items = Array.isArray(doc.items) ? doc.items : []
@@ -138,7 +143,18 @@ const tabs = computed(() => {
 const activeTab = computed(() => (tabs.value.some((t) => t.k === form.tab) ? form.tab : 'ghino'))
 
 const tongHang = computed(() => form.rows.reduce((a, r) => a + r.sl * r.gia, 0))
-const tongThue = computed(() => form.rows.reduce((a, r) => a + Math.round((r.sl * r.gia * r.vat) / 100), 0))
+// Thuế GTGT hiển thị gần đúng: nếu có chiết khấu mức hóa đơn (trên Net Total), thuế
+// tính trên giá đã trừ chiết khấu ⇒ nhân tỉ lệ (netSau/tongHang). Server tính chuẩn khi Cất.
+const tongThue = computed(() => {
+  const base = form.rows.reduce((a, r) => a + Math.round((r.sl * r.gia * r.vat) / 100), 0)
+  const ck = Number(form.chietKhau) || 0
+  if (ck > 0 && tongHang.value > 0) {
+    return Math.round(base * Math.max(0, tongHang.value - ck) / tongHang.value)
+  }
+  return base
+})
+// Tổng thanh toán ~ tiền hàng − chiết khấu + thuế (server tính chuẩn ở serverResult)
+const tongThanhToan = computed(() => Math.max(0, tongHang.value - (Number(form.chietKhau) || 0)) + tongThue.value)
 
 function chonLoai(l) {
   form.loai = l
@@ -256,6 +272,13 @@ async function doSave() {
     update_stock: form.kiemXuat ? 1 : 0,
     remarks: form.dienGiai,
     items
+  }
+  // Chiết khấu thương mại mức HÓA ĐƠN: giảm trên Net Total ⇒ thuế GTGT tính trên
+  // giá ĐÃ TRỪ chiết khấu (Nợ 511 giảm theo doanh thu thuần, 3331 tính trên phần còn lại).
+  const chietKhau = Number(form.chietKhau) || 0
+  if (chietKhau > 0) {
+    doc.apply_discount_on = 'Net Total'
+    doc.discount_amount = chietKhau
   }
   if (form.kemHD) {
     // Custom fields từ vn_accounting/setup/fields_buy_sell.py
@@ -435,8 +458,9 @@ async function saveDong() {
         <div style="max-width:1280px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;gap:24px;flex-wrap:wrap;justify-content:flex-end">
           <div style="display:flex;gap:26px;align-items:baseline">
             <span style="font-size:12px;color:var(--muted)">Tổng tiền hàng <b style="display:block;font-size:15px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums;text-align:right">{{ fmt(tongHang) }}</b></span>
+            <span v-if="Number(form.chietKhau) > 0" style="font-size:12px;color:var(--muted)">Chiết khấu <b style="display:block;font-size:15px;font-weight:600;color:var(--danger);font-variant-numeric:tabular-nums;text-align:right">−{{ fmt(Number(form.chietKhau)) }}</b></span>
             <span style="font-size:12px;color:var(--muted)">Thuế GTGT <b style="display:block;font-size:15px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums;text-align:right">{{ fmt(tongThue) }}</b></span>
-            <span style="font-size:12px;color:var(--muted)">Tổng thanh toán <b style="display:block;font-size:24px;font-weight:600;color:var(--primary);font-variant-numeric:tabular-nums;letter-spacing:-.02em;text-align:right">{{ fmt(tongHang + tongThue) }}</b></span>
+            <span style="font-size:12px;color:var(--muted)">Tổng thanh toán <b style="display:block;font-size:24px;font-weight:600;color:var(--primary);font-variant-numeric:tabular-nums;letter-spacing:-.02em;text-align:right">{{ fmt(tongThanhToan) }}</b></span>
           </div>
           <div style="display:flex;align-items:center;gap:8px">
             <button @click="huy" class="bh-outline" style="height:36px;padding:0 16px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-size:13px;font-weight:500;cursor:pointer">Hủy</button>

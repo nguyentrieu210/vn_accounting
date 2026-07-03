@@ -49,6 +49,9 @@ function onGia(r, e) {
 function onVat(r, e) {
   r.vat = Math.min(100, parseDigits(e.target.value))
 }
+function onChietKhau(e) {
+  props.form.chietKhau = parseDigits(e.target.value)
+}
 function addRow() {
   props.form.rows.push({ ma: '', ten: '', kho: props.form.defaultWarehouse || '', sl: 1, gia: 0, vat: 8 })
 }
@@ -75,10 +78,14 @@ function addRow() {
           <input :value="form.soCT" readonly placeholder="Tự sinh khi Cất" style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 9px;font-size:13px;font-weight:600;font-family:inherit;background:var(--surface2);color:var(--text);outline:none;font-variant-numeric:tabular-nums">
         </div>
       </div>
-      <div style="display:grid;grid-template-columns:1fr 190px 150px;gap:12px;margin-top:12px">
+      <div style="display:grid;grid-template-columns:1fr 150px 190px 150px;gap:12px;margin-top:12px">
         <div>
           <label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">Diễn giải</label>
           <input v-model="form.dienGiai" class="bh-input" style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 9px;font-size:13px;font-family:inherit;background:var(--surface);color:var(--text);outline:none">
+        </div>
+        <div>
+          <label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">Chiết khấu (tiền)</label>
+          <input :value="fmt(form.chietKhau)" @change="onChietKhau" placeholder="0" class="bh-input" style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 9px;font-size:13px;font-family:inherit;background:var(--surface);color:var(--text);outline:none;text-align:right;font-variant-numeric:tabular-nums">
         </div>
         <div>
           <label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">Ngày hạch toán</label>

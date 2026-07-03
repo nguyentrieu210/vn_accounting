@@ -494,3 +494,9 @@
 - **Batch 27** (commit 495806f): Đánh giá lại TSCĐ — api/asset_ccdc.revalue_asset (JE Nợ 211/Có 412 hoặc ngược; tài sản đang khấu hao chỉ tạo JE không phá schedule) + AssetRevalueModal + nút. Vá bug _() cũ. Verify GL: tăng 10tr → Nợ 211/Có 412.
 - **Batch 28** (commit 8f247dc): 2 report — Sổ chi tiết chuyển tiền nội bộ (S-CTNB, Payment Entry Internal Transfer) + Tình hình tạm ứng nhân viên (S-TU, GL 141 theo Employee). Verify: chạy execute thật ra dòng đúng.
 - **Batch 29** (commit 3f5f6de): Biên bản điều chỉnh/thay thế (print format Bien Ban Dieu Chinh Thay The Hoa Don) + nút trạng thái HĐĐT (đánh dấu phát hành/hủy gọi set_einvoice_status B20). Verify: get_print render đủ 6/6 mục.
+
+### Đợt multi-agent 3 (4 tính năng P1 đuôi, commit 919a895→4347dab)
+- **Batch 30** (commit 919a895): Thuế — ct25 phân bổ VAT dùng chung (usage_purpose SXKD/Dùng chung/Dự án + tỷ lệ [27]/[34], nhập tay override) + chọn chứng từ bảng kê thủ công (field exclude, tổng bỏ dòng loại). Verify: ct25 shared 80%=140, exclude giảm ct24 đúng.
+- **Batch 31** (commit 174e49f): Điều chuyển TSCĐ — api/asset_ccdc.transfer_asset (Asset Movement Transfer đổi location/custodian; db_set department/cost_center; không sinh bút toán) + AssetTransferModal. Verify: Asset Movement tạo, Asset cập nhật, rollback.
+- **Batch 32** (commit ccac498): Bản thuyết minh BCTC B09-DN — DocType Vietnam Notes To FS (+ child) nhập tay + print format B09. Verify: get_print render đủ mục.
+- **Batch 33** (commit 4347dab): Bảng tính giá xuất kho BQGQ cuối kỳ (TGXK) — report tính đơn giá bình quân gia quyền cả kỳ so giá vốn đã ghi (CHỈ đọc, không repost). Verify: mô phỏng BQGQ 12/xuất 1440 vs 1500, chênh −60.

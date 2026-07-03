@@ -488,3 +488,9 @@
 - **Batch 23** (commit ee7fde0): Mua 4 loại giao dịch — dịch vụ tắt kiêm nhập, HĐ-sau không bắt bill_no, nhập khẩu thêm dòng thuế NK Valuation (Có 3333, không vào 331); api/purchase.get_import_duty_accounts. Verify GL: thuế NK 200k→3333, 331 chỉ goods+VAT.
 - **Batch 24** (commit 9fd01ec): 141/334 gắn Nhân viên — coa_party_types set 141 Receivable/334 Payable + seed Employee; voucherFormStore + VoucherHeaderCards ô chọn NV. Verify GL: JE 141/334 gắn party Employee; 334 không party bị chặn.
 - **Batch 25** (commit dfc46ec): Trả tiền theo hóa đơn — api/payment.get_outstanding_invoices + create_payment_against_invoices (Payment Entry allocate); PayByInvoiceModal + menu Chi tiền. Verify GL: allocate 800k→outstanding 0, Nợ 331/Có 111.
+
+### Đợt multi-agent 2 (5 tính năng, commit 2d4ca9f→3f5f6de) — verify GL/render từng cái
+- **Batch 26** (commit 2d4ca9f): Chiết khấu thương mại mức hóa đơn (bán+mua) — apply_discount_on='Net Total' + discount_amount (thuế tính trên giá đã trừ CK). Verify GL: HĐ 1tr CK 100k → net 900k, thuế 90k, 511 Có 900k.
+- **Batch 27** (commit 495806f): Đánh giá lại TSCĐ — api/asset_ccdc.revalue_asset (JE Nợ 211/Có 412 hoặc ngược; tài sản đang khấu hao chỉ tạo JE không phá schedule) + AssetRevalueModal + nút. Vá bug _() cũ. Verify GL: tăng 10tr → Nợ 211/Có 412.
+- **Batch 28** (commit 8f247dc): 2 report — Sổ chi tiết chuyển tiền nội bộ (S-CTNB, Payment Entry Internal Transfer) + Tình hình tạm ứng nhân viên (S-TU, GL 141 theo Employee). Verify: chạy execute thật ra dòng đúng.
+- **Batch 29** (commit 3f5f6de): Biên bản điều chỉnh/thay thế (print format Bien Ban Dieu Chinh Thay The Hoa Don) + nút trạng thái HĐĐT (đánh dấu phát hành/hủy gọi set_einvoice_status B20). Verify: get_print render đủ 6/6 mục.

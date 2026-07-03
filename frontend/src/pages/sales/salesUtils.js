@@ -127,6 +127,19 @@ export function templateForRate(templates, rate) {
   )
 }
 
+/**
+ * Item Tax Template thật của công ty (do setup/tax_templates.py seed: "Thuế GTGT X%").
+ * Dùng cho bán/mua ĐA THUẾ SUẤT: gắn item_tax_template theo từng dòng → ERPNext
+ * tính thuế theo mặt hàng (override rate của dòng thuế 3331). Rate suy từ title.
+ */
+export async function loadItemTaxTemplates(company) {
+  const rows = await getList('Item Tax Template', { company }, ['name', 'title'], 0)
+  return (rows || []).map((r) => {
+    const m = /([\d.]+)\s*%/.exec(r.title || r.name || '')
+    return { name: r.name, title: r.title, rate: m ? parseFloat(m[1]) : null }
+  })
+}
+
 /** Đọc các dòng taxes của template để gắn vào chứng từ khi Cất (grand_total server có thuế) */
 export async function taxesFromTemplate(doctype, name) {
   const tpl = await getDoc(doctype, name)

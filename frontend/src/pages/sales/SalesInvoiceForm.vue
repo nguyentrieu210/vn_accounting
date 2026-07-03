@@ -11,7 +11,7 @@ import SalesStockTab from './SalesStockTab.vue'
 import SalesEInvoiceTab from './SalesEInvoiceTab.vue'
 import {
   fmt, toISO, todayDMY, addDaysDMY, resolveCompany,
-  loadWarehouses, loadTaxTemplates, templateForRate, taxesFromTemplate,
+  loadWarehouses, loadTaxTemplates, loadItemTaxTemplates, templateForRate, taxesFromTemplate,
   createInstantPayment
 } from './salesUtils.js'
 
@@ -62,6 +62,7 @@ const saving = ref(false)
 const boot = reactive({ state: 'loading', error: '' }) // loading | ready | error
 const warehouses = ref([])
 const taxTemplates = ref([])
+const itemTaxTemplates = ref([]) // đa thuế suất: Item Tax Template theo từng dòng
 // Kết quả server sau khi Cất (grand_total thật có thuế + Phiếu thu nếu có)
 const serverResult = ref(null)
 
@@ -71,12 +72,14 @@ async function init() {
   try {
     form.company = await resolveCompany()
     if (!form.company) throw new Error('Chưa có Công ty nào trên hệ thống')
-    const [whs, tpls] = await Promise.all([
+    const [whs, tpls, itpls] = await Promise.all([
       loadWarehouses(form.company),
-      loadTaxTemplates('Sales Taxes and Charges Template', form.company)
+      loadTaxTemplates('Sales Taxes and Charges Template', form.company),
+      loadItemTaxTemplates(form.company)
     ])
     warehouses.value = whs || []
     taxTemplates.value = tpls || []
+    itemTaxTemplates.value = itpls || []
     form.defaultWarehouse = warehouses.value.length ? warehouses.value[0].name : ''
     form.khoXuat = form.defaultWarehouse
     if (props.prefill) hydrateFromDoc(props.prefill)
@@ -172,13 +175,13 @@ async function doSave() {
     toast('Chưa nhập mã khách hàng', 'warning')
     return null
   }
-  const items = form.rows
-    .filter((r) => r.ma && r.ma.trim())
-    .map((r) => {
-      const it = { item_code: r.ma.trim(), qty: r.sl, rate: r.gia }
-      if (form.kiemXuat) it.warehouse = r.kho || form.defaultWarehouse
-      return it
-    })
+  // Giữ dòng hàng và %VAT của nó song hành (cùng chỉ số) để gắn thuế theo dòng
+  const taxableRows = form.rows.filter((r) => r.ma && r.ma.trim())
+  const items = taxableRows.map((r) => {
+    const it = { item_code: r.ma.trim(), qty: r.sl, rate: r.gia }
+    if (form.kiemXuat) it.warehouse = r.kho || form.defaultWarehouse
+    return it
+  })
   if (!items.length) {
     toast('Chứng từ chưa có dòng hàng hóa nào', 'warning')
     return null
@@ -187,17 +190,53 @@ async function doSave() {
     toast('Công ty chưa có Kho — tạo Kho trong Danh mục trước khi kiêm phiếu xuất', 'warning')
     return null
   }
-  // %VAT -> Sales Taxes and Charges Template thật (1 mẫu thuế / chứng từ theo ERPNext)
-  const rates = [...new Set(form.rows.filter((r) => r.ma && r.ma.trim()).map((r) => Number(r.vat) || 0))]
-  if (rates.length > 1) {
-    toast('Các dòng có %VAT khác nhau — ERPNext gắn 1 mẫu thuế cho cả chứng từ, hãy tách chứng từ theo thuế suất', 'warning')
-    return null
-  }
-  const vatRate = rates[0]
-  const tpl = templateForRate(taxTemplates.value, vatRate)
-  if (vatRate > 0 && !tpl) {
-    toast(`Không có mẫu "Thuế GTGT đầu ra ${vatRate}%" cho công ty — kiểm tra thiết lập thuế`, 'danger')
-    return null
+  // %VAT -> quyết định cách gắn thuế:
+  //  - 1 thuế suất  : gắn Sales Taxes and Charges Template thật (giữ nguyên nghiệp vụ cũ)
+  //  - đa thuế suất : gắn item_tax_template theo TỪNG DÒNG + 1 dòng thuế 3331
+  //    (ERPNext tính thuế theo mặt hàng — như MISA, không cần tách chứng từ)
+  const rates = [...new Set(taxableRows.map((r) => Number(r.vat) || 0))]
+  const mixedTax = rates.length > 1
+  let singleTpl = null
+  let mixedTaxRow = null
+  if (!mixedTax) {
+    const vatRate = rates[0] || 0
+    singleTpl = templateForRate(taxTemplates.value, vatRate)
+    if (vatRate > 0 && !singleTpl) {
+      toast(`Không có mẫu "Thuế GTGT đầu ra ${vatRate}%" cho công ty — kiểm tra thiết lập thuế`, 'danger')
+      return null
+    }
+  } else {
+    // Mỗi thuế suất phải có Item Tax Template (kể cả 0% để ép về 0 trên dòng đó)
+    const missing = rates.find((rt) => !templateForRate(itemTaxTemplates.value, rt))
+    if (missing != null) {
+      toast(`Thiếu Item Tax Template cho thuế suất ${missing}% — kiểm tra thiết lập thuế`, 'danger')
+      return null
+    }
+    // Tài khoản 3331 (đầu ra) lấy từ 1 mẫu Sales Taxes bất kỳ có thuế suất > 0
+    const posRates = rates.filter((r) => r > 0)
+    const stpl = (posRates.length && templateForRate(taxTemplates.value, Math.max(...posRates)))
+      || (taxTemplates.value || []).find((t) => t.rate)
+    if (!stpl) {
+      toast('Không có mẫu thuế GTGT đầu ra để lấy tài khoản 3331 — kiểm tra thiết lập thuế', 'danger')
+      return null
+    }
+    const stplTaxes = await taxesFromTemplate('Sales Taxes and Charges Template', stpl.name)
+    const vatAcc = stplTaxes.length ? stplTaxes[0].account_head : null
+    if (!vatAcc) {
+      toast('Mẫu thuế GTGT đầu ra thiếu tài khoản 3331 — kiểm tra thiết lập thuế', 'danger')
+      return null
+    }
+    // Gắn item_tax_template cho mỗi dòng theo %VAT của dòng đó
+    items.forEach((it, i) => {
+      const itt = templateForRate(itemTaxTemplates.value, Number(taxableRows[i].vat) || 0)
+      if (itt) it.item_tax_template = itt.name
+    })
+    mixedTaxRow = {
+      charge_type: 'On Net Total',
+      account_head: vatAcc,
+      rate: Math.max(...posRates),
+      description: 'Thuế GTGT đầu ra (đa thuế suất theo mặt hàng)'
+    }
   }
 
   const doc = {
@@ -223,9 +262,12 @@ async function doSave() {
   }
   saving.value = true
   try {
-    if (tpl) {
-      doc.taxes_and_charges = tpl.name
-      doc.taxes = await taxesFromTemplate('Sales Taxes and Charges Template', tpl.name)
+    if (mixedTax) {
+      // Đa thuế suất: chỉ 1 dòng thuế 3331, ERPNext override theo item_tax_template mỗi dòng
+      doc.taxes = [mixedTaxRow]
+    } else if (singleTpl) {
+      doc.taxes_and_charges = singleTpl.name
+      doc.taxes = await taxesFromTemplate('Sales Taxes and Charges Template', singleTpl.name)
     }
     let saved = await insertDoc(doc)
     const name = saved.name

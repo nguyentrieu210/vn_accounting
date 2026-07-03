@@ -28,6 +28,13 @@ P2 — TÁCH QUỸ bảo hiểm: mỗi quỹ hạch toán riêng TK (3383 BHXH /
 bỏ trống cả 3 quỹ một bên sẽ tự chia từ tỷ lệ gộp cũ. Nếu COA thiếu 3384/3386
 thì quỹ đó fallback gộp về 3383 (vẫn cân, mất chi tiết quỹ — xem open_issue).
 
+KPCĐ (kinh phí công đoàn — TK 3382): header kpcd_dn_rate (mặc định 0 → OPT-IN,
+không phá backward-compat). CHỈ phần DN chịu (NV không đóng). Mỗi dòng
+kpcd_amount = lương đóng BH × kpcd_dn_rate%; total_kpcd = Σ. Khi total_kpcd > 0,
+on_submit ghi THÊM cặp Nợ TK chi phí lương (cùng 642 với BH DN) / Có 3382
+(fallback 338 nếu COA thiếu 3382) = total_kpcd — cặp tự cân, tăng chi phí lương
+mà KHÔNG động vào 334 / thực lĩnh NV.
+
 on_cancel hủy Journal Entry. Resolve TK leaf theo số hiệu tái dùng helper
 _leaf_account của api/advance.py (COA TT99: 642/338/334 là GROUP — phải giải
 xuống leaf mới hạch toán được).
@@ -57,6 +64,11 @@ DEFAULT_BHTN_DN_RATE = 1.0
 DEFAULT_BHXH_NV_RATE = 8.0
 DEFAULT_BHYT_NV_RATE = 1.5
 DEFAULT_BHTN_NV_RATE = 1.0
+
+# KPCĐ (kinh phí công đoàn — TK 3382): mặc định 0 để OPT-IN, không phá backward-compat.
+# Luật hiện hành 2% trên lương đóng BH, CHỈ phần DOANH NGHIỆP chịu (người lao động
+# không đóng KPCĐ). Bảng lương cũ (không set kpcd_dn_rate) giữ nguyên hành vi.
+DEFAULT_KPCD_DN_RATE = 0.0
 
 STATUS_DRAFT = "Nháp"
 STATUS_SUBMITTED = "Đã ghi sổ"
@@ -116,6 +128,11 @@ class VietnamSalarySheet(Document):
 		):
 			if flt(rate) < 0 or flt(rate) > 100:
 				frappe.throw(_("{0} phải nằm trong khoảng 0–100%.").format(label))
+		# KPCĐ (3382) — None → mặc định 0 (OPT-IN); 0 hợp lệ (không tính KPCĐ)
+		if self.kpcd_dn_rate is None:
+			self.kpcd_dn_rate = DEFAULT_KPCD_DN_RATE
+		if flt(self.kpcd_dn_rate) < 0 or flt(self.kpcd_dn_rate) > 100:
+			frappe.throw(_("Tỷ lệ KPCĐ DN đóng phải nằm trong khoảng 0–100%."))
 		self._resolve_fund_rates()
 
 	def _resolve_fund_rates(self):
@@ -217,6 +234,8 @@ class VietnamSalarySheet(Document):
 		bhxh_nv = flt(self.bhxh_nv_rate)
 		bhyt_nv = flt(self.bhyt_nv_rate)
 		bhtn_nv = flt(self.bhtn_nv_rate)
+		# KPCĐ (3382) — chỉ phần DN, tính trên lương đóng BH; KHÔNG trừ vào thực lĩnh NV
+		kpcd_dn = flt(self.kpcd_dn_rate)
 		seen = set()
 		for line in self.lines:
 			if not line.employee:
@@ -282,6 +301,10 @@ class VietnamSalarySheet(Document):
 			line.insurance_company_amount = flt(bhxh_dn_amt + bhyt_dn_amt + bhtn_dn_amt, 2)
 			line.insurance_employee_amount = flt(bhxh_nv_amt + bhyt_nv_amt + bhtn_nv_amt, 2)
 
+			# KPCĐ = lương đóng BH × tỷ lệ KPCĐ DN (round2). CHỈ cộng vào chi phí lương +
+			# Có 3382 — KHÔNG vào công thức thực lĩnh (net) vì NV không đóng KPCĐ.
+			line.kpcd_amount = flt(base * kpcd_dn / 100.0, 2)
+
 			net = flt(gross + allowance - line.insurance_employee_amount - pit - other, 2)
 			if net < 0:
 				frappe.throw(
@@ -301,6 +324,7 @@ class VietnamSalarySheet(Document):
 		self.total_insurance_employee = flt(
 			sum(flt(l.insurance_employee_amount) for l in self.lines), 2
 		)
+		self.total_kpcd = flt(sum(flt(l.kpcd_amount) for l in self.lines), 2)
 		self.total_pit = flt(sum(flt(l.pit_amount) for l in self.lines), 2)
 		self.total_other_deduction = flt(sum(flt(l.other_deduction) for l in self.lines), 2)
 		self.total_net = flt(sum(flt(l.net_amount) for l in self.lines), 2)
@@ -327,6 +351,19 @@ class VietnamSalarySheet(Document):
 		bhyt = _leaf_account(self.company, "3384") or bhxh
 		bhtn = _leaf_account(self.company, "3386") or bhxh
 		return {"bhxh": bhxh, "bhyt": bhyt, "bhtn": bhtn}
+
+	def _resolve_kpcd_account(self):
+		"""Resolve leaf 3382 (KPCĐ — kinh phí công đoàn); fallback 338 leaf nếu COA
+		thiếu 3382. Chỉ gọi khi total_kpcd > 0. Throw tiếng Việt nếu cả 3382/338 đều
+		thiếu (không thể ghi Có KPCĐ mà vẫn cân)."""
+		acc = _leaf_account(self.company, "3382", "338")
+		if not acc:
+			frappe.throw(
+				_("Chưa có tài khoản 3382 (KPCĐ) hoặc 338 chi tiết cho công ty {0}.").format(
+					self.company
+				)
+			)
+		return acc
 
 	def _resolve_counter_accounts(self):
 		"""TK đối ứng leaf theo COA TT99 — throw tiếng Việt khi thiếu TK bắt buộc."""
@@ -451,6 +488,22 @@ class VietnamSalarySheet(Document):
 				if amount > 0:
 					add_row({"account": acc, "credit_in_account_currency": amount})
 
+		# 3b) KPCĐ (3382) — phần DN chịu, CỘNG THÊM vào chi phí lương:
+		#     Nợ TK chi phí lương (cùng 642 với BH DN) total_kpcd / Có 3382 total_kpcd.
+		#     Cặp bút toán tự cân (Nợ = Có = total_kpcd) → tổng chi phí lương (642) tăng
+		#     thêm KPCĐ mà JE vẫn cân; KHÔNG động vào 334 / thực lĩnh NV.
+		total_kpcd = flt(self.total_kpcd)
+		if total_kpcd > 0:
+			kpcd_acc = self._resolve_kpcd_account()
+			add_row(
+				{
+					"account": self.salary_expense_account,
+					"debit_in_account_currency": total_kpcd,
+					"user_remark": _("Kinh phí công đoàn (KPCĐ) — phần DN"),
+				}
+			)
+			add_row({"account": kpcd_acc, "credit_in_account_currency": total_kpcd})
+
 		# 4) Nợ 334 TỪNG NHÂN VIÊN = BH NV + TNCN + khấu trừ khác (party Employee)
 		for line in self.lines:
 			deduction = flt(
@@ -510,7 +563,7 @@ class VietnamSalarySheet(Document):
 		bảng lương đã hủy. Đặt flag ignore_vn_books_closing như lúc tạo (thanh toán có
 		thể rơi vào kỳ đã khóa sổ). Trường vn_*_je có thể trống → bỏ qua an toàn.
 		"""
-		for field in ("vn_salary_je", "vn_insurance_je", "vn_pit_je"):
+		for field in ("vn_salary_je", "vn_insurance_je", "vn_pit_je", "vn_kpcd_je"):
 			je_name = self.get(field)
 			if not je_name or not frappe.db.exists("Journal Entry", je_name):
 				continue

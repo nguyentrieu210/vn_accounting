@@ -13,6 +13,7 @@
   "opening_wip",
   "period_cost",
   "ty_le_phan_bo",
+  "he_so_phan_bo",
   "cp_chung_phan_bo",
   "acceptance_value",
   "che_do_ket_chuyen",
@@ -67,6 +68,13 @@
    "label": "Tỷ lệ phân bổ CP chung (%)",
    "columns": 1,
    "description": "Tỷ lệ phân bổ chi phí SX chung 627* về đối tượng này. Bỏ trống hết → hệ thống tự chia theo tỷ lệ CP trực tiếp. Nếu nhập tay ≥ 1 dòng, tổng nên = 100%."
+  },
+  {
+   "fieldname": "he_so_phan_bo",
+   "fieldtype": "Float",
+   "label": "Hệ số phân bổ",
+   "columns": 1,
+   "description": "Chỉ dùng khi tiêu thức phân bổ CP chung = Định mức (hệ số). Hệ số phân bổ định mức của đối tượng — CP chung 627 chia theo tỷ trọng hệ số (chỉ phần dương). Tổng hệ số = 0 → hệ thống fallback theo CP trực tiếp."
   },
   {
    "fieldname": "cp_chung_phan_bo",

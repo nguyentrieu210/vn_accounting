@@ -30,6 +30,7 @@ const anyPending = computed(() => {
   return (
     (!s.salary_paid && Number(s.total_net) > 0) ||
     (!s.insurance_paid && Number(s.total_insurance) > 0) ||
+    (!s.kpcd_paid && Number(s.total_kpcd) > 0) ||
     (!s.pit_paid && Number(s.total_pit) > 0)
   )
 })
@@ -98,8 +99,8 @@ const sel =
 
           <!-- Chi tiết + hành động -->
           <template v-else-if="st">
-            <!-- 3 khoản: thực lĩnh / bảo hiểm / TNCN -->
-            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:14px">
+            <!-- Các khoản: thực lĩnh / bảo hiểm / (KPCĐ nếu có) / TNCN -->
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px">
               <div style="border:1px solid var(--border);border-radius:9px;padding:10px 12px;background:var(--surface2)">
                 <div style="font-size:11px;color:var(--muted)">Tổng thực lĩnh (Nợ 334)</div>
                 <div style="font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:3px;color:var(--primary)">{{ fmt(st.total_net) }}</div>
@@ -110,6 +111,12 @@ const sel =
                 <div style="font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:3px">{{ fmt(st.total_insurance) }}</div>
                 <div style="font-size:10.5px;color:var(--faint);margin-top:3px;line-height:1.5">BHXH {{ fmt(st.fund_bhxh) }} · BHYT {{ fmt(st.fund_bhyt) }} · BHTN {{ fmt(st.fund_bhtn) }}</div>
                 <div style="font-size:11px;margin-top:4px" :style="{ color: st.insurance_paid ? 'var(--success)' : 'var(--faint)' }">{{ st.insurance_paid ? '✓ Đã nộp' + (st.insurance_je ? ' · ' + st.insurance_je : '') : 'Chưa nộp' }}</div>
+              </div>
+              <div v-if="Number(st.total_kpcd) > 0" style="border:1px solid var(--border);border-radius:9px;padding:10px 12px;background:var(--surface2)">
+                <div style="font-size:11px;color:var(--muted)">KPCĐ phải nộp (Nợ 3382)</div>
+                <div style="font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:3px">{{ fmt(st.total_kpcd) }}</div>
+                <div style="font-size:10.5px;color:var(--faint);margin-top:3px;line-height:1.5">Kinh phí công đoàn — phần DN đóng</div>
+                <div style="font-size:11px;margin-top:4px" :style="{ color: st.kpcd_paid ? 'var(--success)' : 'var(--faint)' }">{{ st.kpcd_paid ? '✓ Đã nộp' + (st.kpcd_je ? ' · ' + st.kpcd_je : '') : 'Chưa nộp' }}</div>
               </div>
               <div style="border:1px solid var(--border);border-radius:9px;padding:10px 12px;background:var(--surface2)">
                 <div style="font-size:11px;color:var(--muted)">Thuế TNCN (Nợ 3335)</div>
@@ -148,6 +155,13 @@ const sel =
                 style="height:34px;padding:0 14px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer"
               >{{ pay.paying === 'insurance' ? 'Đang nộp…' : 'Nộp bảo hiểm' }}</button>
               <button
+                v-if="Number(st.total_kpcd) > 0"
+                class="h-bd"
+                @click="onPayStatutory('kpcd')"
+                :disabled="!!pay.paying || st.kpcd_paid || Number(st.total_kpcd) <= 0 || !pay.paidFrom"
+                style="height:34px;padding:0 14px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer"
+              >{{ pay.paying === 'kpcd' ? 'Đang nộp…' : 'Nộp KPCĐ' }}</button>
+              <button
                 class="h-bd"
                 @click="onPayStatutory('pit')"
                 :disabled="!!pay.paying || st.pit_paid || Number(st.total_pit) <= 0 || !pay.paidFrom"
@@ -155,7 +169,7 @@ const sel =
               >{{ pay.paying === 'pit' ? 'Đang nộp…' : 'Nộp TNCN' }}</button>
             </div>
             <div style="font-size:11.5px;color:var(--faint);line-height:1.6;margin-top:12px">
-              Chi lương: Nợ 334 từng nhân viên / Có 111|112 = tổng thực lĩnh · Nộp bảo hiểm: Nợ 3383/3384/3386 (BHXH/BHYT/BHTN, DN + NV) / Có TK tiền · Nộp TNCN: Nợ 3335 / Có TK tiền. Mỗi khoản chỉ chi/nộp 1 lần, ghi theo ngày nộp thực tế.
+              Chi lương: Nợ 334 từng nhân viên / Có 111|112 = tổng thực lĩnh · Nộp bảo hiểm: Nợ 3383/3384/3386 (BHXH/BHYT/BHTN, DN + NV) / Có TK tiền · Nộp KPCĐ: Nợ 3382 (kinh phí công đoàn, phần DN) / Có TK tiền · Nộp TNCN: Nợ 3335 / Có TK tiền. Mỗi khoản chỉ chi/nộp 1 lần, ghi theo ngày nộp thực tế.
             </div>
           </template>
 

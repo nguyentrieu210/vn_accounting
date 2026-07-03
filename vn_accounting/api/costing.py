@@ -53,6 +53,9 @@ BASIS_DIRECT = "Tỷ lệ chi phí trực tiếp"
 BASIS_621 = "Nguyên vật liệu trực tiếp (621)"
 BASIS_622 = "Nhân công trực tiếp (622)"
 BASIS_MANUAL = "Nhập tay (%)"
+#: Tiêu thức "Định mức (hệ số)": tiêu thức = hệ số phân bổ (he_so_phan_bo) người dùng
+#: nhập trên từng đối tượng — phân bổ CP chung theo tỷ trọng hệ số (chỉ phần dương).
+BASIS_HESO = "Định mức (hệ số)"
 
 #: Ánh xạ tiêu thức "621"/"622" → tiền tố TK tập hợp làm tiêu thức phân bổ.
 _BASIS_PREFIX = {BASIS_621: "621", BASIS_622: "622"}
@@ -232,12 +235,16 @@ def compute_overhead_allocation(objects, total_overhead, overrides=None, bases=N
 	return result
 
 
-def allocate_overhead(company, from_date, to_date, active, total_overhead, basis, overrides=None):
+def allocate_overhead(
+	company, from_date, to_date, active, total_overhead, basis, overrides=None, he_so=None
+):
 	"""Bọc compute_overhead_allocation theo TIÊU THỨC (overhead_basis) — 1 nguồn logic.
 
 	Dùng chung cho preview_costs + controller (_refresh_costs_from_gl / collect_costs)
 	để tiêu thức luôn nhất quán server-side:
 	- BASIS_MANUAL: dùng overrides (% người dùng nhập trên từng dòng).
+	- BASIS_HESO: tiêu thức = hệ số phân bổ (he_so) người dùng nhập trên từng đối tượng
+	  (chỉ phần dương). Tổng hệ số = 0 → fallback CP trực tiếp (bases=None).
 	- BASIS_621 / BASIS_622: tiêu thức = tổng Nợ − Có 621*/622* theo đối tượng
 	  (collect_basis_by_object).
 	- BASIS_DIRECT (mặc định): tiêu thức = CP trực tiếp 154 đã tập hợp (bases=None).
@@ -246,6 +253,14 @@ def allocate_overhead(company, from_date, to_date, active, total_overhead, basis
 	basis = basis or BASIS_DIRECT
 	if basis == BASIS_MANUAL:
 		return compute_overhead_allocation(active, total_overhead, overrides=overrides)
+	if basis == BASIS_HESO:
+		he_so = he_so or {}
+		# Chỉ nhận hệ số dương làm tiêu thức; tổng > 0 → phân theo hệ số, else fallback
+		# CP trực tiếp (bases=None) để không "mất" CP chung khi user chưa nhập hệ số.
+		bases = {c: max(flt(he_so.get(c)), 0.0) for c in active}
+		if sum(bases.values()) < 0.005:
+			return compute_overhead_allocation(active, total_overhead)
+		return compute_overhead_allocation(active, total_overhead, bases=bases)
 	prefix = _BASIS_PREFIX.get(basis)
 	if prefix:
 		bases = collect_basis_by_object(company, from_date, to_date, prefix)
@@ -482,8 +497,10 @@ def preview_costs(company, from_date, to_date, apply_overhead=0, overhead_basis=
 	total_overhead, _by_account = collect_overhead(company, from_date, to_date)
 	if cint(apply_overhead):
 		basis = overhead_basis or BASIS_DIRECT
-		if basis == BASIS_MANUAL:
-			basis = BASIS_DIRECT  # preview chưa có % nhập tay → gợi ý theo CP trực tiếp
+		if basis in (BASIS_MANUAL, BASIS_HESO):
+			# preview chưa có % nhập tay / hệ số người dùng → gợi ý theo CP trực tiếp cho
+			# tới khi FE gửi lại tỷ lệ / hệ số rồi Cất lại (server tính đúng khi save).
+			basis = BASIS_DIRECT
 		allocation = allocate_overhead(company, from_date, to_date, active, total_overhead, basis)
 	else:
 		allocation = {}

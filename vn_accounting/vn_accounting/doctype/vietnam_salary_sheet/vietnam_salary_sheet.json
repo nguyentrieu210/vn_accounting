@@ -32,6 +32,7 @@
   "bhxh_nv_rate",
   "bhyt_nv_rate",
   "bhtn_nv_rate",
+  "kpcd_dn_rate",
   "section_break_lines",
   "lines",
   "section_break_totals",
@@ -39,6 +40,7 @@
   "total_allowance",
   "total_insurance_company",
   "total_insurance_employee",
+  "total_kpcd",
   "column_break_totals",
   "total_pit",
   "total_other_deduction",
@@ -53,6 +55,8 @@
   "vn_insurance_je",
   "vn_pit_paid",
   "vn_pit_je",
+  "vn_kpcd_paid",
+  "vn_kpcd_je",
   "amended_from"
  ],
  "fields": [
@@ -182,6 +186,13 @@
    "description": "Quỹ BHTN (TK 3386) phần nhân viên đóng — mặc định 1%."
   },
   {
+   "fieldname": "kpcd_dn_rate",
+   "fieldtype": "Percent",
+   "label": "Tỷ lệ KPCĐ DN đóng (%)",
+   "default": "0",
+   "description": "Kinh phí công đoàn (TK 3382) phần DOANH NGHIỆP đóng — mặc định 0 (không tính). Theo luật 2% trên lương đóng BH. Người lao động KHÔNG đóng KPCĐ. Khi > 0: ghi sổ thêm Nợ TK chi phí lương / Có 3382 = lương đóng BH × tỷ lệ này (không trừ vào thực lĩnh NV)."
+  },
+  {
    "fieldname": "section_break_lines",
    "fieldtype": "Section Break",
    "label": "Chi tiết lương nhân viên"
@@ -230,6 +241,15 @@
    "options": "Company:company:default_currency",
    "read_only": 1,
    "no_copy": 1
+  },
+  {
+   "fieldname": "total_kpcd",
+   "fieldtype": "Currency",
+   "label": "Tổng KPCĐ (DN đóng)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Tổng kinh phí công đoàn phần DN — cộng thêm vào chi phí lương (Nợ TK chi phí / Có 3382). 0 khi tỷ lệ KPCĐ = 0."
   },
   {
    "fieldname": "column_break_totals",
@@ -351,6 +371,26 @@
    "no_copy": 1,
    "allow_on_submit": 1,
    "description": "Journal Entry nộp thuế TNCN (Nợ 3335 / Có 112)."
+  },
+  {
+   "fieldname": "vn_kpcd_paid",
+   "fieldtype": "Check",
+   "label": "Đã nộp KPCĐ",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1,
+   "default": "0",
+   "description": "Đánh dấu 1 khi đã nộp kinh phí công đoàn cho tổ chức công đoàn (Nợ 3382 / Có 112). Đặt tự động qua endpoint pay_statutory kind='kpcd'."
+  },
+  {
+   "fieldname": "vn_kpcd_je",
+   "fieldtype": "Link",
+   "label": "Bút toán nộp KPCĐ",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1,
+   "description": "Journal Entry nộp kinh phí công đoàn (Nợ 3382 / Có 112)."
   },
   {
    "fieldname": "amended_from",

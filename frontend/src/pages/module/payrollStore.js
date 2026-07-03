@@ -127,7 +127,8 @@ export async function doPaySalary() {
   }
 }
 
-// ---------------- Nộp nghĩa vụ (kind='insurance' | 'pit') ----------------
+// ---------------- Nộp nghĩa vụ (kind='insurance' | 'pit' | 'kpcd') ----------------
+const STATUTORY_LABEL = { insurance: 'bảo hiểm', pit: 'thuế TNCN', kpcd: 'kinh phí công đoàn' }
 export async function doPayStatutory(kind) {
   if (pay.paying || !pay.selected) return
   if (!pay.paidFrom) {
@@ -135,7 +136,7 @@ export async function doPayStatutory(kind) {
     return
   }
   pay.paying = kind
-  const label = kind === 'insurance' ? 'bảo hiểm' : 'thuế TNCN'
+  const label = STATUTORY_LABEL[kind] || kind
   try {
     const res = await callMethod('vn_accounting.api.payroll.pay_statutory', {
       salary_sheet: pay.selected,
@@ -175,6 +176,7 @@ export const pr = reactive({
   expenseAccount: '',
   insuranceCompanyRate: 21.5,
   insuranceEmployeeRate: 10.5,
+  kpcdDnRate: 0, // KPCĐ (3382) — phần DN, mặc định 0 (OPT-IN, không trừ lương NV)
   lines: [blankLine()],
   saving: false,
   // Kết quả sau khi ghi sổ — hiện số chứng từ + JE ngay trong modal
@@ -192,19 +194,22 @@ export function lineCalc(l) {
   const base = Number(l.insuranceBase) > 0 ? Number(l.insuranceBase) : gross
   const insCo = round2((base * (Number(pr.insuranceCompanyRate) || 0)) / 100)
   const insEmp = round2((base * (Number(pr.insuranceEmployeeRate) || 0)) / 100)
+  // KPCĐ (3382) = lương đóng BH × tỷ lệ KPCĐ DN — chỉ vào chi phí, KHÔNG trừ net
+  const kpcd = round2((base * (Number(pr.kpcdDnRate) || 0)) / 100)
   const net = round2(gross + allowance - insEmp - (Number(l.pit) || 0) - (Number(l.other) || 0))
-  return { base, insCo, insEmp, net }
+  return { base, insCo, insEmp, kpcd, net }
 }
 
 // Tổng cột chân bảng
 export const prTotals = computed(() => {
-  const t = { gross: 0, allowance: 0, insCo: 0, insEmp: 0, pit: 0, other: 0, net: 0 }
+  const t = { gross: 0, allowance: 0, insCo: 0, insEmp: 0, kpcd: 0, pit: 0, other: 0, net: 0 }
   for (const l of pr.lines) {
     const c = lineCalc(l)
     t.gross += Number(l.gross) || 0
     t.allowance += Number(l.allowance) || 0
     t.insCo += c.insCo
     t.insEmp += c.insEmp
+    t.kpcd += c.kpcd
     t.pit += Number(l.pit) || 0
     t.other += Number(l.other) || 0
     t.net += c.net
@@ -267,6 +272,7 @@ export async function openSalarySheet() {
   pr.month = now.getMonth() + 1
   pr.year = now.getFullYear()
   pr.expenseAccount = ''
+  pr.kpcdDnRate = 0
   pr.lines = [blankLine()]
   pr.defError = ''
   await loadDefaults()
@@ -328,6 +334,7 @@ function buildDoc() {
     salary_expense_account: pr.expenseAccount,
     insurance_company_rate: Number(pr.insuranceCompanyRate) || 0,
     insurance_employee_rate: Number(pr.insuranceEmployeeRate) || 0,
+    kpcd_dn_rate: Number(pr.kpcdDnRate) || 0,
     lines
   }
 }

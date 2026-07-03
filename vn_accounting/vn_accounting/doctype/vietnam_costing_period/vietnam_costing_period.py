@@ -36,6 +36,7 @@ from frappe.utils import flt, getdate
 
 from vn_accounting.api.costing import (
 	BASIS_DIRECT,
+	BASIS_HESO,
 	BASIS_MANUAL,
 	COST_OBJECT_FIELD,
 	allocate_overhead,
@@ -243,12 +244,16 @@ class VietnamCostingPeriod(Document):
 		# vụ/công trình + backward-compat). Tắt → chỉ kết chuyển CP trực tiếp trên 154.
 		active = {}
 		overrides = {}
+		he_so = {}
 		for line in self.lines:
 			agg = objects.get(line.cost_object) or {"opening": 0.0, "period": 0.0}
 			active[line.cost_object] = agg
 			# % nhập tay (đọc TRƯỚC khi writeback ghi đè) — chỉ dùng khi tiêu thức "Nhập tay".
 			if flt(line.ty_le_phan_bo):
 				overrides[line.cost_object] = flt(line.ty_le_phan_bo)
+			# Hệ số phân bổ định mức — chỉ dùng khi tiêu thức "Định mức (hệ số)".
+			if flt(line.he_so_phan_bo):
+				he_so[line.cost_object] = flt(line.he_so_phan_bo)
 		if self.apply_overhead:
 			total_overhead, _by_account = collect_overhead(self.company, self.from_date, self.to_date)
 			allocation = allocate_overhead(
@@ -259,6 +264,7 @@ class VietnamCostingPeriod(Document):
 				total_overhead,
 				self.overhead_basis,
 				overrides,
+				he_so,
 			)
 		else:
 			total_overhead = 0.0
@@ -520,16 +526,40 @@ class VietnamCostingPeriod(Document):
 			frappe.throw(_("Dòng {0}: Không tìm thấy TK kho thành phẩm (155) — cấu hình TK kho cho thành phẩm hoặc bổ sung 155 vào COA.").format(line.idx))
 		return acc
 
+	def _warehouse_155_account(self, warehouse):
+		"""TK của KHO nếu là leaf số hiệu bắt đầu '155', ngược lại None.
+
+		Trên perpetual, Stock Entry post GL vào TK của KHO (Warehouse.account), KHÔNG
+		theo Item Default. Muốn nhập kho thành phẩm ghi Nợ 155 thì kho phải map TK 155.
+		CHỈ ĐỌC master data (không tự set Warehouse.account để tránh side-effect); kho
+		chưa map 155 → trả None → controller fallback JE-only + open_issue hướng dẫn.
+		"""
+		if not warehouse:
+			return None
+		wh_account = frappe.db.get_value("Warehouse", warehouse, "account")
+		if not wh_account:
+			return None
+		acc = frappe.db.get_value(
+			"Account", wh_account, ["account_number", "is_group"], as_dict=True
+		)
+		if not acc or acc.is_group:
+			return None
+		if not (acc.account_number or "").startswith("155"):
+			return None
+		return wh_account
+
 	def _make_finished_goods_entries(self):
 		"""Mỗi dòng "Nhập kho thành phẩm 155": JE Nợ 155 / Có 154 (kế toán, gắn dimension)
-		+ Stock Entry tăng tồn kho (chỉ khi công ty KHÔNG bật perpetual inventory).
+		+ Stock Entry tăng tồn kho CHỈ khi công ty KHÔNG bật perpetual inventory.
 
-		Kế toán LUÔN qua JE Nợ 155 / Có 154 — đúng cho công ty hạch toán kho ĐỊNH KỲ
-		(non-perpetual, phổ biến ở VN; phiếu nhập kho KHÔNG sinh GL). Tồn kho: Stock
-		Entry Material Receipt tăng số lượng thật (non-perpetual → không GL nên không
-		trùng với JE). Công ty BẬT perpetual: phiếu nhập tự hạch toán theo TK kho → BỎ
-		QUA Stock Entry ở đây để tránh trùng GL (tồn kho perpetual của thành phẩm cần
-		cấu hình kho map 155 riêng — để v2). Lưu line.fg_reclass_je (JE) + line.stock_entry.
+		Kế toán LUÔN qua JE Nợ 155 / Có 154 (đúng mọi cấu hình). Tồn kho: công ty
+		non-perpetual → thêm Stock Entry Material Receipt tăng số lượng (phiếu không sinh
+		GL nên không trùng JE). Công ty BẬT perpetual → KHÔNG tạo Stock Entry: (a) phiếu
+		nhập post GL theo TK kho (thường ≠ 155) gây lệch; (b) nếu có Stock Ledger Entry
+		cho TK stock 155 thì ERPNext validate_stock_accounts CHẶN JE Nợ155/Có154. ⇒ trên
+		perpetual chỉ ghi JE Nợ 155 / Có 154 (kế toán đúng), tồn kho perpetual của thành
+		phẩm để v2 (cần luồng Manufacture/kho map 155 chuyên biệt). Lưu line.fg_reclass_je
+		(+ line.stock_entry khi non-perpetual).
 		"""
 		fg_lines = [
 			line
@@ -555,9 +585,7 @@ class VietnamCostingPeriod(Document):
 			je.voucher_type = "Journal Entry"
 			je.company = self.company
 			je.posting_date = self.posting_date
-			je.user_remark = _(
-				"Nhập kho thành phẩm 155 — đối tượng {0}, kỳ {1} – {2} — chứng từ {3}"
-			).format(line.cost_object, self.from_date, self.to_date, self.name)
+			je.user_remark = _("Nhập kho thành phẩm 155 — đối tượng {0}, kỳ {1} – {2} — chứng từ {3}").format(line.cost_object, self.from_date, self.to_date, self.name)
 			je.append("accounts", {"account": fg_account, "debit_in_account_currency": amount, "cost_center": default_cc, COST_OBJECT_FIELD: line.cost_object})
 			je.append("accounts", {"account": self.wip_account, "credit_in_account_currency": amount, "cost_center": default_cc, COST_OBJECT_FIELD: line.cost_object})
 			je.flags.ignore_permissions = True
@@ -566,8 +594,7 @@ class VietnamCostingPeriod(Document):
 			je.submit()
 			line.db_set("fg_reclass_je", je.name)
 
-			# (2) Tồn kho: chỉ khi công ty KHÔNG bật perpetual (non-perpetual → phiếu nhập
-			#     không sinh GL nên không trùng JE trên). Perpetual → bỏ qua (để v2).
+			# (2) Tồn kho: chỉ non-perpetual (phiếu nhập không sinh GL → không trùng JE trên)
 			if not perpetual and line.fg_item and line.fg_warehouse and qty > 0:
 				basic_rate = flt(line.unit_cost) or (flt(amount / qty) if qty else 0.0)
 				item_row = {
@@ -651,6 +678,20 @@ class VietnamCostingPeriod(Document):
 		objects, unassigned = collect_costs_by_object(self.company, self.from_date, self.to_date)
 		default_cogs = get_default_cogs_account(self.company)
 
+		# Đọc TRƯỚC khi rebuild lines: hệ số phân bổ định mức người dùng đã nhập trên từng
+		# đối tượng (tiêu thức "Định mức (hệ số)") + % nhập tay — để collect_costs phân bổ
+		# đúng ngay lần đầu nếu người dùng đã điền, giữ lại khi dựng lại dòng.
+		prev_he_so = {
+			line.cost_object: flt(line.he_so_phan_bo)
+			for line in self.lines
+			if line.cost_object and flt(line.he_so_phan_bo)
+		}
+		prev_ty_le = {
+			line.cost_object: flt(line.ty_le_phan_bo)
+			for line in self.lines
+			if line.cost_object and flt(line.ty_le_phan_bo)
+		}
+
 		# Chỉ giữ đối tượng còn số dư/phát sinh làm tiêu thức phân bổ CP chung.
 		active = {
 			c: objects[c]
@@ -661,13 +702,21 @@ class VietnamCostingPeriod(Document):
 		# CP chung chỉ tính khi BẬT apply_overhead (mặc định tắt — chỉ CP trực tiếp).
 		# Tiêu thức theo overhead_basis; "Nhập tay (%)" khi collect chưa có % người dùng
 		# → gợi ý theo CP trực tiếp cho tới khi người dùng sửa cột Tỷ lệ % rồi Cất lại.
+		# "Định mức (hệ số)" dùng hệ số đã nhập (prev_he_so) nếu có.
 		if self.apply_overhead:
 			total_overhead, _by_account = collect_overhead(self.company, self.from_date, self.to_date)
 			basis = self.overhead_basis or BASIS_DIRECT
 			if basis == BASIS_MANUAL:
 				basis = BASIS_DIRECT
 			allocation = allocate_overhead(
-				self.company, self.from_date, self.to_date, active, total_overhead, basis
+				self.company,
+				self.from_date,
+				self.to_date,
+				active,
+				total_overhead,
+				basis,
+				overrides=prev_ty_le,
+				he_so=prev_he_so,
 			)
 		else:
 			total_overhead = 0.0
@@ -688,6 +737,8 @@ class VietnamCostingPeriod(Document):
 					"period_cost": period,
 					"cp_chung_phan_bo": overhead_alloc,
 					"ty_le_phan_bo": flt(alloc["ty_le"]),
+					# Giữ lại hệ số định mức người dùng đã nhập cho đối tượng này (nếu có)
+					"he_so_phan_bo": flt(prev_he_so.get(cost_object)),
 					"acceptance_value": max(opening + period + overhead_alloc, 0.0),
 					"che_do_ket_chuyen": MODE_COGS,
 					"cogs_account": default_cogs,
@@ -705,6 +756,7 @@ class VietnamCostingPeriod(Document):
 					"period_cost": flt(line.period_cost),
 					"cp_chung_phan_bo": flt(line.cp_chung_phan_bo),
 					"ty_le_phan_bo": flt(line.ty_le_phan_bo),
+					"he_so_phan_bo": flt(line.he_so_phan_bo),
 					"acceptance_value": flt(line.acceptance_value),
 					"che_do_ket_chuyen": line.che_do_ket_chuyen or MODE_COGS,
 					"cogs_account": line.cogs_account,

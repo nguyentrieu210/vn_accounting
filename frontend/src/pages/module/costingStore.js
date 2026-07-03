@@ -50,6 +50,7 @@ export const MODE_FG = 'Nhập kho thành phẩm 155'
 export const BASIS_DIRECT = 'Tỷ lệ chi phí trực tiếp'
 export const BASIS_621 = 'Nguyên vật liệu trực tiếp (621)'
 export const BASIS_622 = 'Nhân công trực tiếp (622)'
+export const BASIS_HESO = 'Định mức (hệ số)'
 export const BASIS_MANUAL = 'Nhập tay (%)'
 
 // ---------------- Danh mục dựng form (get_costing_defaults) ----------------
@@ -143,7 +144,8 @@ export async function previewCosts() {
       opening: Number(r.opening_wip) || 0,
       period: Number(r.period_cost) || 0,
       overhead: Number(r.overhead_alloc) || 0, // CP chung phân bổ (mặc định theo tiêu thức)
-      ratio: Number(r.allocation_ratio) || 0, // tỷ lệ phân bổ % (editable)
+      ratio: Number(r.allocation_ratio) || 0, // tỷ lệ phân bổ % (editable khi Nhập tay)
+      he_so: Number(r.he_so_phan_bo) || 0, // hệ số phân bổ (editable khi Định mức hệ số)
       acceptance: Number(r.suggested_acceptance) || 0,
       mode: MODE_COGS, // chế độ kết chuyển: 632 / 155
       cogs_account: gt.defaultCogsAccount,
@@ -172,13 +174,20 @@ export function reallocateOverhead() {
   const rows = gt.rows
   if (!rows.length) return
   const total = Number(gt.totalOverhead) || 0
-  // Chỉ dùng % nhập tay làm tiêu thức khi tiêu thức = "Nhập tay (%)"; các tiêu thức
-  // 621/622/CP trực tiếp do server tính lại khi Cất (cột % chỉ là hiển thị).
+  // Tiêu thức xem trước phía client:
+  //  - "Nhập tay (%)": theo cột Tỷ lệ % người dùng nhập.
+  //  - "Định mức (hệ số)": theo cột Hệ số người dùng nhập (chỉ phần dương; tổng > 0).
+  // Các tiêu thức 621/622/CP trực tiếp do server tính lại khi Cất (cột chỉ hiển thị).
   const manual = gt.overheadBasis === BASIS_MANUAL
+  const heSoBasis = gt.overheadBasis === BASIS_HESO
   const useOverride = manual && rows.some((r) => Number(r.ratio) > 0 && r._ratioTouched)
+  const heSoSum = rows.reduce((t, r) => t + Math.max(Number(r.he_so) || 0, 0), 0)
+  const useHeSo = heSoBasis && heSoSum > 0
   let ratios
   if (useOverride) {
     ratios = rows.map((r) => Number(r.ratio) || 0)
+  } else if (useHeSo) {
+    ratios = rows.map((r) => Math.max(Number(r.he_so) || 0, 0))
   } else {
     ratios = rows.map((r) => Math.max((Number(r.opening) || 0) + (Number(r.period) || 0), 0))
   }
@@ -268,6 +277,7 @@ function buildDoc() {
       const line = {
         cost_object: r.cost_object,
         ty_le_phan_bo: Number(r.ratio) || 0,
+        he_so_phan_bo: Number(r.he_so) || 0,
         acceptance_value: Number(r.acceptance) || 0,
         che_do_ket_chuyen: r.mode || MODE_COGS
       }

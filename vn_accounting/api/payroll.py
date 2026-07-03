@@ -20,8 +20,10 @@ Ba endpoint GHI cho nghiệp vụ THANH TOÁN bảng lương ĐÃ GHI SỔ (docs
   chặn chi 2 lần.
 - pay_statutory(salary_sheet, paid_from, kind, posting_date, fund): kind='insurance'
   → JE Nợ 3383/3384/3386 (tách quỹ BHXH/BHYT/BHTN) / Có 112 (tổng BH DN+NV);
-  kind='pit' → JE Nợ 3335 / Có 112 (tổng TNCN). fund='bhxh'|'bhyt'|'bhtn' nộp
-  riêng 1 quỹ (không đặt cờ), fund=None nộp tất cả (đặt cờ vn_insurance_paid).
+  kind='pit' → JE Nợ 3335 / Có 112 (tổng TNCN); kind='kpcd' → JE Nợ 3382 / Có 112
+  (tổng KPCĐ phần DN — quỹ công đoàn riêng, cờ vn_kpcd_paid). fund='bhxh'|'bhyt'|'bhtn'
+  nộp riêng 1 quỹ (không đặt cờ), fund=None nộp tất cả (đặt cờ vn_insurance_paid);
+  fund=None với insurance CHỈ gồm 3383/3384/3386, KPCĐ nộp riêng qua kind='kpcd'.
   posting_date tùy chọn (mặc định = posting_date bảng lương). Bỏ qua khi số tiền 0.
 
 Mọi endpoint gọi require_accounting_read ở dòng đầu. Đọc bằng frappe.get_all /
@@ -203,8 +205,9 @@ def get_salary_sheet(name):
 # THANH TOÁN bảng lương đã ghi sổ: chi trả lương + nộp nghĩa vụ (BH / TNCN)
 # ---------------------------------------------------------------------------
 
-#: Loại nghĩa vụ nộp hộ NSNN / cơ quan BHXH — Nợ TK trung gian / Có 112 (tiền).
-_STATUTORY_KINDS = ("insurance", "pit")
+#: Loại nghĩa vụ nộp hộ NSNN / cơ quan BHXH / tổ chức công đoàn — Nợ TK trung gian
+#: / Có 112 (tiền). 'kpcd' = kinh phí công đoàn (Nợ 3382) — quỹ công đoàn riêng.
+_STATUTORY_KINDS = ("insurance", "pit", "kpcd")
 
 
 def _load_submitted_sheet(salary_sheet):
@@ -237,6 +240,7 @@ def _recompute_settlement_amounts(doc):
 		- total_net:       tổng thực lĩnh
 		- total_insurance: tổng BH phải nộp = BH DN + BH NV (Nợ 3383+3384+3386 khi nộp)
 		- fund_bhxh / fund_bhyt / fund_bhtn: tổng từng quỹ (DN + NV) — P2 tách quỹ
+		- total_kpcd:      tổng KPCĐ phần DN (Nợ 3382 khi nộp) — quỹ công đoàn riêng
 		- total_pit:       tổng TNCN đã khấu trừ (Nợ 3335 khi nộp)
 	"""
 	net_by_employee = {}
@@ -245,6 +249,7 @@ def _recompute_settlement_amounts(doc):
 	fund_bhxh = 0.0
 	fund_bhyt = 0.0
 	fund_bhtn = 0.0
+	total_kpcd = 0.0
 	total_pit = 0.0
 	for l in doc.lines:
 		net = flt(l.net_amount, 2)
@@ -259,6 +264,8 @@ def _recompute_settlement_amounts(doc):
 		fund_bhxh = flt(fund_bhxh + flt(l.get("bhxh_amount")), 2)
 		fund_bhyt = flt(fund_bhyt + flt(l.get("bhyt_amount")), 2)
 		fund_bhtn = flt(fund_bhtn + flt(l.get("bhtn_amount")), 2)
+		# KPCĐ (3382) — chỉ phần DN, quỹ công đoàn riêng (không gộp vào total_insurance)
+		total_kpcd = flt(total_kpcd + flt(l.get("kpcd_amount")), 2)
 		total_pit = flt(total_pit + flt(l.pit_amount), 2)
 
 	# Bảng lương CŨ (trước P2, cột quỹ = 0 sau migrate) → tổng quỹ không khớp tổng BH:
@@ -275,6 +282,7 @@ def _recompute_settlement_amounts(doc):
 		"fund_bhxh": fund_bhxh,
 		"fund_bhyt": fund_bhyt,
 		"fund_bhtn": fund_bhtn,
+		"total_kpcd": total_kpcd,
 		"total_pit": total_pit,
 	}
 
@@ -339,6 +347,18 @@ def _resolve_fund_account(company, fund):
 	frappe.throw(_("Quỹ bảo hiểm {0} không hợp lệ.").format(fund))
 
 
+def _resolve_kpcd_account(company):
+	"""Resolve leaf TK 3382 (KPCĐ — kinh phí công đoàn); fallback 338 leaf nếu COA
+	thiếu 3382 — cùng quy tắc controller ghi sổ. Throw tiếng Việt nếu cả 3382/338
+	đều thiếu."""
+	acc = _leaf_account(company, "3382", "338")
+	if not acc:
+		frappe.throw(
+			_("Chưa có tài khoản 3382 (KPCĐ) hoặc 338 chi tiết cho công ty {0}.").format(company)
+		)
+	return acc
+
+
 def _default_cost_center(company):
 	"""Cost center mặc định của company (để gắn lên dòng JE — không bắt buộc với TK
 	111/112/334/338/3335 nhưng gắn cho nhất quán). None nếu company chưa có."""
@@ -363,9 +383,10 @@ def get_salary_settlement_status(salary_sheet):
 			salary_sheet, company, month, year, posting_date,
 			total_net:        <tổng thực lĩnh>,       # Nợ 334 khi chi lương
 			total_insurance:  <tổng BH DN + BH NV>,   # Nợ 338 khi nộp bảo hiểm
+			total_kpcd:       <tổng KPCĐ phần DN>,    # Nợ 3382 khi nộp KPCĐ (quỹ riêng)
 			total_pit:        <tổng TNCN>,            # Nợ 3335 khi nộp TNCN
-			salary_paid, insurance_paid, pit_paid: <bool>,   # đã chi từng khoản chưa
-			salary_je, insurance_je, pit_je:       <name|None>,  # JE đã tạo
+			salary_paid, insurance_paid, kpcd_paid, pit_paid: <bool>,  # đã chi từng khoản chưa
+			salary_je, insurance_je, kpcd_je, pit_je: <name|None>,     # JE đã tạo
 			cash_accounts:    [{name, account_number, account_name}],  # 111/112 leaf
 			default_paid_from: <name|None>,          # 112 rồi 111
 		}
@@ -389,12 +410,16 @@ def get_salary_settlement_status(salary_sheet):
 		"fund_bhxh": flt(amt["fund_bhxh"]),
 		"fund_bhyt": flt(amt["fund_bhyt"]),
 		"fund_bhtn": flt(amt["fund_bhtn"]),
+		# KPCĐ (3382) — quỹ công đoàn riêng, nộp qua kind='kpcd' (không lẫn với BH)
+		"total_kpcd": flt(amt["total_kpcd"]),
 		"total_pit": flt(amt["total_pit"]),
 		"salary_paid": bool(cint(doc.get("vn_salary_paid"))),
 		"insurance_paid": bool(cint(doc.get("vn_insurance_paid"))),
+		"kpcd_paid": bool(cint(doc.get("vn_kpcd_paid"))),
 		"pit_paid": bool(cint(doc.get("vn_pit_paid"))),
 		"salary_je": doc.get("vn_salary_je") or None,
 		"insurance_je": doc.get("vn_insurance_je") or None,
+		"kpcd_je": doc.get("vn_kpcd_je") or None,
 		"pit_je": doc.get("vn_pit_je") or None,
 		"cash_accounts": cash_accounts,
 		"default_paid_from": default_paid_from,
@@ -477,14 +502,17 @@ def pay_salary(salary_sheet, paid_from=None, posting_date=None):
 
 @frappe.whitelist()
 def pay_statutory(salary_sheet, paid_from=None, kind="insurance", posting_date=None, fund=None):
-	"""Nộp nghĩa vụ khấu trừ trên bảng lương đã ghi sổ — bảo hiểm hoặc thuế TNCN.
+	"""Nộp nghĩa vụ khấu trừ trên bảng lương đã ghi sổ — bảo hiểm, thuế TNCN hoặc KPCĐ.
 
 	kind='insurance': Nợ 3383/3384/3386 (từng quỹ, tổng BH DN + BH NV) / Có <paid_from 112|111>.
 	kind='pit':       Nợ 3335 (tổng TNCN)                              / Có <paid_from 112|111>.
+	kind='kpcd':      Nợ 3382 (tổng KPCĐ phần DN)                       / Có <paid_from 112|111>.
+	                  KPCĐ nộp RIÊNG (quỹ công đoàn khác cơ quan BHXH) — fund bỏ qua với kpcd.
 
 	P2 tách quỹ (chỉ kind='insurance'):
 	- fund=None (mặc định): nộp TẤT CẢ quỹ — 1 JE nhiều dòng Nợ 3383 + Nợ 3384 + Nợ 3386
 	  / Có tiền = tổng bảo hiểm. Đánh dấu vn_insurance_paid=1 + link JE, chặn nộp 2 lần.
+	  fund=None với insurance KHÔNG gồm KPCĐ (KPCĐ nộp qua kind='kpcd' riêng).
 	- fund='bhxh'|'bhyt'|'bhtn': nộp RIÊNG 1 quỹ — Nợ TK quỹ đó / Có tiền = số quỹ đó.
 	  KHÔNG đặt cờ vn_insurance_paid (vẫn còn quỹ khác) và KHÔNG ghi đè vn_insurance_je.
 	  (open_issue: chưa có cờ per-quỹ nên nộp riêng lặp lại không bị chặn — dùng thận trọng.)
@@ -495,13 +523,15 @@ def pay_statutory(salary_sheet, paid_from=None, kind="insurance", posting_date=N
 	"""
 	if kind not in _STATUTORY_KINDS:
 		frappe.throw(
-			_("Loại nghĩa vụ {0} không hợp lệ — chỉ 'insurance' (bảo hiểm) hoặc 'pit' (TNCN).").format(
-				kind
-			)
+			_(
+				"Loại nghĩa vụ {0} không hợp lệ — chỉ 'insurance' (bảo hiểm), 'pit' (TNCN) hoặc 'kpcd' (kinh phí công đoàn)."
+			).format(kind)
 		)
 	doc = _load_submitted_sheet(salary_sheet)
 
 	is_insurance = kind == "insurance"
+	is_kpcd = kind == "kpcd"
+	# fund (tách quỹ) chỉ áp dụng cho bảo hiểm; pit / kpcd luôn nộp trọn gói.
 	fund = (fund or None) if is_insurance else None
 	if fund is not None and fund not in _FUND_KEYS:
 		frappe.throw(
@@ -510,9 +540,12 @@ def pay_statutory(salary_sheet, paid_from=None, kind="insurance", posting_date=N
 			)
 		)
 
-	paid_field = "vn_insurance_paid" if is_insurance else "vn_pit_paid"
-	je_field = "vn_insurance_je" if is_insurance else "vn_pit_je"
-	label = _("bảo hiểm") if is_insurance else _("thuế TNCN")
+	if is_insurance:
+		paid_field, je_field, label = "vn_insurance_paid", "vn_insurance_je", _("bảo hiểm")
+	elif is_kpcd:
+		paid_field, je_field, label = "vn_kpcd_paid", "vn_kpcd_je", _("kinh phí công đoàn")
+	else:
+		paid_field, je_field, label = "vn_pit_paid", "vn_pit_je", _("thuế TNCN")
 	# Nộp riêng 1 quỹ = thanh toán từng phần → không đặt/không kiểm cờ tổng.
 	mark_paid = fund is None
 
@@ -524,7 +557,9 @@ def pay_statutory(salary_sheet, paid_from=None, kind="insurance", posting_date=N
 		)
 
 	amt = _recompute_settlement_amounts(doc)
-	if not is_insurance:
+	if is_kpcd:
+		amount = flt(amt["total_kpcd"])
+	elif not is_insurance:
 		amount = flt(amt["total_pit"])
 	elif fund is None:
 		amount = flt(amt["total_insurance"])
@@ -538,9 +573,11 @@ def pay_statutory(salary_sheet, paid_from=None, kind="insurance", posting_date=N
 			doc.db_set(paid_field, 1)
 		return {"journal_entry": None, "amount": 0.0, "kind": kind, "fund": fund}
 
-	# TK Nợ: PIT = 3335; bảo hiểm all = 3 quỹ (nhiều dòng); bảo hiểm 1 quỹ = TK quỹ đó.
+	# TK Nợ: PIT = 3335; KPCĐ = 3382; bảo hiểm all = 3 quỹ (nhiều dòng); bảo hiểm 1 quỹ = TK quỹ đó.
 	debit_rows = []  # [(account, amount, remark_suffix)]
-	if not is_insurance:
+	if is_kpcd:
+		debit_rows.append((_resolve_kpcd_account(doc.company), amount, ""))
+	elif not is_insurance:
 		payable = _leaf_account(doc.company, "3335")
 		if not payable:
 			frappe.throw(

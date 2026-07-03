@@ -18,6 +18,7 @@
   "bhxh_amount",
   "bhyt_amount",
   "bhtn_amount",
+  "kpcd_amount",
   "pit_amount",
   "other_deduction",
   "net_amount"
@@ -101,6 +102,14 @@
    "read_only": 1,
    "no_copy": 1,
    "description": "Tổng BHTN quỹ 3386 phần DN + phần NV — server tự tính khi Cất."
+  },
+  {
+   "fieldname": "kpcd_amount",
+   "fieldtype": "Currency",
+   "label": "KPCĐ (DN đóng)",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Kinh phí công đoàn quỹ 3382 phần DN = lương đóng BH × tỷ lệ KPCĐ — server tự tính khi Cất. Không trừ vào thực lĩnh NV."
   },
   {
    "fieldname": "pit_amount",

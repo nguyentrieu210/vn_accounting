@@ -81,8 +81,8 @@ const roCell =
         </div>
 
         <template v-else>
-          <!-- Kỳ lương · ngày hạch toán · TK chi phí · tỷ lệ BH -->
-          <div style="display:grid;grid-template-columns:110px 110px 150px 1fr 150px 150px;gap:12px;margin-bottom:14px">
+          <!-- Kỳ lương · ngày hạch toán · TK chi phí · tỷ lệ BH · KPCĐ -->
+          <div style="display:grid;grid-template-columns:100px 90px 140px 1fr 130px 130px 130px;gap:12px;margin-bottom:14px">
             <label style="display:block">
               <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">Tháng lương</span>
               <select v-model.number="pr.month" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-family:inherit;outline:none">
@@ -112,6 +112,10 @@ const roCell =
             <label style="display:block">
               <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">BH trừ lương NV (%)</span>
               <input v-model.number="pr.insuranceEmployeeRate" type="number" min="0" max="100" step="any" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-family:inherit;outline:none;text-align:right">
+            </label>
+            <label style="display:block">
+              <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px" title="Kinh phí công đoàn (TK 3382) — phần DN chịu, cộng thêm vào chi phí lương. Người lao động không đóng. Mặc định 0.">KPCĐ (%) — DN</span>
+              <input v-model.number="pr.kpcdDnRate" type="number" min="0" max="100" step="any" title="Bỏ trống / 0 = không tính KPCĐ. Theo luật 2% trên lương đóng BH." style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-family:inherit;outline:none;text-align:right">
             </label>
           </div>
 
@@ -174,8 +178,9 @@ const roCell =
               <button @click="addLine" class="h-bd" style="display:flex;align-items:center;gap:6px;height:28px;padding:0 11px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12px;font-weight:500;cursor:pointer">
                 <svg viewBox="0 0 20 20" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"></path></svg>Thêm dòng
               </button>
+              <span v-if="Number(pr.kpcdDnRate) > 0" style="font-size:11.5px;color:var(--muted)">KPCĐ (3382, phần DN): <b style="font-variant-numeric:tabular-nums">{{ fmt(prTotals.kpcd) }}</b></span>
               <span style="flex:1"></span>
-              <span style="font-size:11.5px;color:var(--faint)">Ghi sổ: Nợ TK chi phí (lương + phụ cấp + BH DN) / Có 334 từng NV · Có 3383/3384/3386 · Có 3335 (TNCN)</span>
+              <span style="font-size:11.5px;color:var(--faint)">Ghi sổ: Nợ TK chi phí (lương + phụ cấp + BH DN{{ Number(pr.kpcdDnRate) > 0 ? ' + KPCĐ' : '' }}) / Có 334 từng NV · Có 3383/3384/3386{{ Number(pr.kpcdDnRate) > 0 ? ' · Có 3382 (KPCĐ)' : '' }} · Có 3335 (TNCN)</span>
             </div>
           </div>
         </template>

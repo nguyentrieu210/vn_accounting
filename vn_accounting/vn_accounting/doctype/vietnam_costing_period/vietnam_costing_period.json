@@ -96,10 +96,10 @@
    "fieldname": "overhead_basis",
    "fieldtype": "Select",
    "label": "Tiêu thức phân bổ CP chung",
-   "options": "Tỷ lệ chi phí trực tiếp\nNguyên vật liệu trực tiếp (621)\nNhân công trực tiếp (622)\nNhập tay (%)",
+   "options": "Tỷ lệ chi phí trực tiếp\nNguyên vật liệu trực tiếp (621)\nNhân công trực tiếp (622)\nĐịnh mức (hệ số)\nNhập tay (%)",
    "default": "Tỷ lệ chi phí trực tiếp",
    "depends_on": "apply_overhead",
-   "description": "Tiêu thức phân bổ chi phí SX chung 627 về các đối tượng khi BẬT phân bổ. Tỷ lệ chi phí trực tiếp = theo tổng CP trên 154 từng đối tượng; NVL trực tiếp (621) / Nhân công trực tiếp (622) = theo tổng Nợ − Có TK 621*/622* của từng đối tượng trong kỳ; Nhập tay (%) = theo cột Tỷ lệ % người dùng nhập trên từng dòng."
+   "description": "Tiêu thức phân bổ chi phí SX chung 627 về các đối tượng khi BẬT phân bổ. Tỷ lệ chi phí trực tiếp = theo tổng CP trên 154 từng đối tượng; NVL trực tiếp (621) / Nhân công trực tiếp (622) = theo tổng Nợ − Có TK 621*/622* của từng đối tượng trong kỳ; Định mức (hệ số) = theo cột Hệ số người dùng nhập trên từng dòng (tổng > 0); Nhập tay (%) = theo cột Tỷ lệ % người dùng nhập trên từng dòng."
   },
   {
    "fieldname": "section_break_lines",

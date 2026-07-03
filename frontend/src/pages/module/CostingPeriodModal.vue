@@ -18,6 +18,7 @@ import {
   BASIS_DIRECT,
   BASIS_621,
   BASIS_622,
+  BASIS_HESO,
   BASIS_MANUAL
 } from './costingStore.js'
 
@@ -46,6 +47,11 @@ const wipNew = (r) => (Number(r.opening) || 0) + (Number(r.period) || 0) + (Numb
 // User sửa tỷ lệ % → đánh dấu đã chạm rồi phân bổ lại toàn bảng
 function onRatioInput(r) {
   r._ratioTouched = true
+  reallocateOverhead()
+}
+
+// User sửa Hệ số phân bổ (tiêu thức Định mức) → phân bổ lại CP chung theo hệ số
+function onHeSoInput() {
   reallocateOverhead()
 }
 
@@ -125,9 +131,10 @@ async function onSave(alsoSubmit) {
               <option :value="BASIS_DIRECT">{{ BASIS_DIRECT }}</option>
               <option :value="BASIS_621">{{ BASIS_621 }}</option>
               <option :value="BASIS_622">{{ BASIS_622 }}</option>
+              <option :value="BASIS_HESO">{{ BASIS_HESO }}</option>
               <option :value="BASIS_MANUAL">{{ BASIS_MANUAL }}</option>
             </select>
-            <span style="font-size:11px;color:var(--faint);line-height:1.5">{{ gt.overheadBasis === BASIS_MANUAL ? 'Nhập tỷ lệ % trên từng dòng (tổng nên = 100%).' : (gt.overheadBasis === BASIS_621 || gt.overheadBasis === BASIS_622 ? 'Phân bổ theo tổng phát sinh TK tiêu thức của từng đối tượng trong kỳ.' : 'Phân bổ theo tổng CP trực tiếp trên 154 của từng đối tượng.') }}</span>
+            <span style="font-size:11px;color:var(--faint);line-height:1.5">{{ gt.overheadBasis === BASIS_MANUAL ? 'Nhập tỷ lệ % trên từng dòng (tổng nên = 100%).' : (gt.overheadBasis === BASIS_HESO ? 'Nhập hệ số phân bổ trên từng dòng — CP chung chia theo tỷ trọng hệ số (tổng > 0).' : (gt.overheadBasis === BASIS_621 || gt.overheadBasis === BASIS_622 ? 'Phân bổ theo tổng phát sinh TK tiêu thức của từng đối tượng trong kỳ.' : 'Phân bổ theo tổng CP trực tiếp trên 154 của từng đối tượng.')) }}</span>
           </div>
 
           <!-- Lỗi tập hợp -->
@@ -168,7 +175,8 @@ async function onSave(alsoSubmit) {
                     <th style="background:var(--surface2);padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;font-size:11px;font-weight:600;color:var(--muted)">Đối tượng THCP</th>
                     <th style="background:var(--surface2);padding:8px 8px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:110px">Dở dang đầu kỳ</th>
                     <th style="background:var(--surface2);padding:8px 8px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:110px">Tập hợp trong kỳ</th>
-                    <th v-if="gt.applyOverhead" style="background:var(--surface2);padding:8px 6px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:78px">Tỷ lệ %</th>
+                    <th v-if="gt.applyOverhead && gt.overheadBasis !== BASIS_HESO" style="background:var(--surface2);padding:8px 6px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:78px">Tỷ lệ %</th>
+                    <th v-if="gt.applyOverhead && gt.overheadBasis === BASIS_HESO" style="background:var(--surface2);padding:8px 6px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:78px">Hệ số</th>
                     <th v-if="gt.applyOverhead" style="background:var(--surface2);padding:8px 8px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:110px">CP chung phân bổ</th>
                     <th style="background:var(--surface2);padding:8px 8px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:120px">Dở dang mới</th>
                     <th style="background:var(--surface2);padding:8px 8px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:130px">Kết chuyển kỳ này</th>
@@ -184,9 +192,12 @@ async function onSave(alsoSubmit) {
                       </td>
                       <td style="padding:6px 8px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)">{{ fmt(r.opening) }}</td>
                       <td style="padding:6px 8px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;font-weight:600">{{ fmt(r.period) }}</td>
-                      <td v-if="gt.applyOverhead" style="padding:6px 6px;border-bottom:1px solid var(--border);text-align:right">
+                      <td v-if="gt.applyOverhead && gt.overheadBasis !== BASIS_HESO" style="padding:6px 6px;border-bottom:1px solid var(--border);text-align:right">
                         <input v-if="gt.overheadBasis === BASIS_MANUAL" v-model.number="r.ratio" @input="onRatioInput(r)" type="number" min="0" step="any" style="width:60px;height:28px;padding:0 4px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;font-family:inherit;outline:none;text-align:right">
                         <span v-else style="font-variant-numeric:tabular-nums;color:var(--muted)" title="Tỷ lệ tự tính theo tiêu thức — sửa được khi chọn tiêu thức Nhập tay (%)">{{ fmt(r.ratio) }}</span>
+                      </td>
+                      <td v-if="gt.applyOverhead && gt.overheadBasis === BASIS_HESO" style="padding:6px 6px;border-bottom:1px solid var(--border);text-align:right">
+                        <input v-model.number="r.he_so" @input="onHeSoInput" type="number" min="0" step="any" title="Hệ số phân bổ định mức — CP chung 627 chia theo tỷ trọng hệ số (tổng > 0)" style="width:60px;height:28px;padding:0 4px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;font-family:inherit;outline:none;text-align:right">
                       </td>
                       <td v-if="gt.applyOverhead" style="padding:6px 8px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;color:var(--primary)">{{ fmt(r.overhead) }}</td>
                       <td style="padding:6px 8px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;font-weight:600">{{ fmt(wipNew(r)) }}</td>

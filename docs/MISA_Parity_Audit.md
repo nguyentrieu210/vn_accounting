@@ -470,3 +470,5 @@
 - **Batch 7** (commit 5c5b1b2): Màn Kiểm kê kho (Stock Reconciliation) — so tồn sổ vs thực tế, ghi sổ sinh bút toán điều chỉnh chênh lệch thừa/thiếu (TK 1381/632). Verify Bin cập nhật đúng.
 - **Batch 8** (commit fd6b3f8): 3 report — Sổ nhật ký thu tiền (S03a1), chi tiền (S03a2), Sổ chi tiết bán hàng (S02-DN). Verify chạy thật.
 - **Batch 9** (commit 697e757): Lọc báo cáo công nợ theo 1 Khách hàng/NCC (needsParty dropdown trong ReportViewer). Verify bench + SPA.
+- **Batch 10** (commit 0b81b76): Thông tin công ty (Thiết lập) — thêm Điện thoại/Email/Website/Lĩnh vực. Verify save+reload.
+- **Batch 11** (commit 065ae88): Số dư ban đầu — nhập tồn kho đầu kỳ (Stock Reconciliation Opening, TK đối ứng 3388 Asset/Liability) + định tuyến TSCĐ đầu kỳ sang module TSCĐ. Verify cân đối Nợ=Có 8tr.

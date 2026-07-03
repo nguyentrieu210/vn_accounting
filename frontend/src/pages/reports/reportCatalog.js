@@ -11,8 +11,8 @@ export const REPORT_GROUPS = [
   {
     name: 'Tiền mặt, tiền gửi',
     items: [
-      { code: 'S03a1-DN', name: 'Sổ nhật ký thu tiền' },
-      { code: 'S03a2-DN', name: 'Sổ nhật ký chi tiền' },
+      { code: 'S03a1-DN', name: 'Sổ nhật ký thu tiền', report: 'So Nhat Ky Thu Tien' },
+      { code: 'S03a2-DN', name: 'Sổ nhật ký chi tiền', report: 'So Nhat Ky Chi Tien' },
       // So Quy Tien Mat.js: filter account reqd, get_query account_number like '111%'
       { code: 'S07-DN', name: 'Sổ quỹ tiền mặt', report: 'So Quy Tien Mat', needsAccount: true, accountNumberLike: '111%' },
       // So Quy Tien Gui Ngan Hang.js: account reqd (TK 112%), + from/to
@@ -64,6 +64,7 @@ export const REPORT_GROUPS = [
     items: [
       // So Chi Tiet Vat Tu Hang Hoa: item_code reqd (+ warehouse tùy chọn)
       { code: 'S10-DN', name: 'Sổ chi tiết vật tư hàng hóa', report: 'So Chi Tiet Vat Tu Hang Hoa', needsItem: true },
+      { code: 'S02-DN', name: 'Sổ chi tiết bán hàng', report: 'So Chi Tiet Ban Hang' },
       { code: 'S12-DN', name: 'Thẻ kho' },
       { code: 'THTK', name: 'Tổng hợp tồn kho (Nhập - Xuất - Tồn)', report: 'Tong Hop Ton Kho' },
       { code: 'BKHD-BR', name: 'Bảng kê hóa đơn hàng hóa bán ra', report: 'Bang Ke Hoa Don Hang Hoa Ban Ra' },

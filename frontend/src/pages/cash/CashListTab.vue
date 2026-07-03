@@ -33,6 +33,8 @@ import {
 import { toast } from '../../api'
 import PayByInvoiceModal from '../cash-form/PayByInvoiceModal.vue'
 import { openPayByInvoice } from '../cash-form/payByInvoiceStore.js'
+import AdvanceSettleModal from '../cash-form/AdvanceSettleModal.vue'
+import { openSettle } from '../cash-form/advanceSettleStore.js'
 
 const router = useRouter()
 
@@ -40,6 +42,11 @@ const router = useRouter()
 function payByInvoice() {
   state.menuOpen = null
   openPayByInvoice('Supplier')
+}
+// Quyết toán tạm ứng nhân viên: Nợ chi phí (627/641/642) / Có 141 (party Employee)
+function settleAdvance() {
+  state.menuOpen = null
+  openSettle()
 }
 
 // ---------------- 3 thẻ chỉ số (WIRE THẬT: aggregate server theo kỳ + số dư TK 111) ----------------
@@ -250,6 +257,7 @@ const delta = computed(() => (totThu.value - totChi.value >= 0 ? '+' : '') + fmt
             <button v-for="i in chiTypes" :key="i" class="h-s2" @click="pickType('pc', i)" style="display:block;width:100%;padding:7px 10px;border:none;border-radius:6px;background:transparent;cursor:pointer;font-size:12.5px;color:var(--text);text-align:left">{{ i }}</button>
             <div style="border-top:1px solid var(--border);margin:4px 2px"></div>
             <button class="h-s2" @click="payByInvoice" style="display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border:none;border-radius:6px;background:transparent;cursor:pointer;font-size:12.5px;color:var(--text);text-align:left;font-weight:500"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="var(--primary)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h12v10H4zM4 9h12M8 13h4"></path></svg>Trả tiền theo hóa đơn…</button>
+            <button class="h-s2" @click="settleAdvance" style="display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border:none;border-radius:6px;background:transparent;cursor:pointer;font-size:12.5px;color:var(--text);text-align:left;font-weight:500"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="var(--primary)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5a3 3 0 100 6 3 3 0 000-6zM4 16c0-2.7 2.7-4.5 6-4.5s6 1.8 6 4.5"></path></svg>Quyết toán tạm ứng nhân viên…</button>
             <button class="h-s2" @click="importExcel" style="display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border:none;border-radius:6px;background:transparent;cursor:pointer;font-size:12.5px;color:var(--text);text-align:left;font-weight:500"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="var(--success)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h9l3 3v11H4zM7.5 9.5l5 5M12.5 9.5l-5 5"></path></svg>Nhập từ Excel…</button>
           </div>
         </div>
@@ -376,6 +384,7 @@ const delta = computed(() => (totThu.value - totChi.value >= 0 ? '+' : '') + fmt
       </div>
     </div>
     <PayByInvoiceModal @saved="refreshAll" />
+    <AdvanceSettleModal @saved="refreshAll" />
   </div>
 </template>
 

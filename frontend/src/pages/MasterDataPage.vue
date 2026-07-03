@@ -19,7 +19,7 @@ const TYPES = {
     doctype: 'Customer',
     partyType: 'Customer',
     hasAddress: true,
-    fields: ['name', 'customer_name', 'tax_id', 'mobile_no', 'disabled'],
+    fields: ['name', 'customer_name', 'tax_id', 'mobile_no', 'vn_is_internal_party', 'disabled'],
     cols: [
       { label: 'Mã' },
       { label: 'Tên khách hàng' },
@@ -28,7 +28,7 @@ const TYPES = {
       { label: 'Công nợ hiện tại', align: 'right' },
       { label: 'Trạng thái' }
     ],
-    labels: { name: 'Tên khách hàng', f1: 'Mã số thuế', f2: 'Điện thoại', addr: 'Địa chỉ', g1: 'TK công nợ', g2: 'Hạn nợ mặc định' },
+    labels: { name: 'Tên khách hàng', f1: 'Mã số thuế', f2: 'Điện thoại', addr: 'Địa chỉ', g1: 'TK công nợ', g2: 'Hạn nợ mặc định', internal: 'Là đối tượng nội bộ (loại trừ khi hợp nhất BCTC)' },
     defaults: { tk: '131', han: '30 ngày' },
     foot: { label: 'Công nợ hiện tại', link: 'Xem sổ chi tiết công nợ →' },
     stOn: 'Đang giao dịch',
@@ -39,11 +39,12 @@ const TYPES = {
       mst: r.tax_id || '',
       phone: r.mobile_no || '',
       addr: '',
+      internal: !!r.vn_is_internal_party,
       congno: '—', // gán từ get_party_balances thật sau khi map
       active: !r.disabled
     }),
-    buildDoc: (m) => ({ doctype: 'Customer', customer_name: m.name, tax_id: m.mst || undefined, mobile_no: m.phone || undefined, customer_type: 'Company' }),
-    buildUpdate: (m) => ({ customer_name: m.name, tax_id: m.mst, mobile_no: m.phone })
+    buildDoc: (m) => ({ doctype: 'Customer', customer_name: m.name, tax_id: m.mst || undefined, mobile_no: m.phone || undefined, customer_type: 'Company', vn_is_internal_party: m.internal ? 1 : 0 }),
+    buildUpdate: (m) => ({ customer_name: m.name, tax_id: m.mst, mobile_no: m.phone, vn_is_internal_party: m.internal ? 1 : 0 })
   },
   nhacungcap: {
     key: 'nhacungcap',
@@ -52,7 +53,7 @@ const TYPES = {
     doctype: 'Supplier',
     partyType: 'Supplier',
     hasAddress: true,
-    fields: ['name', 'supplier_name', 'tax_id', 'mobile_no', 'disabled'],
+    fields: ['name', 'supplier_name', 'tax_id', 'mobile_no', 'vn_is_internal_party', 'disabled'],
     cols: [
       { label: 'Mã' },
       { label: 'Tên nhà cung cấp' },
@@ -61,7 +62,7 @@ const TYPES = {
       { label: 'Công nợ hiện tại', align: 'right' },
       { label: 'Trạng thái' }
     ],
-    labels: { name: 'Tên nhà cung cấp', f1: 'Mã số thuế', f2: 'Điện thoại', addr: 'Địa chỉ', g1: 'TK công nợ', g2: 'Hạn nợ mặc định' },
+    labels: { name: 'Tên nhà cung cấp', f1: 'Mã số thuế', f2: 'Điện thoại', addr: 'Địa chỉ', g1: 'TK công nợ', g2: 'Hạn nợ mặc định', internal: 'Là đối tượng nội bộ (loại trừ khi hợp nhất BCTC)' },
     defaults: { tk: '331', han: '30 ngày' },
     foot: { label: 'Công nợ hiện tại', link: 'Xem sổ chi tiết công nợ →' },
     stOn: 'Đang giao dịch',
@@ -72,11 +73,12 @@ const TYPES = {
       mst: r.tax_id || '',
       phone: r.mobile_no || '',
       addr: '',
+      internal: !!r.vn_is_internal_party,
       congno: '—', // gán từ get_party_balances thật sau khi map
       active: !r.disabled
     }),
-    buildDoc: (m) => ({ doctype: 'Supplier', supplier_name: m.name, tax_id: m.mst || undefined, mobile_no: m.phone || undefined }),
-    buildUpdate: (m) => ({ supplier_name: m.name, tax_id: m.mst, mobile_no: m.phone })
+    buildDoc: (m) => ({ doctype: 'Supplier', supplier_name: m.name, tax_id: m.mst || undefined, mobile_no: m.phone || undefined, vn_is_internal_party: m.internal ? 1 : 0 }),
+    buildUpdate: (m) => ({ supplier_name: m.name, tax_id: m.mst, mobile_no: m.phone, vn_is_internal_party: m.internal ? 1 : 0 })
   },
   hanghoa: {
     key: 'hanghoa',
@@ -84,7 +86,7 @@ const TYPES = {
     addLabel: 'Thêm hàng hóa',
     doctype: 'Item',
     hasAddress: false,
-    fields: ['name', 'item_name', 'item_group', 'stock_uom', 'description', 'disabled'],
+    fields: ['name', 'item_name', 'item_group', 'stock_uom', 'vn_item_nature', 'description', 'disabled'],
     cols: [
       { label: 'Mã' },
       { label: 'Tên hàng hóa, dịch vụ' },
@@ -93,7 +95,7 @@ const TYPES = {
       { label: 'Tồn kho hiện tại', align: 'right' },
       { label: 'Trạng thái' }
     ],
-    labels: { name: 'Tên hàng hóa, dịch vụ', f1: 'Nhóm hàng', f2: 'Đơn vị tính', addr: 'Mô tả', g1: 'TK kho', g2: 'Thuế suất GTGT' },
+    labels: { name: 'Tên hàng hóa, dịch vụ', f1: 'Nhóm hàng', f2: 'Đơn vị tính', addr: 'Mô tả', g1: 'TK kho', g2: 'Thuế suất GTGT', natureLabel: 'Tính chất', natureOptions: ['Hàng hóa', 'Dịch vụ', 'Nguyên vật liệu', 'Thành phẩm', 'Công cụ dụng cụ'] },
     defaults: { tk: '156', han: '10%' },
     foot: { label: 'Tồn kho hiện tại', link: 'Xem sổ chi tiết tồn kho →' },
     stOn: 'Đang sử dụng',
@@ -104,11 +106,12 @@ const TYPES = {
       mst: r.item_group || '',
       phone: r.stock_uom || '',
       addr: r.description || '',
+      nature: r.vn_item_nature || '',
       congno: '—', // gán từ tồn kho thật (Bin.actual_qty) sau khi map
       active: !r.disabled
     }),
-    buildDoc: (m) => ({ doctype: 'Item', item_code: m.name, item_name: m.name, item_group: m.mst || 'All Item Groups', stock_uom: m.phone || 'Nos', description: m.addr || undefined }),
-    buildUpdate: (m) => ({ item_name: m.name, item_group: m.mst, stock_uom: m.phone, description: m.addr })
+    buildDoc: (m) => ({ doctype: 'Item', item_code: m.name, item_name: m.name, item_group: m.mst || 'All Item Groups', stock_uom: m.phone || 'Nos', vn_item_nature: m.nature || undefined, description: m.addr || undefined }),
+    buildUpdate: (m) => ({ item_name: m.name, item_group: m.mst, stock_uom: m.phone, vn_item_nature: m.nature || '', description: m.addr })
   }
 }
 const NAME_TO_KEY = { 'Khách hàng': 'khachhang', 'Nhà cung cấp': 'nhacungcap', 'Hàng hóa, dịch vụ': 'hanghoa' }
@@ -136,7 +139,8 @@ const panel = reactive({
   mode: 'edit', // 'edit' | 'new'
   code: '',
   addressName: '', // Address doc gắn với KH/NCC đang mở (rỗng = chưa có)
-  model: { name: '', mst: '', phone: '', addr: '', tk: '', han: '', congno: '—' }
+  // nature: Tính chất (Item) · internal: cờ đối tượng nội bộ (KH/NCC)
+  model: { name: '', mst: '', phone: '', addr: '', tk: '', han: '', congno: '—', nature: '', internal: false }
 })
 
 function closePanel() {
@@ -156,6 +160,8 @@ async function selectRow(r) {
   panel.model.tk = t.defaults.tk
   panel.model.han = t.defaults.han
   panel.model.congno = r.congno
+  panel.model.nature = r.nature || ''
+  panel.model.internal = !!r.internal
   panel.addressName = ''
   panel.on = true
   // Địa chỉ thật: doctype Address liên kết qua Dynamic Link (KH/NCC)
@@ -190,6 +196,8 @@ function openAdd() {
   panel.model.tk = t.defaults.tk
   panel.model.han = t.defaults.han
   panel.model.congno = '—'
+  panel.model.nature = ''
+  panel.model.internal = false
   panel.addressName = ''
   panel.on = true
 }

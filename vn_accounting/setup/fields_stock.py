@@ -30,8 +30,38 @@ STOCK_VOUCHER_TYPE_OPTIONS = "\n".join(
 )
 
 
+# Tính chất mặt hàng (MISA AMIS: Hàng hóa/Dịch vụ/NVL/Thành phẩm/CCDC) — quyết định
+# TK kho ngầm định (156/—/152/155/153) và cách hạch toán; ERPNext không có sẵn khái niệm này.
+ITEM_NATURE_OPTIONS = "\n".join(
+	[
+		"",
+		"Hàng hóa",
+		"Dịch vụ",
+		"Nguyên vật liệu",
+		"Thành phẩm",
+		"Công cụ dụng cụ",
+	]
+)
+
+
 def get_custom_fields():
 	return {
+		"Item": [
+			{
+				"fieldname": "vn_item_nature",
+				"fieldtype": "Select",
+				"label": "Tính chất",
+				"insert_after": "item_group",
+				"options": ITEM_NATURE_OPTIONS,
+				"in_standard_filter": 1,
+				"in_list_view": 1,
+				"description": (
+					"Tính chất mặt hàng theo MISA AMIS: Hàng hóa (156) / Dịch vụ / "
+					"Nguyên vật liệu (152) / Thành phẩm (155) / Công cụ dụng cụ (153). "
+					"Dùng để lọc danh mục và gợi ý TK kho khi lập chứng từ."
+				),
+			},
+		],
 		"Stock Entry": [
 			{
 				"fieldname": "vn_stock_voucher_type",

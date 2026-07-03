@@ -30,6 +30,18 @@ const emit = defineEmits(['close', 'save'])
         <div><label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">{{ labels.g1 }}</label><input v-model="model.tk" class="fi" style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 9px;font-size:13px;font-weight:600;font-family:inherit;background:var(--surface);color:var(--text);outline:none;font-variant-numeric:tabular-nums"></div>
         <div><label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">{{ labels.g2 }}</label><input v-model="model.han" class="fi" style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 9px;font-size:13px;font-family:inherit;background:var(--surface);color:var(--text);outline:none"></div>
       </div>
+      <!-- Tính chất mặt hàng (Item) — chỉ hiện khi danh mục có cấu hình natureLabel -->
+      <div v-if="labels.natureLabel"><label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">{{ labels.natureLabel }}</label>
+        <select v-model="model.nature" class="fi" style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 9px;font-size:13px;font-family:inherit;background:var(--surface);color:var(--text);outline:none">
+          <option value="">— chọn —</option>
+          <option v-for="n in labels.natureOptions" :key="n" :value="n">{{ n }}</option>
+        </select>
+      </div>
+      <!-- Cờ đối tượng nội bộ (KH/NCC) — chỉ hiện khi danh mục có cấu hình internal -->
+      <label v-if="labels.internal" style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;color:var(--text)">
+        <input type="checkbox" v-model="model.internal" style="width:15px;height:15px;accent-color:var(--primary);cursor:pointer">
+        {{ labels.internal }}
+      </label>
       <div style="font-size:11.5px;color:var(--faint)">{{ foot.label }}: <b style="color:var(--text);font-weight:600;font-variant-numeric:tabular-nums">{{ model.congno }}</b> · <span style="color:var(--primary);cursor:pointer">{{ foot.link }}</span></div>
     </div>
     <div style="display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--border)">

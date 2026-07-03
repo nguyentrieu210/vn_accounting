@@ -20,6 +20,7 @@ FIELD_MODULES = [
 	"vn_accounting.setup.fields_stock",
 	"vn_accounting.setup.fields_asset",
 	"vn_accounting.setup.fields_provision",
+	"vn_accounting.setup.fields_parties",
 ]
 
 

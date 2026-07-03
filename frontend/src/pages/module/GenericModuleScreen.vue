@@ -13,6 +13,8 @@ import { GM_CONFIG } from './gmData.js'
 import { GM_LOADERS } from './gmLoaders.js'
 import StockEntryModal from './StockEntryModal.vue'
 import { st as stockState, openStock, loadEntries, printEntry, modeOfEntry } from './stockStore.js'
+import StockCountModal from './StockCountModal.vue'
+import { openStockCount } from './stockCountStore.js'
 import CcdcFormModal from './CcdcFormModal.vue'
 import { cc as ccdcState, openCcdc, loadCcdc } from './ccdcStore.js'
 import AllocationRunModal from './AllocationRunModal.vue'
@@ -337,6 +339,9 @@ function onRow() {
           </button>
           <button class="gm-cta" @click="openStockEntry('transfer')" style="background:var(--muted)">
             <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9l-3-3M16 13H7l3 3"></path></svg>Chuyển kho
+          </button>
+          <button class="gm-cta" @click="openStockCount" style="background:var(--text)">
+            <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5h10v11H5zM8 8h4M8 11h4"></path></svg>Kiểm kê kho
           </button>
           <div style="flex:1"></div>
           <button class="gm-ghost" @click="loadEntries" :disabled="stockState.listLoading">{{ stockState.listLoading ? 'Đang tải…' : 'Tải lại' }}</button>
@@ -694,6 +699,8 @@ function onRow() {
 
     <!-- Modal tạo phiếu Nhập / Xuất / Chuyển kho (chỉ dùng cho module Kho) -->
     <StockEntryModal v-if="isKho" />
+    <!-- Modal Kiểm kê kho (Stock Reconciliation) -->
+    <StockCountModal v-if="isKho" @saved="loadEntries" />
     <!-- Modal ghi tăng CCDC (chỉ dùng cho module Công cụ dụng cụ) -->
     <CcdcFormModal v-if="isTools" />
     <!-- Modal ghi tăng chi phí trả trước (TK 242) -->

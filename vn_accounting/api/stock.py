@@ -15,9 +15,33 @@ tham số hóa join Item để lấy item_name/uom.
 """
 
 import frappe
-from frappe.utils import cint, flt
+from frappe import _
+from frappe.utils import cint, flt, nowdate
 
 from vn_accounting.api.guards import require_accounting_read
+
+
+def _leaf_account(company, *prefixes):
+	"""TK chi tiết (is_group=0) của company có account_number bắt đầu bằng 1 trong
+	các tiền tố (dùng cho TK chênh lệch kiểm kê)."""
+	for p in prefixes:
+		if not p:
+			continue
+		row = frappe.get_all(
+			"Account",
+			filters={
+				"company": company,
+				"is_group": 0,
+				"disabled": 0,
+				"account_number": ("like", f"{p}%"),
+			},
+			pluck="name",
+			order_by="account_number, name",
+			limit=1,
+		)
+		if row:
+			return row[0]
+	return None
 
 
 @frappe.whitelist()
@@ -130,3 +154,101 @@ def get_stock_balance_rows(company, limit=50):
 		r["valuation_rate"] = flt(r.get("valuation_rate"))
 		r["stock_value"] = flt(r.get("stock_value"))
 	return rows
+
+
+# ---------------------------------------------------------------------------
+# Kiểm kê kho (Stock Reconciliation) — chứng từ kiểm kê vật tư hàng hóa
+# ---------------------------------------------------------------------------
+@frappe.whitelist()
+def get_stock_for_count(company, warehouse):
+	"""Số tồn THEO SỔ KẾ TOÁN của 1 kho (để màn kiểm kê điền sẵn cột 'Theo sổ').
+
+	Trả list [{item_code, item_name, stock_uom, book_qty, valuation_rate}] mọi mặt
+	hàng đang có Bin ở kho này. Người dùng nhập số 'Theo kiểm kê' để tính chênh lệch.
+	"""
+	require_accounting_read(company)
+	if not warehouse:
+		frappe.throw(_("Vui lòng chọn kho cần kiểm kê."))
+	wh_company = frappe.db.get_value("Warehouse", warehouse, "company")
+	if wh_company != company:
+		frappe.throw(_("Kho {0} không thuộc công ty {1}.").format(warehouse, company))
+
+	rows = frappe.db.sql(
+		"""
+		SELECT b.item_code AS item_code, i.item_name AS item_name, i.stock_uom AS stock_uom,
+			b.actual_qty AS book_qty, b.valuation_rate AS valuation_rate
+		FROM `tabBin` b
+		LEFT JOIN `tabItem` i ON i.name = b.item_code
+		WHERE b.warehouse = %(warehouse)s
+		ORDER BY b.item_code ASC
+		""",
+		{"warehouse": warehouse},
+		as_dict=True,
+	)
+	for r in rows:
+		r["book_qty"] = flt(r.get("book_qty"))
+		r["valuation_rate"] = flt(r.get("valuation_rate"))
+	return rows
+
+
+@frappe.whitelist()
+def create_stock_count(company, warehouse, posting_date=None, rows=None, conclusion=None):
+	"""Lập chứng từ kiểm kê kho = Stock Reconciliation (purpose 'Stock Reconciliation').
+
+	rows: list dict [{item_code, counted_qty, valuation_rate}] — số lượng THỰC TẾ kiểm
+	kê. ERPNext tự so với tồn sổ, sinh bút toán điều chỉnh chênh lệch (thừa/thiếu) vào
+	TK chênh lệch (Company.stock_adjustment_account hoặc 1381/632). Submit ngay.
+
+	Trả {name, difference_count, warehouse}. Guard read + insert/submit theo quyền Frappe.
+	"""
+	require_accounting_read(company)
+	if isinstance(rows, str):
+		import json
+
+		rows = json.loads(rows)
+	rows = rows or []
+	if not warehouse:
+		frappe.throw(_("Vui lòng chọn kho cần kiểm kê."))
+	items = []
+	for r in rows:
+		code = (r or {}).get("item_code")
+		if not code:
+			continue
+		items.append(
+			{
+				"item_code": code,
+				"warehouse": warehouse,
+				"qty": flt((r or {}).get("counted_qty")),
+				"valuation_rate": flt((r or {}).get("valuation_rate")),
+			}
+		)
+	if not items:
+		frappe.throw(_("Chưa có mặt hàng nào để kiểm kê."))
+
+	# TK chênh lệch kiểm kê: ưu tiên cấu hình Company, else 1381 (thiếu/thừa chờ xử lý), else 632
+	diff_account = frappe.get_cached_value("Company", company, "stock_adjustment_account")
+	if not diff_account:
+		diff_account = _leaf_account(company, "1381", "632", "811")
+
+	doc_dict = {
+		"doctype": "Stock Reconciliation",
+		"company": company,
+		"purpose": "Stock Reconciliation",
+		"posting_date": posting_date or nowdate(),
+		"set_posting_time": 1,
+		"items": items,
+	}
+	if diff_account:
+		doc_dict["expense_account"] = diff_account
+	cc = frappe.get_cached_value("Company", company, "cost_center")
+	if cc:
+		doc_dict["cost_center"] = cc
+
+	doc = frappe.get_doc(doc_dict)
+	doc.flags.ignore_vn_books_closing = True
+	doc.insert(ignore_permissions=True)
+	doc.submit()
+
+	# Đếm dòng có chênh lệch (số kiểm kê khác tồn sổ)
+	diff_count = sum(1 for it in doc.items if flt(it.get("quantity_difference")))
+	return {"name": doc.name, "difference_count": diff_count, "warehouse": warehouse}

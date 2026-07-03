@@ -8,6 +8,9 @@ import { onMounted, reactive, ref, computed } from 'vue'
 import { callMethod, getList, toast } from '../../api.js'
 import { resolveCompany } from '../sales/salesUtils.js'
 
+// embedded: nhúng làm item "Chính sách giá" trong menu Tiện ích của ModuleWorkspace → ẩn tiêu đề trang.
+const props = defineProps({ embedded: { type: Boolean, default: false } })
+
 function fmt(n) {
   return (Number(n) || 0).toLocaleString('vi-VN')
 }
@@ -218,12 +221,14 @@ onMounted(async () => {
 
 <template>
   <div style="height:100%;overflow:auto">
-    <div style="max-width:1080px;margin:0 auto;padding:20px 24px 40px">
-      <h1 style="margin:0;font-size:20px;font-weight:600;letter-spacing:-.02em">Chính sách giá</h1>
-      <div style="font-size:12.5px;color:var(--faint);margin-top:2px">Bảng giá bán, giá theo mặt hàng và quy tắc giá/chiết khấu theo khách hàng · số lượng</div>
+    <div :style="{ maxWidth: '1080px', margin: '0 auto', padding: embedded ? '16px 24px 40px' : '20px 24px 40px' }">
+      <template v-if="!embedded">
+        <h1 style="margin:0;font-size:20px;font-weight:600;letter-spacing:-.02em">Chính sách giá</h1>
+        <div style="font-size:12.5px;color:var(--faint);margin-top:2px">Bảng giá bán, giá theo mặt hàng và quy tắc giá/chiết khấu theo khách hàng · số lượng</div>
+      </template>
 
       <!-- Tabs -->
-      <div style="display:flex;align-items:center;gap:2px;margin-top:16px;border-bottom:1px solid var(--border)">
+      <div style="display:flex;align-items:center;gap:2px;border-bottom:1px solid var(--border)" :style="{ marginTop: embedded ? '0' : '16px' }">
         <button v-for="t in tabs" :key="t.k" @click="switchTab(t.k)" class="pr-tab" :style="{ borderBottom: '2px solid ' + (tab === t.k ? 'var(--primary)' : 'transparent'), color: tab === t.k ? 'var(--primary)' : 'var(--muted)', fontWeight: tab === t.k ? 600 : 500 }" style="height:38px;padding:0 16px;border:none;background:transparent;font-size:13px;cursor:pointer;font-family:inherit">{{ t.label }}</button>
       </div>
 

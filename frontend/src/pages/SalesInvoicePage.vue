@@ -1,37 +1,70 @@
 <script setup>
-// SalesInvoicePage — module Bán hàng (route /ban-hang)
-// 3 tab chuỗi bán hàng (nhân bản MISA): Báo giá → Đơn đặt hàng → Chứng từ bán hàng
-// Danh sách SI: WIRE THẬT — lọc kỳ server-side + phân trang + badge docstatus/vn_einvoice_status
-// Form 04 "Chứng từ bán hàng gộp": port pixel-faithful từ design dòng 816-1053,
-// nút Cất WIRE THẬT insertDoc('Sales Invoice') (+ Payment Entry khi Thu tiền ngay)
-// Trả lại hàng bán: action trên list mở SalesReturnModal (api.sales_chain, credit note)
-import { onMounted, ref } from 'vue'
+// SalesInvoicePage — WORKSPACE phân hệ Bán hàng (route /ban-hang), nhân bản 1:1 MISA.
+// Thanh tab ngang: Quy trình | Biểu đồ | Báo giá | Đơn đặt hàng | Hợp đồng bán hàng |
+//   Bán hàng | Hóa đơn | Tự động hạch toán HĐ | Trả lại hàng bán | Giảm giá hàng bán | Khác ▼
+// "Khác ▼" = menu 2 cột Nghiệp vụ | Tiện ích (Đối trừ chứng từ / Bù trừ công nợ / Chính sách giá...).
+// Tab "Bán hàng" giữ nguyên list + form gộp (Chứng từ bán hàng) WIRE THẬT như trước.
+import { onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { getDoc, submitDoc, toast } from '../api.js'
 import { listDocs, countDocs, periodFilters } from './sales/salesUtils.js'
+import ModuleWorkspace from './workspace/ModuleWorkspace.vue'
+import WorkspacePlaceholder from './workspace/WorkspacePlaceholder.vue'
+import ProcessFlowPage from './ProcessFlowPage.vue'
+import ModuleChartsPage from './ModuleChartsPage.vue'
+import DebtToolsPage from './DebtToolsPage.vue'
+import PricingPage from './pricing/PricingPage.vue'
 import SalesInvoiceList from './sales/SalesInvoiceList.vue'
 import SalesInvoiceForm from './sales/SalesInvoiceForm.vue'
 import QuotationTab from './sales/QuotationTab.vue'
 import SalesOrderTab from './sales/SalesOrderTab.vue'
 import SalesReturnModal from './sales/SalesReturnModal.vue'
 
-// Tab chuỗi bán hàng: 'ct' Chứng từ bán hàng | 'baogia' Báo giá | 'dondat' Đơn đặt hàng
-const SECTIONS = [
-  { k: 'baogia', label: 'Báo giá' },
-  { k: 'dondat', label: 'Đơn đặt hàng' },
-  { k: 'ct', label: 'Chứng từ bán hàng' }
-]
-const section = ref('ct')
+const router = useRouter()
 
+// ---------------- Thanh tab MISA + menu Khác ----------------
+const TABS = [
+  { key: 'quytrinh', label: 'Quy trình' },
+  { key: 'bieudo', label: 'Biểu đồ' },
+  { key: 'baogia', label: 'Báo giá' },
+  { key: 'dondat', label: 'Đơn đặt hàng' },
+  { key: 'hopdong', label: 'Hợp đồng bán hàng' },
+  { key: 'banhang', label: 'Bán hàng' },
+  { key: 'hoadon', label: 'Hóa đơn' },
+  { key: 'tudong', label: 'Tự động hạch toán HĐ', badge: 'Mới' },
+  { key: 'tralai', label: 'Trả lại hàng bán' },
+  { key: 'giamgia', label: 'Giảm giá hàng bán' }
+]
+const MENU = {
+  nghiepvu: [
+    { key: 'nv_doichieu', label: 'Đối chiếu công nợ', to: { path: '/bao-cao', query: { bcSel: 'S31-DN' } } }
+  ],
+  tienich: [
+    { key: 'ti_doitru', label: 'Đối trừ chứng từ' },
+    { key: 'ti_butru', label: 'Bù trừ công nợ' },
+    { key: 'ti_gia', label: 'Chính sách giá' },
+    { key: 'ti_khachhang', label: 'Khách hàng', to: '/danh-muc' },
+    { key: 'ti_hanghoa', label: 'Hàng hóa, dịch vụ', to: '/danh-muc' }
+  ]
+}
+const activeTab = ref('quytrinh')
+
+function go(to) {
+  if (to) router.push(to)
+}
+
+// ---------------- Tab "Bán hàng" — list + form gộp (WIRE THẬT) ----------------
 const mode = ref('list') // 'list' | 'form'
-const prefill = ref(null) // doc gốc khi "Nhân bản"
-const duplicating = ref('') // name đang nạp để nhân bản (khóa nút)
+const prefill = ref(null)
+const duplicating = ref('')
 const invoices = ref([])
 const loading = ref(false)
 const loadError = ref('')
-const period = ref('thang') // 'thang' | 'quy' | 'nam' | 'all'
+const period = ref('thang')
 const page = ref(1)
 const pageSize = 20
 const total = ref(0)
+const loadedOnce = ref(false)
 
 async function loadInvoices() {
   loading.value = true
@@ -53,6 +86,7 @@ async function loadInvoices() {
     ])
     invoices.value = Array.isArray(rows) ? rows : []
     total.value = Number(count) || 0
+    loadedOnce.value = true
   } catch (e) {
     invoices.value = []
     total.value = 0
@@ -62,13 +96,17 @@ async function loadInvoices() {
   }
 }
 
+// Nạp danh sách lần đầu khi mở tab "Bán hàng"
+watch(activeTab, (t) => {
+  if (t === 'banhang' && !loadedOnce.value) loadInvoices()
+})
+
 function setPeriod(k) {
   if (period.value === k) return
   period.value = k
   page.value = 1
   loadInvoices()
 }
-
 function setPage(p) {
   const max = Math.max(1, Math.ceil(total.value / pageSize))
   const np = Math.min(Math.max(1, p), max)
@@ -77,7 +115,6 @@ function setPage(p) {
   loadInvoices()
 }
 
-// In chứng từ: mở printview Frappe với Print Format thật của app (đọc-only, tab mới)
 const SI_PRINT_FORMAT = 'Hoa Don Ban Hang Noi Bo'
 function onPrint(name) {
   if (!name) return
@@ -90,7 +127,6 @@ function onPrint(name) {
   window.open(url, '_blank')
 }
 
-// Nhân bản: đọc doc gốc rồi mở form NHÁP mới prefill từ nó
 async function onDuplicate(name) {
   if (!name || duplicating.value) return
   duplicating.value = name
@@ -109,12 +145,10 @@ function openNew() {
   prefill.value = null
   mode.value = 'form'
 }
-
 function closeForm() {
   prefill.value = null
   mode.value = 'list'
 }
-
 function onSaved() {
   prefill.value = null
   mode.value = 'list'
@@ -122,8 +156,7 @@ function onSaved() {
   loadInvoices()
 }
 
-// Ghi sổ hóa đơn NHÁP ngay trên list (hóa đơn lập từ Đơn đặt hàng là NHÁP)
-const posting = ref('') // name đang ghi sổ (khóa nút)
+const posting = ref('')
 async function onPost(name) {
   if (!name || posting.value) return
   posting.value = name
@@ -139,8 +172,7 @@ async function onPost(name) {
   }
 }
 
-// Trả lại hàng bán: mở modal chọn dòng + SL trả (api.sales_chain.create_sales_return)
-const returnInvoice = ref('') // name hóa đơn gốc đang trả hàng; '' = đóng modal
+const returnInvoice = ref('')
 function onReturn(name) {
   if (!name) return
   returnInvoice.value = name
@@ -150,38 +182,64 @@ function onReturnDone() {
   loadInvoices()
 }
 
-// Chuỗi bán hàng: Báo giá lập xong Đơn hàng -> nhảy sang tab Đơn đặt hàng;
-// Đơn hàng lập xong Hóa đơn NHÁP -> nhảy về tab Chứng từ bán hàng để hoàn thiện + ghi sổ
+// Chuỗi bán hàng: Báo giá → Đơn hàng → Hóa đơn nháp (nhảy tab tương ứng)
 function onOrdered() {
-  section.value = 'dondat'
+  activeTab.value = 'dondat'
 }
 function onInvoiced() {
-  section.value = 'ct'
+  activeTab.value = 'banhang'
   mode.value = 'list'
   page.value = 1
   loadInvoices()
 }
 
-onMounted(loadInvoices)
+onMounted(() => {
+  // Tab mặc định Quy trình; nạp list khi người dùng mở tab Bán hàng (watch ở trên)
+})
 </script>
 
 <template>
-  <div style="height:100%;display:flex;flex-direction:column">
-    <!-- Tab chuỗi bán hàng (ẩn khi đang mở form gộp toàn màn) -->
-    <div v-if="!(section === 'ct' && mode === 'form')" style="display:flex;align-items:center;gap:2px;padding:0 24px;border-bottom:1px solid var(--border);background:var(--surface);flex:none">
-      <button v-for="s in SECTIONS" :key="s.k" @click="section = s.k" class="bh-tab" :style="{ borderBottom: '2px solid ' + (section === s.k ? 'var(--primary)' : 'transparent'), color: section === s.k ? 'var(--primary)' : 'var(--muted)', fontWeight: section === s.k ? 600 : 500 }" style="height:38px;padding:0 14px;border:none;background:transparent;font-size:13px;cursor:pointer">{{ s.label }}</button>
-      <div style="flex:1"></div>
-      <span style="font-size:11px;color:var(--faint)">Chuỗi bán hàng: Báo giá → Đơn đặt hàng → Hóa đơn (Quotation / Sales Order / Sales Invoice)</span>
-    </div>
+  <!-- Form gộp mở TOÀN MÀN (ẩn thanh tab như MISA khi soạn chứng từ) -->
+  <SalesInvoiceForm
+    v-if="activeTab === 'banhang' && mode === 'form'"
+    :prefill="prefill"
+    @saved="onSaved"
+    @close="closeForm"
+  />
 
-    <!-- Tab Báo giá -->
-    <QuotationTab v-if="section === 'baogia'" @ordered="onOrdered" />
-    <!-- Tab Đơn đặt hàng -->
-    <SalesOrderTab v-else-if="section === 'dondat'" @invoiced="onInvoiced" />
-    <!-- Tab Chứng từ bán hàng (list + form gộp) -->
-    <template v-else>
+  <ModuleWorkspace
+    v-else
+    v-model="activeTab"
+    :tabs="TABS"
+    :menu="MENU"
+    note="Đơn vị tính: Đồng (VND)"
+    @navigate="go"
+  >
+    <!-- Quy trình -->
+    <ProcessFlowPage v-if="activeTab === 'quytrinh'" module-prop="ban-hang" embedded />
+
+    <!-- Biểu đồ -->
+    <ModuleChartsPage v-else-if="activeTab === 'bieudo'" lock-module="sales" embedded />
+
+    <!-- Báo giá -->
+    <QuotationTab v-else-if="activeTab === 'baogia'" @ordered="onOrdered" />
+
+    <!-- Đơn đặt hàng -->
+    <SalesOrderTab v-else-if="activeTab === 'dondat'" @invoiced="onInvoiced" />
+
+    <!-- Hợp đồng bán hàng (cấu trúc MISA — chưa dựng backend riêng) -->
+    <WorkspacePlaceholder
+      v-else-if="activeTab === 'hopdong'"
+      title="Hợp đồng bán hàng"
+      desc="Quản lý hợp đồng khung với khách hàng: điều khoản, hạn mức, tiến độ giao & xuất hóa đơn theo hợp đồng. Hiện lập trực tiếp Đơn đặt hàng / Chứng từ bán hàng."
+      wip="Đang phát triển — theo lộ trình gần MISA"
+      :ctas="[{ label: 'Sang Đơn đặt hàng', to: '' }]"
+      @go="activeTab = 'dondat'"
+    />
+
+    <!-- Bán hàng — Chứng từ bán hàng (list + ghi sổ + trả lại) -->
+    <template v-else-if="activeTab === 'banhang'">
       <SalesInvoiceList
-        v-if="mode === 'list'"
         :invoices="invoices"
         :loading="loading"
         :load-error="loadError"
@@ -200,19 +258,64 @@ onMounted(loadInvoices)
         @set-period="setPeriod"
         @set-page="setPage"
       />
-      <SalesInvoiceForm v-else :prefill="prefill" @saved="onSaved" @close="closeForm" />
     </template>
 
-    <!-- Modal Trả lại hàng bán -->
-    <SalesReturnModal
-      v-if="returnInvoice"
-      :invoice="returnInvoice"
-      @close="returnInvoice = ''"
-      @done="onReturnDone"
+    <!-- Hóa đơn (điện tử) — trỏ sang phân hệ Quản lý hóa đơn thật -->
+    <WorkspacePlaceholder
+      v-else-if="activeTab === 'hoadon'"
+      title="Hóa đơn điện tử"
+      desc="Danh sách hóa đơn điện tử phát hành từ chứng từ bán hàng: mẫu số/ký hiệu, trạng thái phát hành, xử lý sai sót theo NĐ 70/2025."
+      :ctas="[{ label: 'Mở Quản lý hóa đơn', to: '/hoa-don' }]"
+      @go="go('/hoa-don')"
     />
-  </div>
-</template>
 
-<style scoped>
-.bh-tab:hover { color: var(--text); }
-</style>
+    <!-- Tự động hạch toán HĐ (Mới) -->
+    <WorkspacePlaceholder
+      v-else-if="activeTab === 'tudong'"
+      title="Tự động hạch toán hóa đơn"
+      desc="Tự động sinh chứng từ bán hàng & bút toán từ hóa đơn điện tử đầu ra (đối soát mã tra cứu, khớp khách hàng/mặt hàng)."
+      wip="Đang phát triển — tính năng Mới của MISA"
+      :ctas="[{ label: 'Mở Quản lý hóa đơn', to: '/hoa-don' }]"
+      @go="go('/hoa-don')"
+    />
+
+    <!-- Trả lại hàng bán -->
+    <WorkspacePlaceholder
+      v-else-if="activeTab === 'tralai'"
+      title="Trả lại hàng bán"
+      desc="Lập chứng từ trả lại hàng bán (credit note đảo Nợ 511/Có 131) từ một chứng từ bán hàng đã ghi sổ. Chọn hóa đơn gốc ở tab Bán hàng rồi bấm ‘Trả lại’."
+      :ctas="[{ label: 'Sang Bán hàng để trả lại', to: '' }]"
+      @go="activeTab = 'banhang'"
+    />
+
+    <!-- Giảm giá hàng bán -->
+    <WorkspacePlaceholder
+      v-else-if="activeTab === 'giamgia'"
+      title="Giảm giá hàng bán"
+      desc="Lập chứng từ giảm giá/chiết khấu sau bán cho khách hàng (điều chỉnh doanh thu 5211/giảm công nợ 131), không kèm trả hàng."
+      wip="Đang phát triển"
+      :ctas="[{ label: 'Xem Chính sách giá', to: '' }]"
+      @go="activeTab = 'ti_gia'"
+    />
+
+    <!-- Tiện ích: Đối trừ chứng từ -->
+    <DebtToolsPage v-else-if="activeTab === 'ti_doitru'" key="dt-reconcile" embedded initial-tab="reconcile" />
+
+    <!-- Tiện ích: Bù trừ công nợ -->
+    <DebtToolsPage v-else-if="activeTab === 'ti_butru'" key="dt-offset" embedded initial-tab="offset" />
+
+    <!-- Tiện ích: Chính sách giá -->
+    <PricingPage v-else-if="activeTab === 'ti_gia'" embedded />
+
+    <!-- fallback -->
+    <div v-else style="padding:40px;text-align:center;color:var(--faint);font-size:13px">Chọn một tab.</div>
+  </ModuleWorkspace>
+
+  <!-- Modal Trả lại hàng bán -->
+  <SalesReturnModal
+    v-if="returnInvoice"
+    :invoice="returnInvoice"
+    @close="returnInvoice = ''"
+    @done="onReturnDone"
+  />
+</template>

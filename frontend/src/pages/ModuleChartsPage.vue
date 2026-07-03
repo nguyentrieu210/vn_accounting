@@ -11,6 +11,14 @@ import ChartBarCard from './charts/ChartBarCard.vue'
 import ChartDonutCard from './charts/ChartDonutCard.vue'
 import ChartAgingCard from './charts/ChartAgingCard.vue'
 
+// Nhúng được: khi là tab "Biểu đồ" trong ModuleWorkspace → lockModule='sales'|'purchase'|...
+// khóa 1 phân hệ + ẩn tab chọn phân hệ + ẩn tiêu đề trang (embedded). Chạy /bieu-do độc lập
+// thì hiện đủ 4 tab như cũ.
+const props = defineProps({
+  lockModule: { type: String, default: '' },
+  embedded: { type: Boolean, default: false }
+})
+
 function nowHHMM() {
   const d = new Date()
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
@@ -23,7 +31,7 @@ const TABS = [
   { key: 'inventory', label: 'Kho', method: 'vn_accounting.api.module_charts.inventory_charts' },
   { key: 'debt', label: 'Công nợ', method: 'vn_accounting.api.module_charts.debt_charts' }
 ]
-const activeTab = ref('sales')
+const activeTab = ref(props.lockModule || 'sales')
 
 // ---------------- Bộ chọn kỳ (giống DashboardPage) ----------------
 const PERIODS = ['Tháng này', 'Quý này', 'Năm nay', 'Tùy chọn']
@@ -146,13 +154,14 @@ const gridCols = computed(() => (cards.value.length >= 3 ? 'repeat(auto-fit,minm
 </script>
 
 <template>
-  <div style="padding:20px 24px 32px;max-width:1440px;margin:0 auto">
+  <div :style="{ padding: embedded ? '16px 24px 28px' : '20px 24px 32px', maxWidth: embedded ? 'none' : '1440px', margin: embedded ? '0' : '0 auto' }">
     <!-- Header + bộ chọn kỳ -->
     <div style="display:flex;align-items:center;gap:14px;margin-bottom:16px;flex-wrap:wrap">
-      <div style="flex:1;min-width:220px">
+      <div v-if="!embedded" style="flex:1;min-width:220px">
         <h1 style="margin:0;font-size:20px;font-weight:600;letter-spacing:-.02em">Biểu đồ</h1>
         <div style="font-size:12.5px;color:var(--faint);margin-top:2px">{{ subtitle || ' ' }}</div>
       </div>
+      <div v-else style="flex:1"></div>
       <div style="display:flex;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:3px;gap:2px">
         <button
           v-for="p in PERIODS"
@@ -174,8 +183,8 @@ const gridCols = computed(() => (cards.value.length >= 3 ? 'repeat(auto-fit,minm
       </div>
     </div>
 
-    <!-- Tab phân hệ -->
-    <div style="display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:16px;flex-wrap:wrap">
+    <!-- Tab phân hệ (ẩn khi khóa 1 phân hệ trong workspace) -->
+    <div v-if="!lockModule" style="display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:16px;flex-wrap:wrap">
       <button
         v-for="t in TABS"
         :key="t.key"

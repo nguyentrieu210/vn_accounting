@@ -1,12 +1,14 @@
 <template>
   <!-- Công cụ công nợ — 3 tab: Đối trừ chứng từ · Bù trừ 131↔331 · Nhắc nợ -->
   <div style="height:100%;overflow:auto">
-    <div style="max-width:980px;margin:0 auto;padding:20px 24px 40px">
-      <h1 style="margin:0;font-size:20px;font-weight:600;letter-spacing:-.02em">Công cụ công nợ</h1>
-      <div style="font-size:12.5px;color:var(--faint);margin-top:2px">Đối trừ chứng từ · Bù trừ công nợ 131 ↔ 331 · Nhắc nợ quá hạn</div>
+    <div :style="{ maxWidth: '980px', margin: '0 auto', padding: embedded ? '16px 24px 40px' : '20px 24px 40px' }">
+      <template v-if="!embedded">
+        <h1 style="margin:0;font-size:20px;font-weight:600;letter-spacing:-.02em">Công cụ công nợ</h1>
+        <div style="font-size:12.5px;color:var(--faint);margin-top:2px">Đối trừ chứng từ · Bù trừ công nợ 131 ↔ 331 · Nhắc nợ quá hạn</div>
+      </template>
 
       <!-- Thanh tab -->
-      <div style="display:flex;gap:4px;margin-top:16px;border-bottom:1px solid var(--border)">
+      <div style="display:flex;gap:4px;border-bottom:1px solid var(--border)" :style="{ marginTop: embedded ? '0' : '16px' }">
         <button v-for="t in TABS" :key="t.key" class="tab-btn" :class="{ on: tab === t.key }" @click="tab = t.key"
           :style="tabStyle(t.key)">{{ t.label }}</button>
       </div>
@@ -183,6 +185,13 @@ import { callMethod, getList, toast } from '../api.js'
 import { resolveCompany } from './gl/glUtil.js'
 import { fmt, fmtDate, isoDate } from '../lib/format.js'
 
+// Nhúng vào menu Tiện ích của ModuleWorkspace: embedded ẩn tiêu đề trang; initialTab
+// mở sẵn 1 tab (reconcile|offset|overdue) theo item menu MISA (Đối trừ / Bù trừ).
+const props = defineProps({
+  embedded: { type: Boolean, default: false },
+  initialTab: { type: String, default: '' }
+})
+
 const API = 'vn_accounting.api.debt_offset.'
 const company = ref('')
 
@@ -191,7 +200,7 @@ const TABS = [
   { key: 'offset', label: 'Bù trừ 131 ↔ 331' },
   { key: 'overdue', label: 'Nhắc nợ' }
 ]
-const tab = ref('reconcile')
+const tab = ref(['reconcile', 'offset', 'overdue'].includes(props.initialTab) ? props.initialTab : 'reconcile')
 
 function tabStyle(key) {
   const on = tab.value === key

@@ -14,11 +14,20 @@ import { getFlow, normalizeSlug, ICONS } from './process/flowConfig.js'
 import FlowDiagram from './process-flow/FlowDiagram.vue'
 import FlowSidebar from './process-flow/FlowSidebar.vue'
 
+// Nhúng được: khi là tab "Quy trình" trong ModuleWorkspace → truyền moduleProp + embedded
+// (ẩn thanh tab nội bộ để không lặp với thanh tab của workspace). Chạy độc lập /quy-trinh/:module
+// thì đọc route param như cũ.
+const props = defineProps({
+  moduleProp: { type: String, default: '' },
+  embedded: { type: Boolean, default: false }
+})
+
 const route = useRoute()
 const router = useRouter()
 
-const slug = computed(() => normalizeSlug(route.params.module))
-const flow = computed(() => getFlow(route.params.module))
+const modKey = computed(() => props.moduleProp || route.params.module)
+const slug = computed(() => normalizeSlug(modKey.value))
+const flow = computed(() => getFlow(modKey.value))
 const isSales = computed(() => slug.value === 'ban-hang')
 const isPurchase = computed(() => slug.value === 'mua-hang')
 
@@ -200,7 +209,7 @@ function onAllReps() {
     </div>
 
     <template v-else>
-      <div style="display:flex;align-items:center;gap:2px;padding:0 24px;border-bottom:1px solid var(--border);background:var(--surface);flex:none">
+      <div v-if="!embedded" style="display:flex;align-items:center;gap:2px;padding:0 24px;border-bottom:1px solid var(--border);background:var(--surface);flex:none">
         <button
           v-for="t in tabs"
           :key="t.label"

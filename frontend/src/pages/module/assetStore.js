@@ -7,6 +7,17 @@ import { callMethod, insertDoc, submitDoc, toast } from '../../api.js'
 import { isoDate } from '../../lib/format.js'
 import { resolveCompany } from '../gl/glUtil.js'
 
+// Ngày cuối tháng của 'YYYY-MM-DD' — ERPNext book khấu hao vào cuối kỳ, nên
+// depreciation_start_date mặc định = cuối tháng đưa vào sử dụng.
+function monthEnd(iso) {
+  const p = String(iso || '').split('-')
+  if (p.length !== 3) return iso
+  const y = Number(p[0])
+  const m = Number(p[1]) // 1-12
+  const last = new Date(y, m, 0).getDate() // ngày 0 của tháng kế = cuối tháng này
+  return `${y}-${String(m).padStart(2, '0')}-${String(last).padStart(2, '0')}`
+}
+
 export const as = reactive({
   open: false,
   company: '',
@@ -23,6 +34,14 @@ export const as = reactive({
   location: '',
   purchaseAmount: 0,
   availableForUseDate: isoDate(new Date()),
+  // Khấu hao (Asset Finance Book) — MISA: Ghi tăng TSCĐ là bật khấu hao theo thời gian SD
+  calcDep: true, // có tính khấu hao không
+  depMonths: 60, // Số kỳ khấu hao (total_number_of_depreciations) — mặc định 5 năm
+  depFrequency: 1, // Tần suất (frequency_of_depreciation, số tháng/kỳ) — 1 = hàng tháng
+  depStartDate: '', // Ngày bắt đầu tính khấu hao (depreciation_start_date)
+  depMethod: 'Straight Line',
+  openingAccumDep: 0, // Hao mòn lũy kế đầu kỳ (TSCĐ đã dùng trước khi lên phần mềm)
+  bookedDeps: 0, // Số kỳ đã trích khấu hao
   saving: false,
   // Danh sách tài sản (list_assets) — dùng ở tab "Danh sách tài sản"
   listLoading: false,
@@ -95,8 +114,16 @@ export async function openAsset() {
   as.location = ''
   as.purchaseAmount = 0
   as.availableForUseDate = isoDate(new Date())
+  as.calcDep = true
+  as.depMonths = 60
+  as.depFrequency = 1
+  as.depMethod = 'Straight Line'
+  as.openingAccumDep = 0
+  as.bookedDeps = 0
   as.defError = ''
   await loadDefaults()
+  // Ngày bắt đầu khấu hao mặc định = cuối tháng đưa vào sử dụng
+  as.depStartDate = monthEnd(as.availableForUseDate)
 }
 
 export function closeAsset() {
@@ -147,6 +174,37 @@ function buildDoc() {
     purchase_date: as.availableForUseDate,
     available_for_use_date: as.availableForUseDate,
     is_existing_asset: 1
+  }
+  // Khấu hao: tạo dòng Asset Finance Book để ERPNext sinh Lịch khấu hao (Depreciation
+  // Schedule) — bút toán Nợ 627/641/642 chi phí KH / Có 214 hao mòn hàng kỳ. Nếu tắt
+  // (calcDep=false) thì tài sản chỉ theo dõi, không trích khấu hao.
+  if (as.calcDep) {
+    const months = Number(as.depMonths) || 0
+    const freq = Number(as.depFrequency) || 1
+    if (!(months > 0)) {
+      toast('Số kỳ khấu hao phải lớn hơn 0 (hoặc tắt "Tính khấu hao")', 'warning')
+      return null
+    }
+    if (!as.depStartDate) {
+      toast('Chọn ngày bắt đầu tính khấu hao', 'warning')
+      return null
+    }
+    doc.calculate_depreciation = 1
+    const fb = {
+      depreciation_method: as.depMethod || 'Straight Line',
+      total_number_of_depreciations: months,
+      frequency_of_depreciation: freq,
+      depreciation_start_date: as.depStartDate,
+      expected_value_after_useful_life: 0
+    }
+    // TSCĐ đã dùng trước khi lên phần mềm: nhập hao mòn lũy kế + số kỳ đã trích
+    const opening = Number(as.openingAccumDep) || 0
+    const booked = Number(as.bookedDeps) || 0
+    if (opening > 0) doc.opening_accumulated_depreciation = opening
+    if (booked > 0) fb.total_number_of_booked_depreciations = booked
+    doc.finance_books = [fb]
+  } else {
+    doc.calculate_depreciation = 0
   }
   return doc
 }

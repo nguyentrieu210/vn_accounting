@@ -92,6 +92,47 @@ const canSave = computed(() => !as.saving && !as.defLoading && !as.defError)
               <span style="font-size:11.5px;color:var(--faint);line-height:1.5">Tài sản hiện có (is_existing_asset) — không sinh bút toán mua, chỉ theo dõi & khấu hao.</span>
             </div>
           </div>
+
+          <!-- Khấu hao (Asset Finance Book) -->
+          <div style="margin-top:16px;border-top:1px dashed var(--border);padding-top:14px">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-bottom:12px">
+              <input v-model="as.calcDep" type="checkbox" style="width:15px;height:15px;accent-color:var(--primary)">
+              <span style="font-size:13px;font-weight:600">Tính khấu hao (sinh lịch khấu hao tự động)</span>
+            </label>
+            <template v-if="as.calcDep">
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px;margin-bottom:12px">
+                <label style="display:block">
+                  <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">Số kỳ khấu hao</span>
+                  <input v-model.number="as.depMonths" type="number" min="1" step="1" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-family:inherit;outline:none;text-align:right">
+                </label>
+                <label style="display:block">
+                  <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">Tần suất (tháng/kỳ)</span>
+                  <input v-model.number="as.depFrequency" type="number" min="1" step="1" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-family:inherit;outline:none;text-align:right">
+                </label>
+                <label style="display:block">
+                  <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">Ngày bắt đầu KH</span>
+                  <input v-model="as.depStartDate" type="date" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-family:inherit;outline:none">
+                </label>
+                <label style="display:block">
+                  <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">Phương pháp</span>
+                  <select v-model="as.depMethod" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-family:inherit;outline:none">
+                    <option value="Straight Line">Đường thẳng</option>
+                    <option value="Written Down Value">Số dư giảm dần</option>
+                  </select>
+                </label>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+                <label style="display:block">
+                  <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">Hao mòn lũy kế đầu kỳ (nếu đã dùng)</span>
+                  <input v-model.number="as.openingAccumDep" type="number" min="0" step="any" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-family:inherit;outline:none;text-align:right">
+                </label>
+                <label style="display:block">
+                  <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">Số kỳ đã trích</span>
+                  <input v-model.number="as.bookedDeps" type="number" min="0" step="1" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-family:inherit;outline:none;text-align:right">
+                </label>
+              </div>
+            </template>
+          </div>
         </template>
       </div>
 

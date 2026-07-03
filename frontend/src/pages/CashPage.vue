@@ -1,9 +1,10 @@
 <script setup>
-// 02 Tiền mặt — port pixel-faithful từ design "Toka Kế Toán.dc.html" (dòng 326-595)
-// Tab Quy trình (02a) + Tab Thu, chi tiền (02b) + bulk action bar + confirm delete + side panel xem nhanh
+// 02 Tiền mặt — WORKSPACE phân hệ Tiền mặt (route /tien-mat), nhân bản 1:1 MISA AMIS.
+// Thanh tab ngang qua ModuleWorkspace: Quy trình | Thu, chi tiền | Kiểm kê quỹ | Khác ▼
+// "Khác ▼" = menu 2 cột Nghiệp vụ (Sổ quỹ & báo cáo) | Tiện ích (Đối trừ · Đối tượng · Khoản mục).
 // Dữ liệu 100% server (danh sách, tồn quỹ TK 111, thẻ chỉ số, khóa sổ). Không còn số mock.
-import { onBeforeUnmount, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   state,
   refreshAll,
@@ -19,31 +20,59 @@ import {
   closeCashCount
 } from './cash/cashStore'
 import { toast } from '../api'
-import CashProcessTab from './cash/CashProcessTab.vue'
+import ModuleWorkspace from './workspace/ModuleWorkspace.vue'
+import ProcessFlowPage from './ProcessFlowPage.vue'
+import DebtToolsPage from './DebtToolsPage.vue'
 import CashListTab from './cash/CashListTab.vue'
 import CashPeekPanel from './cash/CashPeekPanel.vue'
 import CashCountModal from './cash/CashCountModal.vue'
 
+const route = useRoute()
 const router = useRouter()
 
-const tabs = [
-  { k: 'quytrinh', label: 'Quy trình' },
-  { k: 'thuchi', label: 'Thu, chi tiền' },
-  { k: 'kiemke', label: 'Kiểm kê quỹ' },
-  { k: 'baocao', label: 'Báo cáo' }
+// ---------------- Thanh tab MISA + menu Khác ----------------
+const TABS = [
+  { key: 'quytrinh', label: 'Quy trình' },
+  { key: 'thuchi', label: 'Thu, chi tiền' },
+  { key: 'kiemke', label: 'Kiểm kê quỹ' }
 ]
-function tabClick(t) {
-  if (t.k === 'kiemke') {
-    // WIRE THẬT: mở modal Kiểm kê quỹ (Vietnam Cash Count — list + tạo mới + in biên bản)
-    openCashCount()
-    return
-  }
-  if (t.k === 'baocao') {
-    router.push('/bao-cao')
-    return
-  }
-  state.tab = t.k
+const MENU = {
+  nghiepvu: [
+    { key: 'nv_baocao', label: 'Sổ quỹ & báo cáo', to: { path: '/bao-cao' } }
+  ],
+  tienich: [
+    { key: 'ti_doitru', label: 'Đối trừ chứng từ' },
+    { key: 'ti_doituong', label: 'Đối tượng (KH/NCC)', to: '/danh-muc' },
+    { key: 'ti_khoanmuc', label: 'Khoản mục chi phí', to: '/danh-muc' }
+  ]
 }
+const activeTab = ref('quytrinh')
+// Tab trước khi chọn Kiểm kê quỹ — để trả về sau khi mở modal (Kiểm kê quỹ chỉ mở modal, không đổi nội dung)
+const prevTab = ref('quytrinh')
+
+function go(to) {
+  if (to) router.push(to)
+}
+
+// Kiểm kê quỹ giữ nguyên hành vi cũ: mở modal Vietnam Cash Count toàn màn, KHÔNG chuyển nội dung tab.
+// Khi ModuleWorkspace set activeTab='kiemke' → mở modal rồi trả activeTab về tab trước đó.
+watch(activeTab, (t, old) => {
+  if (t === 'kiemke') {
+    openCashCount()
+    activeTab.value = old && old !== 'kiemke' ? old : prevTab.value
+    return
+  }
+  prevTab.value = t
+})
+
+// Node quy trình (ProcessFlowPage) điều hướng /tien-mat?cashTab=thuchi → chuyển sang tab Thu, chi tiền.
+watch(
+  () => route.query.cashTab,
+  (v) => {
+    if (v === 'thuchi') activeTab.value = 'thuchi'
+  },
+  { immediate: true }
+)
 
 // ---------------- Bulk actions (WIRE THẬT: submit / cancel / delete Journal Entry) ----------------
 function findDoc(id) {
@@ -132,23 +161,25 @@ onBeforeUnmount(() => {
 
 <template>
   <div style="height:100%;display:flex;flex-direction:column">
-    <div style="display:flex;align-items:center;gap:2px;padding:0 24px;border-bottom:1px solid var(--border);background:var(--surface);flex:none">
-      <button
-        v-for="t in tabs"
-        :key="t.k"
-        class="tab-btn"
-        @click="tabClick(t)"
-        :style="`height:42px;padding:0 13px;border:none;background:transparent;border-bottom:2px solid ${state.tab === t.k ? 'var(--primary)' : 'transparent'};color:${state.tab === t.k ? 'var(--primary)' : 'var(--muted)'};font-size:13px;font-weight:${state.tab === t.k ? 600 : 500};cursor:pointer`"
-      >{{ t.label }}</button>
-      <div style="flex:1"></div>
-      <span style="font-size:11.5px;color:var(--faint)">Nghiệp vụ quỹ theo TT 200/2014/TT-BTC</span>
-    </div>
+    <ModuleWorkspace
+      v-model="activeTab"
+      :tabs="TABS"
+      :menu="MENU"
+      note="Đơn vị tính: Đồng (VND)"
+      @navigate="go"
+    >
+      <!-- Quy trình -->
+      <ProcessFlowPage v-if="activeTab === 'quytrinh'" module-prop="tien-mat" embedded />
 
-    <!-- Tab Quy trình -->
-    <CashProcessTab v-if="state.tab === 'quytrinh'" />
+      <!-- Thu, chi tiền -->
+      <CashListTab v-else-if="activeTab === 'thuchi'" />
 
-    <!-- Tab Thu chi tiền -->
-    <CashListTab v-if="state.tab === 'thuchi'" />
+      <!-- Tiện ích: Đối trừ chứng từ -->
+      <DebtToolsPage v-else-if="activeTab === 'ti_doitru'" embedded initial-tab="reconcile" />
+
+      <!-- fallback -->
+      <div v-else style="padding:40px;text-align:center;color:var(--faint);font-size:13px">Chọn một tab.</div>
+    </ModuleWorkspace>
 
     <!-- Bulk action bar -->
     <div v-if="selIds.length > 0" style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:45;animation:slideUp .18s ease">

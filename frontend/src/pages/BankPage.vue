@@ -6,6 +6,9 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { callMethod, request, toast } from '../api.js'
 import { resolveCompany } from './gl/glUtil.js'
+import ModuleWorkspace from './workspace/ModuleWorkspace.vue'
+import ProcessFlowPage from './ProcessFlowPage.vue'
+import DebtToolsPage from './DebtToolsPage.vue'
 import BankAccountCards from './bank/BankAccountCards.vue'
 import BankTable from './bank/BankTable.vue'
 import BankReconcile from './bank/BankReconcile.vue'
@@ -145,31 +148,32 @@ onMounted(async () => {
   refreshAll()
 })
 
+// ---------- Thanh tab MISA + menu Khác (ModuleWorkspace) ----------
+const TABS = [
+  { key: 'qt', label: 'Quy trình' },
+  { key: 'tc', label: 'Thu, chi tiền gửi' },
+  { key: 'dc', label: 'Đối chiếu ngân hàng' }
+]
+const MENU = {
+  nghiepvu: [
+    { key: 'nv_baocao', label: 'Sổ tiền gửi & báo cáo', to: { path: '/bao-cao' } }
+  ],
+  tienich: [
+    { key: 'ti_doitru', label: 'Đối trừ chứng từ' },
+    { key: 'ti_ncc', label: 'Nhà cung cấp', to: '/danh-muc' },
+    { key: 'ti_kh', label: 'Khách hàng', to: '/danh-muc' }
+  ]
+}
+const activeTab = ref('qt')
+
+function go(to) {
+  if (to) router.push(to)
+}
+
 // ---------- state màn hình ----------
 const bankQ = ref('')
 const bankTk = ref('all') // 'all' | docname Account — build từ chính danh sách số dư
 const menuTk = ref(false)
-const tab = ref('tc')
-
-const tabs = computed(() => [
-  { k: 'qt', label: 'Quy trình' },
-  { k: 'tc', label: 'Thu, chi tiền gửi', active: tab.value === 'tc' },
-  { k: 'dc', label: 'Đối chiếu ngân hàng', active: tab.value === 'dc' },
-  { k: 'bc', label: 'Báo cáo' }
-])
-function onTab(t) {
-  if (t.k === 'bc') {
-    router.push({ path: '/bao-cao', query: { bcSel: 'S08-DN' } })
-    return
-  }
-  if (t.k === 'qt') {
-    // Quy trình dạng sơ đồ hiện chỉ dựng cho Bán/Mua (ProcessFlowPage nhận 'ban'|'mua').
-    // Chưa có sơ đồ quy trình tiền gửi → báo trung thực, không giả điều hướng.
-    toast('Sơ đồ quy trình tiền gửi chưa dựng — hiện thao tác trực tiếp ở tab Thu, chi tiền gửi', 'info')
-    return
-  }
-  tab.value = t.k
-}
 
 // dropdown tài khoản: build từ chính danh sách số dư thật (không hardcode ngân hàng)
 const bankTkOpts = computed(() => {
@@ -261,20 +265,21 @@ function pickTk(k) {
 
 <template>
   <div style="height:100%;display:flex;flex-direction:column">
-    <div style="display:flex;align-items:center;gap:2px;padding:0 24px;border-bottom:1px solid var(--border);background:var(--surface);flex:none">
-      <button
-        v-for="t in tabs"
-        :key="t.k"
-        class="tab-btn"
-        :style="{ borderBottom: '2px solid ' + (t.active ? 'var(--primary)' : 'transparent'), color: t.active ? 'var(--primary)' : 'var(--muted)', fontWeight: t.active ? 600 : 500 }"
-        style="height:42px;padding:0 13px;border:none;background:transparent;font-size:13px;cursor:pointer;white-space:nowrap"
-        @click="onTab(t)"
-      >{{ t.label }}</button>
-      <div style="flex:1"></div>
-      <span style="font-size:11.5px;color:var(--faint)">UNC tự định khoản Có 112 theo tài khoản ngân hàng</span>
-    </div>
-    <div style="flex:1;overflow:auto">
-      <div style="padding:18px 24px 90px;max-width:1440px;margin:0 auto">
+    <ModuleWorkspace
+      v-model="activeTab"
+      :tabs="TABS"
+      :menu="MENU"
+      note="Đơn vị tính: Đồng (VND)"
+      @navigate="go"
+    >
+      <!-- Quy trình -->
+      <ProcessFlowPage v-if="activeTab === 'qt'" module-prop="tien-gui" embedded />
+
+      <!-- Tiện ích: Đối trừ chứng từ -->
+      <DebtToolsPage v-else-if="activeTab === 'ti_doitru'" embedded initial-tab="reconcile" />
+
+      <!-- Thu, chi tiền gửi | Đối chiếu ngân hàng — GIỮ NGUYÊN nội dung/logic -->
+      <div v-else style="padding:18px 24px 90px;max-width:1440px;margin:0 auto">
         <BankAccountCards
           :accts="bankAccts"
           :as-of="asOf"
@@ -285,7 +290,7 @@ function pickTk(k) {
         />
 
         <!-- Tab Đối chiếu ngân hàng offline: SỐ LIỆU THẬT qua api/misc.get_bank_reconciliation_data -->
-        <BankReconcile v-if="tab === 'dc'" :company="company" :accts="balances" />
+        <BankReconcile v-if="activeTab === 'dc'" :company="company" :accts="balances" />
 
         <!-- Tab Thu, chi tiền gửi -->
         <template v-else>
@@ -333,7 +338,7 @@ function pickTk(k) {
         />
         </template>
       </div>
-    </div>
+    </ModuleWorkspace>
 
     <!-- Modal tạo chứng từ tiền gửi (UNC / Báo có) = Payment Entry -->
     <BankVoucherModal @saved="refreshAll" />
@@ -344,7 +349,6 @@ function pickTk(k) {
 </template>
 
 <style scoped>
-.tab-btn:hover { color: var(--text) !important; }
 .btn-primary:hover { background: var(--primary-h) !important; }
 .btn-primary-soft:hover { background: var(--primary-ring) !important; }
 .btn-ai:hover { background: var(--surface2) !important; }

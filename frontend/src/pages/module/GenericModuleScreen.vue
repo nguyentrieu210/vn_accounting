@@ -37,6 +37,9 @@ import PaySalaryModal from './PaySalaryModal.vue'
 import { openPaySalary } from './payrollStore.js'
 import CostingPeriodModal from './CostingPeriodModal.vue'
 import { openCosting } from './costingStore.js'
+import ModuleWorkspace from '../workspace/ModuleWorkspace.vue'
+import ProcessFlowPage from '../ProcessFlowPage.vue'
+import ModuleChartsPage from '../ModuleChartsPage.vue'
 
 const props = defineProps({ modKey: { type: String, required: true } })
 const router = useRouter()
@@ -189,8 +192,11 @@ async function load() {
   s.loading = false
 }
 
-onMounted(load)
-// Đổi module (cùng component, khác modKey) → tải lại; reset ô tìm kiếm
+onMounted(() => {
+  resetActiveTab()
+  load()
+})
+// Đổi module (cùng component, khác modKey) → tải lại + về tab mặc định; reset ô tìm kiếm
 watch(
   () => props.modKey,
   () => {
@@ -200,6 +206,7 @@ watch(
     entriesLoaded = false
     ccdcLoaded = false
     assetsLoaded = false
+    resetActiveTab()
     load()
   }
 )
@@ -210,82 +217,82 @@ const rows = computed(() => {
   return s.rows.filter((r) => !nq || norm(r.map((c) => c.t).join(' ')).indexOf(nq) >= 0)
 })
 
-const tabs = computed(() => {
-  if (isKho.value) {
-    return [
-      {
-        label: 'Quy trình',
-        active: false,
-        onClick: goProcess
-      },
-      { label: cfg.value.tab, active: khoTab.value === 'stock', onClick: () => { khoTab.value = 'stock' } },
-      { label: 'Nhập / Xuất kho', active: khoTab.value === 'entries', onClick: goEntriesTab },
-      { label: 'Báo cáo', active: false, onClick: () => router.push('/bao-cao') }
-    ]
-  }
-  if (isTools.value) {
-    return [
-      {
-        label: 'Quy trình',
-        active: false,
-        onClick: goProcess
-      },
-      { label: cfg.value.tab, active: subTab.value === 'summary', onClick: () => { subTab.value = 'summary' } },
-      { label: 'Chứng từ ghi tăng', active: subTab.value === 'list', onClick: goCcdcTab },
-      { label: 'Báo cáo', active: false, onClick: () => router.push('/bao-cao') }
-    ]
-  }
-  if (isAssets.value) {
-    return [
-      {
-        label: 'Quy trình',
-        active: false,
-        onClick: goProcess
-      },
-      { label: cfg.value.tab, active: subTab.value === 'summary', onClick: () => { subTab.value = 'summary' } },
-      { label: 'Chứng từ ghi tăng', active: subTab.value === 'list', onClick: goAssetsTab },
-      { label: 'Báo cáo', active: false, onClick: () => router.push('/bao-cao') }
-    ]
-  }
-  return [
-    {
-      label: 'Quy trình',
-      active: false,
-      onClick: goProcess
-    },
-    { label: cfg.value.tab, active: true, onClick: () => {} },
-    { label: 'Báo cáo', active: false, onClick: () => router.push('/bao-cao') }
-  ]
+// ---------------- Workspace phân hệ (ModuleWorkspace) — thanh tab ngang + menu Khác 1:1 MISA ----------------
+const slug = computed(() => {
+  const navItem = NAV.find((n) => n.key === props.modKey)
+  return navItem && navItem.path ? navItem.path.replace('/module/', '') : ''
+})
+// Phân hệ có sơ đồ Quy trình (flowConfig hỗ trợ)
+const FLOW_SLUGS = ['kho', 'cong-cu-dung-cu', 'tai-san-co-dinh', 'tien-luong', 'gia-thanh']
+const hasFlow = computed(() => FLOW_SLUGS.includes(slug.value))
+
+const activeTab = ref('main')
+let _prevTab = 'main'
+let entriesLoaded = false
+let ccdcLoaded = false
+let assetsLoaded = false
+
+// Tab workspace theo từng phân hệ
+const wsTabs = computed(() => {
+  const t = []
+  if (hasFlow.value) t.push({ key: 'quytrinh', label: 'Quy trình' })
+  if (isKho.value) t.push({ key: 'bieudo', label: 'Biểu đồ' })
+  t.push({ key: 'main', label: cfg.value.tab || 'Tổng quan' })
+  if (isKho.value) t.push({ key: 'entries', label: 'Nhập / Xuất kho' })
+  if (isTools.value || isAssets.value) t.push({ key: 'list', label: 'Chứng từ ghi tăng' })
+  return t
 })
 
-// Lần đầu vào tab "Nhập / Xuất kho" mới tải danh sách phiếu (list_stock_entries)
-let entriesLoaded = false
-function goEntriesTab() {
-  khoTab.value = 'entries'
-  if (!entriesLoaded) {
-    entriesLoaded = true
-    loadEntries()
+// Menu "Khác": Nghiệp vụ | Tiện ích. item act_* = hành động mở modal; item có `to` = điều hướng.
+const wsMenu = computed(() => {
+  const tienich = []
+  if (isKho.value) {
+    tienich.push({ key: 'act_giaxuat', label: 'Tính giá xuất kho (BQGQ)' })
+    tienich.push({ key: 'act_kiemke', label: 'Kiểm kê kho' })
+    tienich.push({ key: 'nav_hanghoa', label: 'Hàng hóa, dịch vụ', to: '/danh-muc' })
+  } else if (isTools.value) {
+    tienich.push({ key: 'act_phanbo', label: 'Phân bổ chi phí kỳ này' })
+    tienich.push({ key: 'act_prepaid', label: 'Ghi tăng CP trả trước' })
+    tienich.push({ key: 'nav_danhmuc', label: 'Danh mục CCDC', to: '/danh-muc' })
+  } else if (isAssets.value) {
+    tienich.push({ key: 'nav_danhmuc', label: 'Danh mục tài sản', to: '/danh-muc' })
+  } else if (isPayroll.value) {
+    tienich.push({ key: 'act_chitra', label: 'Chi trả / nộp lương' })
+    tienich.push({ key: 'nav_danhmuc', label: 'Nhân viên', to: '/danh-muc' })
+  } else {
+    tienich.push({ key: 'nav_danhmuc', label: 'Danh mục', to: '/danh-muc' })
   }
+  return { nghiepvu: [{ key: 'nav_baocao', label: 'Báo cáo', to: { path: '/bao-cao' } }], tienich }
+})
+
+function runActionKey(k) {
+  if (k === 'act_giaxuat') openPeriodicVal()
+  else if (k === 'act_kiemke') openStockCount()
+  else if (k === 'act_phanbo') openAllocation()
+  else if (k === 'act_prepaid') openPrepaid()
+  else if (k === 'act_chitra') openPaySalary()
 }
 
-// Lần đầu vào tab "Chứng từ ghi tăng" CCDC mới tải danh sách (list_ccdc)
-let ccdcLoaded = false
-function goCcdcTab() {
-  subTab.value = 'list'
-  if (!ccdcLoaded) {
-    ccdcLoaded = true
-    loadCcdc()
-  }
+function go(to) {
+  if (to) router.push(to)
 }
 
-// Lần đầu vào tab "Chứng từ ghi tăng" TSCĐ mới tải danh sách (list_assets)
-let assetsLoaded = false
-function goAssetsTab() {
-  subTab.value = 'list'
-  if (!assetsLoaded) {
-    assetsLoaded = true
-    loadAssetList()
+// v-model activeTab: item act_* → chạy modal rồi revert (không đổi nội dung); entries/list → lazy-load
+watch(activeTab, (t) => {
+  if (t && t.startsWith('act_')) {
+    runActionKey(t)
+    activeTab.value = _prevTab
+    return
   }
+  if (t === 'entries' && !entriesLoaded) { entriesLoaded = true; loadEntries() }
+  if (t === 'list' && isTools.value && !ccdcLoaded) { ccdcLoaded = true; loadCcdc() }
+  if (t === 'list' && isAssets.value && !assetsLoaded) { assetsLoaded = true; loadAssetList() }
+  _prevTab = t
+})
+
+function resetActiveTab() {
+  activeTab.value = hasFlow.value ? 'quytrinh' : 'main'
+  _prevTab = activeTab.value
 }
 
 function onCta() {
@@ -320,13 +327,6 @@ function onCta() {
     return
   }
   toast(cfg.value.ctaMsg, 'info')
-}
-// Tab "Quy trình" → mở sơ đồ quy trình trực quan của phân hệ (ProcessFlowPage /quy-trinh/:module).
-function goProcess() {
-  const navItem = NAV.find((n) => n.key === props.modKey)
-  const slug = navItem && navItem.path ? navItem.path.replace('/module/', '') : ''
-  if (slug) router.push('/quy-trinh/' + slug)
-  else toast('Chưa có sơ đồ quy trình cho phân hệ này', 'info')
 }
 function onImport() {
   router.push('/nhap-excel')
@@ -379,21 +379,14 @@ function closeDetail() {
     </div>
   </div>
 
-  <div v-else style="height:100%;display:flex;flex-direction:column">
-    <div style="display:flex;align-items:center;gap:2px;padding:0 24px;border-bottom:1px solid var(--border);background:var(--surface);flex:none">
-      <button
-        v-for="t in tabs"
-        :key="t.label"
-        class="gm-tab"
-        :class="{ on: t.active }"
-        @click="t.onClick"
-      >{{ t.label }}</button>
-      <div style="flex:1"></div>
-      <span style="font-size:11.5px;color:var(--faint)">{{ cfg.note }}</span>
-    </div>
-    <div style="flex:1;overflow:auto">
+  <div v-else style="height:100%">
+    <ModuleWorkspace v-model="activeTab" :tabs="wsTabs" :menu="wsMenu" :note="cfg.note" @navigate="go">
+      <!-- Quy trình (nhúng inline, thay vì điều hướng /quy-trinh) -->
+      <ProcessFlowPage v-if="activeTab === 'quytrinh'" :module-prop="slug" embedded />
+      <!-- Biểu đồ (Kho — khóa phân hệ inventory) -->
+      <ModuleChartsPage v-else-if="activeTab === 'bieudo'" lock-module="inventory" embedded />
       <!-- Kho · tab "Nhập / Xuất kho": danh sách Stock Entry + 3 nút tạo phiếu -->
-      <div v-if="isKho && khoTab === 'entries'" style="padding:18px 24px 60px;max-width:1440px;margin:0 auto">
+      <div v-else-if="activeTab === 'entries'" style="padding:18px 24px 60px;max-width:1440px;margin:0 auto">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap">
           <button class="gm-cta" @click="openStockEntry('receipt')">
             <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"></path></svg>Nhập kho
@@ -484,7 +477,7 @@ function closeDetail() {
       </div>
 
       <!-- CCDC · tab "Chứng từ ghi tăng": danh sách Vietnam Tool and Supplies + nút Ghi tăng CCDC -->
-      <div v-else-if="isTools && subTab === 'list'" style="padding:18px 24px 60px;max-width:1440px;margin:0 auto">
+      <div v-else-if="activeTab === 'list' && isTools" style="padding:18px 24px 60px;max-width:1440px;margin:0 auto">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap">
           <button class="gm-cta" @click="openCcdc">
             <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"></path></svg>Ghi tăng CCDC
@@ -570,7 +563,7 @@ function closeDetail() {
       </div>
 
       <!-- TSCĐ · tab "Chứng từ ghi tăng": danh sách Asset + nút Ghi tăng tài sản -->
-      <div v-else-if="isAssets && subTab === 'list'" style="padding:18px 24px 60px;max-width:1440px;margin:0 auto">
+      <div v-else-if="activeTab === 'list' && isAssets" style="padding:18px 24px 60px;max-width:1440px;margin:0 auto">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap">
           <button class="gm-cta" @click="openAsset">
             <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"></path></svg>Ghi tăng tài sản
@@ -769,7 +762,7 @@ function closeDetail() {
           </div>
         </template>
       </div>
-    </div>
+    </ModuleWorkspace>
 
     <!-- Modal tạo phiếu Nhập / Xuất / Chuyển kho (chỉ dùng cho module Kho) -->
     <StockEntryModal v-if="isKho" />

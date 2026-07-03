@@ -1,53 +1,65 @@
 <template>
-  <!-- 05 Tổng hợp — Khóa sổ và Kết chuyển. Port pixel-faithful từ design/project/Toka Kế Toán.dc.html (dòng 1058-1232) -->
-  <div style="height:100%;display:flex;flex-direction:column">
-    <div style="display:flex;align-items:center;gap:2px;padding:0 24px;border-bottom:1px solid var(--border);background:var(--surface);flex:none">
-      <button
-        v-for="t in tabs"
-        :key="t.k"
-        class="th-tab"
-        :disabled="t.disabled"
-        :title="t.disabled ? 'Chứng từ nghiệp vụ khác — chưa có trong giai đoạn này' : ''"
-        :style="{
-          borderBottom: '2px solid ' + (tab === t.k ? 'var(--primary)' : 'transparent'),
-          color: t.disabled ? 'var(--faint)' : tab === t.k ? 'var(--primary)' : 'var(--muted)',
-          fontWeight: tab === t.k ? 600 : 500,
-          cursor: t.disabled ? 'not-allowed' : 'pointer'
-        }"
-        style="height:42px;padding:0 13px;border:none;background:transparent;font-size:13px"
-        @click="pick(t)"
-      >{{ t.label }}<span v-if="t.disabled" style="font-size:10px;color:var(--faint);border:1px solid var(--border);border-radius:99px;padding:1px 6px;margin-left:6px">sắp có</span></button>
-      <div style="flex:1"></div>
-      <span style="font-size:11.5px;color:var(--faint)">Tổng hợp · Sổ cái và bút toán cuối kỳ</span>
-    </div>
-
+  <!-- 05 Tổng hợp — Khóa sổ và Kết chuyển. Thanh tab dựng lại 1:1 MISA qua ModuleWorkspace
+       (thanh tab ngang + menu "Khác ▼" 2 cột Nghiệp vụ | Tiện ích). Phân hệ Tổng hợp KHÔNG có
+       sơ đồ Quy trình/Biểu đồ (flowConfig không hỗ trợ 'tong-hop') → không thêm 2 tab đó. -->
+  <ModuleWorkspace
+    v-model="tab"
+    :tabs="TABS"
+    :menu="MENU"
+    note=""
+    @navigate="go"
+  >
     <!-- Tab Khóa sổ — :key theo companyEpoch để reload khi đổi công ty trên topbar -->
     <ClosingTab v-if="tab === 'khoaso'" :key="'ks-' + companyEpoch" />
 
     <!-- Tab Kết chuyển -->
-    <AllocationTab v-if="tab === 'ketchuyen'" :key="'kc-' + companyEpoch" />
+    <AllocationTab v-else-if="tab === 'ketchuyen'" :key="'kc-' + companyEpoch" />
 
     <!-- Tab Chứng từ nghiệp vụ khác (Journal Entry đa dòng Nợ/Có) -->
-    <NvkTab v-if="tab === 'nvk'" :key="'nvk-' + companyEpoch" />
-  </div>
+    <NvkTab v-else-if="tab === 'nvk'" :key="'nvk-' + companyEpoch" />
+
+    <!-- Tiện ích: Đối trừ chứng từ -->
+    <DebtToolsPage v-else-if="tab === 'ti_doitru'" key="dt-rec" embedded initial-tab="reconcile" />
+
+    <!-- Tiện ích: Bù trừ công nợ -->
+    <DebtToolsPage v-else-if="tab === 'ti_butru'" key="dt-off" embedded initial-tab="offset" />
+
+    <!-- fallback -->
+    <div v-else style="padding:40px;text-align:center;color:var(--faint);font-size:13px">Chọn một tab.</div>
+  </ModuleWorkspace>
 </template>
 
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
+import { useRouter } from 'vue-router'
+import ModuleWorkspace from './workspace/ModuleWorkspace.vue'
 import ClosingTab from './gl/ClosingTab.vue'
 import AllocationTab from './gl/AllocationTab.vue'
 import NvkTab from './gl/NvkTab.vue'
+import DebtToolsPage from './DebtToolsPage.vue'
 
-const tabs = [
-  { k: 'khoaso', label: 'Khóa sổ' },
-  { k: 'ketchuyen', label: 'Kết chuyển lãi lỗ' },
-  { k: 'nvk', label: 'Chứng từ nghiệp vụ khác' }
+const router = useRouter()
+
+// ---------------- Thanh tab MISA + menu Khác ----------------
+const TABS = [
+  { key: 'khoaso', label: 'Khóa sổ' },
+  { key: 'ketchuyen', label: 'Kết chuyển lãi lỗ' },
+  { key: 'nvk', label: 'Chứng từ nghiệp vụ khác' }
 ]
+const MENU = {
+  nghiepvu: [
+    { key: 'nv_baocao', label: 'Sổ sách & báo cáo', to: { path: '/bao-cao' } }
+  ],
+  tienich: [
+    { key: 'ti_doitru', label: 'Đối trừ chứng từ' },
+    { key: 'ti_butru', label: 'Bù trừ công nợ' },
+    { key: 'ti_danhmuc', label: 'Danh mục tài khoản', to: '/danh-muc' }
+  ]
+}
 const tab = ref('khoaso')
 
-function pick(t) {
-  if (t.disabled) return
-  tab.value = t.k
+function go(to) {
+  if (to) router.push(to)
 }
 
 // ---- Reload cả 2 tab khi đổi công ty ----
@@ -70,7 +82,3 @@ onUnmounted(() => {
   window.removeEventListener('storage', onStorage)
 })
 </script>
-
-<style scoped>
-.th-tab:not(:disabled):hover { color: var(--text) !important; }
-</style>

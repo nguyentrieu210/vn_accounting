@@ -185,32 +185,21 @@ const ASSET_STATUS_BADGE = {
 }
 
 async function loadAssets() {
-  const [aggRows, docs] = await Promise.all([
-    callMethod('frappe.client.get_list', {
-      doctype: 'Asset',
-      filters: { docstatus: 1 },
-      fields: ['gross_purchase_amount', 'value_after_depreciation'],
-      limit_page_length: 0
-    }),
-    callMethod('frappe.client.get_list', {
-      doctype: 'Asset',
-      filters: { docstatus: ['<', 2] },
-      fields: ['name', 'asset_name', 'purchase_date', 'gross_purchase_amount', 'value_after_depreciation', 'status'],
-      order_by: 'purchase_date desc',
-      limit_page_length: 20
-    })
-  ])
+  // Frappe v16 chặn field gross_purchase_amount qua API list -> query server-side.
+  const res = await callMethod('vn_accounting.api.misc.get_asset_summary', {})
+  const aggRows = (res && res.agg) || []
+  const docs = (res && res.docs) || []
   const a = {
-    g: sumBy(aggRows, 'gross_purchase_amount'),
+    g: sumBy(aggRows, 'purchase_amount'),
     v: sumBy(aggRows, 'value_after_depreciation'),
-    cnt: (aggRows || []).length
+    cnt: aggRows.length
   }
   const gross = num(a.g)
   const bookValue = num(a.v)
   const accumulated = gross - bookValue
 
   const rows = (docs || []).map((d) => {
-    const g = num(d.gross_purchase_amount)
+    const g = num(d.purchase_amount)
     const v = num(d.value_after_depreciation)
     const badge = ASSET_STATUS_BADGE[d.status] || ['gray', d.status || '—']
     return [
@@ -239,23 +228,18 @@ async function loadAssets() {
 
 // ---------------- Ngân sách: Budget (ERPNext) ----------------
 async function loadBudget() {
-  const [total, approved, draft, docs] = await Promise.all([
-    callMethod('frappe.client.get_count', { doctype: 'Budget', filters: { docstatus: ['<', 2] } }),
-    callMethod('frappe.client.get_count', { doctype: 'Budget', filters: { docstatus: 1 } }),
-    callMethod('frappe.client.get_count', { doctype: 'Budget', filters: { docstatus: 0 } }),
-    callMethod('frappe.client.get_list', {
-      doctype: 'Budget',
-      filters: { docstatus: ['<', 2] },
-      fields: ['name', 'fiscal_year', 'budget_against', 'cost_center', 'project', 'docstatus'],
-      order_by: 'modified desc',
-      limit_page_length: 20
-    })
-  ])
+  // Frappe v16 chặn field fiscal_year qua API list -> query server-side.
+  const res = await callMethod('vn_accounting.api.misc.get_budget_summary', {})
+  const docs = (res && res.docs) || []
+  const c = (res && res.counts) || { total: 0, approved: 0, draft: 0 }
+  const total = c.total
+  const approved = c.approved
+  const draft = c.draft
 
   const AGAINST_VI = { 'Cost Center': 'Trung tâm chi phí', Project: 'Dự án' }
   const rows = (docs || []).map((d) => [
     code(d.name),
-    mut(d.fiscal_year || '—', 130),
+    mut(d.from_fiscal_year || '—', 130),
     cellT(AGAINST_VI[d.budget_against] || d.budget_against || '—'),
     mut(d.cost_center || d.project || '—', 260),
     d.docstatus === 1 ? cellB('success', 'Đã duyệt') : cellB('gray', 'Nháp')

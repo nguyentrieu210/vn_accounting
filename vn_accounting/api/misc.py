@@ -227,3 +227,58 @@ def get_opening_entry_prefill(company, group=None):
 		)
 
 	return {"company": company, "group": group, "accounts": rows}
+
+
+# ---------------------------------------------------------------------------
+# Số liệu phân hệ TSCĐ / Ngân sách cho màn Module (kt/module/*)
+# Frappe v16 chặn chọn field gross_purchase_amount (Asset) / fiscal_year (Budget)
+# qua API list (frappe.client.get_list, /api/resource) — "Field not permitted in
+# query". Query server-side bằng frappe.get_all (code app tin cậy) để lấy đủ field.
+# ---------------------------------------------------------------------------
+@frappe.whitelist()
+def get_asset_summary(company=None):
+	"""Tổng hợp TSCĐ: tổng nguyên giá/giá trị còn lại + danh sách 20 tài sản gần nhất."""
+	require_accounting_read(company) if company else require_accounting_read()
+	base = {"company": company} if company else {}
+	# ERPNext v16: nguyên giá là purchase_amount (không phải gross_purchase_amount).
+	agg = frappe.get_all(
+		"Asset",
+		filters={**base, "docstatus": 1},
+		fields=["purchase_amount", "value_after_depreciation"],
+		limit_page_length=0,
+	)
+	docs = frappe.get_all(
+		"Asset",
+		filters={**base, "docstatus": ["<", 2]},
+		fields=[
+			"name", "asset_name", "purchase_date",
+			"purchase_amount", "value_after_depreciation", "status",
+		],
+		order_by="purchase_date desc",
+		limit_page_length=20,
+	)
+	return {"agg": agg, "docs": docs}
+
+
+@frappe.whitelist()
+def get_budget_summary(company=None):
+	"""Tổng hợp Ngân sách: đếm theo trạng thái + danh sách 20 bản ghi gần nhất."""
+	require_accounting_read(company) if company else require_accounting_read()
+	base = {"company": company} if company else {}
+	# ERPNext v16: Budget dùng from_fiscal_year/to_fiscal_year (không phải fiscal_year).
+	docs = frappe.get_all(
+		"Budget",
+		filters={**base, "docstatus": ["<", 2]},
+		fields=[
+			"name", "from_fiscal_year", "to_fiscal_year",
+			"budget_against", "cost_center", "project", "docstatus",
+		],
+		order_by="modified desc",
+		limit_page_length=20,
+	)
+	counts = {
+		"total": frappe.db.count("Budget", {**base, "docstatus": ["<", 2]}),
+		"approved": frappe.db.count("Budget", {**base, "docstatus": 1}),
+		"draft": frappe.db.count("Budget", {**base, "docstatus": 0}),
+	}
+	return {"docs": docs, "counts": counts}

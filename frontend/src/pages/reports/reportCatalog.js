@@ -46,7 +46,17 @@ export const REPORT_GROUPS = [
       { code: 'S31-DN', name: 'Sổ chi tiết công nợ phải thu', report: 'So Chi Tiet Cong No Phai Thu' },
       { code: 'S32-DN', name: 'Sổ chi tiết công nợ phải trả', report: 'So Chi Tiet Cong No Phai Tra' },
       { code: 'THCN-PT', name: 'Tổng hợp công nợ phải thu', report: 'Tong Hop Cong No Phai Thu' },
-      { code: 'THCN-PTR', name: 'Tổng hợp công nợ phải trả', report: 'Tong Hop Cong No Phai Tra' }
+      { code: 'THCN-PTR', name: 'Tổng hợp công nợ phải trả', report: 'Tong Hop Cong No Phai Tra' },
+      // Aging: company + to_date (mốc tính tuổi nợ) + party tùy chọn — bucket theo due_date
+      { code: 'CNPT-TN', name: 'Công nợ phải thu theo tuổi nợ', report: 'Cong No Phai Thu Theo Tuoi No' },
+      { code: 'CNPTR-TN', name: 'Công nợ phải trả theo tuổi nợ', report: 'Cong No Phai Tra Theo Tuoi No' }
+    ]
+  },
+  {
+    name: 'Tài sản, công cụ dụng cụ',
+    items: [
+      { code: 'S21-DN', name: 'Sổ tài sản cố định', report: 'So Tai San Co Dinh' },
+      { code: 'S-CCDC', name: 'Sổ theo dõi công cụ dụng cụ', report: 'So Theo Doi CCDC' }
     ]
   },
   {

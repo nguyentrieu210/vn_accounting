@@ -472,3 +472,5 @@
 - **Batch 9** (commit 697e757): Lọc báo cáo công nợ theo 1 Khách hàng/NCC (needsParty dropdown trong ReportViewer). Verify bench + SPA.
 - **Batch 10** (commit 0b81b76): Thông tin công ty (Thiết lập) — thêm Điện thoại/Email/Website/Lĩnh vực. Verify save+reload.
 - **Batch 11** (commit 065ae88): Số dư ban đầu — nhập tồn kho đầu kỳ (Stock Reconciliation Opening, TK đối ứng 3388 Asset/Liability) + định tuyến TSCĐ đầu kỳ sang module TSCĐ. Verify cân đối Nợ=Có 8tr.
+- **Batch 12** (commit b3e4ef8): 🐛 Bán hàng ĐA THUẾ SUẤT trên 1 chứng từ — bỏ chặn "tách chứng từ theo thuế suất"; gắn item_tax_template theo từng dòng + 1 dòng thuế 3331, ERPNext tính thuế theo mặt hàng. Verify thật: SI 8%+10% → thuế 180.000, tổng 2.180.000 (ACC-SINV-2026-00121, line item_tax_template 8%/10%).
+- **Batch 13** (commit b633418): 🐛 Mua hàng ĐA THUẾ SUẤT trên 1 chứng từ (đối xứng) — item_tax_template từng dòng + 1 dòng thuế đầu vào 1331 (giữ category/add_deduct). Verify thật: PI 8%+10% → thuế 180.000, ĐÃ GHI SỔ, GL Entry 1331 Nợ 180.000 (ACC-PINV-2026-00056).

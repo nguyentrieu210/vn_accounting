@@ -466,3 +466,4 @@
 - **Batch 3** (commit 63e54ee, 422f8a0): TSCĐ Ghi tăng bật khấu hao — sinh Asset Finance Book + Lịch khấu hao tự động (trước đây tài sản không hề trích khấu hao) · TSCĐ Ghi giảm/thanh lý — sinh bút toán Nợ 214+811 / Có 211, chuyển trạng thái Scrapped.
 - **Batch 4** (commit cba9d2a): Màn "Phân bổ chi phí kỳ này" (CCDC + Chi phí trả trước) trên SPA — gọi get_pending_allocations, ghi sổ Vietnam Tool Allocation Entry → JE Nợ chi phí/Có 242 (trước chỉ chạy được ở Frappe desk/scheduler).
 - **Batch 5** (commit 72584fe): Màn "Ghi tăng Chi phí trả trước" (Vietnam Prepaid Expense — TK 242) trên SPA — trước chỉ tạo được ở Frappe desk; record tự tham gia phân bổ hàng kỳ.
+- **Batch 6** (commit f7cddb8): 4 Script Report còn thiếu — Sổ TSCĐ (S21-DN), Sổ theo dõi CCDC, Công nợ phải thu/phải trả theo tuổi nợ (aging, bucket 1-30/31-60/61-90/>90). Đăng ký trong reportCatalog. Verify chạy thật + aging render trên SPA.

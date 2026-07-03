@@ -7,10 +7,12 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { toast } from '../../api.js'
-import { norm } from '../../lib/format.js'
+import { norm, fmt, fmtDate } from '../../lib/format.js'
 import { NAV } from '../../nav'
 import { GM_CONFIG } from './gmData.js'
 import { GM_LOADERS } from './gmLoaders.js'
+import StockEntryModal from './StockEntryModal.vue'
+import { st as stockState, openStock, loadEntries, printEntry, modeOfEntry } from './stockStore.js'
 
 const props = defineProps({ modKey: { type: String, required: true } })
 const router = useRouter()
@@ -27,6 +29,41 @@ const modName = computed(() => (NAV.find((n) => n.key === props.modKey) || {}).l
 
 // ---------------- State dữ liệu THẬT: loading / error / metrics / rows ----------------
 const s = reactive({ loading: true, error: false, metrics: [], rows: [] })
+
+// ---------------- Kho: tab con "Nhập / Xuất kho" (danh sách Stock Entry) ----------------
+const isKho = computed(() => props.modKey === 'inventory')
+// 'stock' = tồn kho hiện thời (mặc định), 'entries' = danh sách phiếu nhập/xuất/chuyển
+const khoTab = ref('stock')
+
+const STOCK_STATUS = {
+  0: ['gray', 'Nháp'],
+  1: ['success', 'Đã ghi sổ'],
+  2: ['danger', 'Đã hủy']
+}
+function stTypeLabel(row) {
+  return row.vn_stock_voucher_type || row.stock_entry_type || '—'
+}
+const stockRows = computed(() =>
+  (stockState.entries || []).map((r) => {
+    const badge = STOCK_STATUS[r.docstatus] || ['gray', '—']
+    return {
+      name: r.name,
+      ngay: fmtDate(r.posting_date),
+      loai: stTypeLabel(r),
+      amount: fmt(Number(r.total_amount) || 0),
+      st: badge[1],
+      stKind: badge[0],
+      mode: modeOfEntry(r)
+    }
+  })
+)
+
+function openStockEntry(mode) {
+  openStock(mode)
+}
+function onPrintEntry(row) {
+  printEntry(row.name, row.mode)
+}
 
 async function load() {
   // Phân hệ chưa có hạ tầng thật (tien-luong, gia-thanh) → không gọi API
@@ -64,6 +101,8 @@ watch(
   () => props.modKey,
   () => {
     q.value = ''
+    khoTab.value = 'stock'
+    entriesLoaded = false
     load()
   }
 )
@@ -74,17 +113,46 @@ const rows = computed(() => {
   return s.rows.filter((r) => !nq || norm(r.map((c) => c.t).join(' ')).indexOf(nq) >= 0)
 })
 
-const tabs = computed(() => [
-  {
-    label: 'Quy trình',
-    active: false,
-    onClick: () => toast('Quy trình ' + modName.value + ' — sơ đồ node sống cùng pattern Tiền mặt / Mua / Bán', 'info')
-  },
-  { label: cfg.value.tab, active: true, onClick: () => {} },
-  { label: 'Báo cáo', active: false, onClick: () => router.push('/bao-cao') }
-])
+const tabs = computed(() => {
+  if (isKho.value) {
+    return [
+      {
+        label: 'Quy trình',
+        active: false,
+        onClick: () => toast('Quy trình ' + modName.value + ' — sơ đồ node sống cùng pattern Tiền mặt / Mua / Bán', 'info')
+      },
+      { label: cfg.value.tab, active: khoTab.value === 'stock', onClick: () => { khoTab.value = 'stock' } },
+      { label: 'Nhập / Xuất kho', active: khoTab.value === 'entries', onClick: goEntriesTab },
+      { label: 'Báo cáo', active: false, onClick: () => router.push('/bao-cao') }
+    ]
+  }
+  return [
+    {
+      label: 'Quy trình',
+      active: false,
+      onClick: () => toast('Quy trình ' + modName.value + ' — sơ đồ node sống cùng pattern Tiền mặt / Mua / Bán', 'info')
+    },
+    { label: cfg.value.tab, active: true, onClick: () => {} },
+    { label: 'Báo cáo', active: false, onClick: () => router.push('/bao-cao') }
+  ]
+})
+
+// Lần đầu vào tab "Nhập / Xuất kho" mới tải danh sách phiếu (list_stock_entries)
+let entriesLoaded = false
+function goEntriesTab() {
+  khoTab.value = 'entries'
+  if (!entriesLoaded) {
+    entriesLoaded = true
+    loadEntries()
+  }
+}
 
 function onCta() {
+  // Kho: CTA "Nhập / Xuất kho" mở modal tạo phiếu (mặc định Nhập kho) thay vì toast
+  if (isKho.value) {
+    openStock('receipt')
+    return
+  }
   toast(cfg.value.ctaMsg, 'info')
 }
 function onImport() {
@@ -131,7 +199,92 @@ function onRow() {
       <span style="font-size:11.5px;color:var(--faint)">{{ cfg.note }}</span>
     </div>
     <div style="flex:1;overflow:auto">
-      <div style="padding:18px 24px 60px;max-width:1440px;margin:0 auto">
+      <!-- Kho · tab "Nhập / Xuất kho": danh sách Stock Entry + 3 nút tạo phiếu -->
+      <div v-if="isKho && khoTab === 'entries'" style="padding:18px 24px 60px;max-width:1440px;margin:0 auto">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+          <button class="gm-cta" @click="openStockEntry('receipt')">
+            <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"></path></svg>Nhập kho
+          </button>
+          <button class="gm-cta" @click="openStockEntry('issue')" style="background:var(--warning)">
+            <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4.5 10h11"></path></svg>Xuất kho
+          </button>
+          <button class="gm-cta" @click="openStockEntry('transfer')" style="background:var(--muted)">
+            <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9l-3-3M16 13H7l3 3"></path></svg>Chuyển kho
+          </button>
+          <div style="flex:1"></div>
+          <button class="gm-ghost" @click="loadEntries" :disabled="stockState.listLoading">{{ stockState.listLoading ? 'Đang tải…' : 'Tải lại' }}</button>
+        </div>
+
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);overflow:hidden">
+          <div style="overflow:auto;max-height:calc(100vh - 300px);min-height:260px">
+            <table style="width:100%;min-width:760px;border-collapse:separate;border-spacing:0;font-size:13px">
+              <thead>
+                <tr>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:left">Số phiếu</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:left">Ngày</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:left">Loại phiếu</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:right">Giá trị</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:left">Trạng thái</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);text-align:right"></th>
+                </tr>
+              </thead>
+              <tbody>
+                <template v-if="stockState.listLoading">
+                  <tr v-for="i in 6" :key="'se-skel-' + i">
+                    <td v-for="c in 6" :key="c" style="padding:8px 12px;border-bottom:1px solid var(--border)"><div class="gm-skel" style="height:13px;border-radius:4px"></div></td>
+                  </tr>
+                </template>
+                <tr v-else-if="stockState.listError">
+                  <td colspan="6" style="padding:0;border-bottom:none">
+                    <div class="gm-block-err" style="margin:16px">
+                      <div style="font-size:13.5px;font-weight:600">Không tải được danh sách phiếu kho</div>
+                      <div style="font-size:12.5px;color:var(--muted);margin-top:6px">{{ stockState.listError }}</div>
+                      <button class="gm-retry" @click="loadEntries">Thử lại</button>
+                    </div>
+                  </td>
+                </tr>
+                <tr v-else-if="!stockRows.length">
+                  <td colspan="6" style="padding:0;border-bottom:none">
+                    <div style="display:grid;place-items:center;min-height:220px;padding:32px 20px">
+                      <div style="text-align:center;max-width:360px">
+                        <div style="width:44px;height:44px;border-radius:12px;background:var(--surface2);display:grid;place-items:center;margin:0 auto 12px;color:var(--faint)">
+                          <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.2L10 2.8l7 3.4v7.6l-7 3.4-7-3.4zM3 6.2l7 3.3 7-3.3M10 9.5v7.7"></path></svg>
+                        </div>
+                        <div style="font-size:13.5px;font-weight:600">Chưa có phiếu nhập / xuất kho</div>
+                        <div style="font-size:12.5px;color:var(--muted);line-height:1.6;margin-top:5px">Bấm Nhập kho / Xuất kho / Chuyển kho ở trên để tạo phiếu đầu tiên.</div>
+                        <div style="display:flex;gap:8px;justify-content:center;margin-top:14px">
+                          <button class="gm-cta" @click="openStockEntry('receipt')">Nhập kho</button>
+                          <button class="gm-ghost" @click="openStockEntry('issue')">Xuất kho</button>
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+                <tr v-for="r in stockRows" v-else :key="r.name" class="gm-row">
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);font-weight:600;color:var(--primary);font-variant-numeric:tabular-nums;white-space:nowrap">{{ r.name }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap">{{ r.ngay }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:280px">{{ r.loai }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums">{{ r.amount }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border)">
+                    <span style="display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap" :style="{ background: 'var(--' + r.stKind + '-soft)', color: r.stKind === 'gray' ? 'var(--muted)' : 'var(--' + r.stKind + ')' }">
+                      <span style="width:6px;height:6px;border-radius:99px;background:currentColor"></span>{{ r.st }}
+                    </span>
+                  </td>
+                  <td style="padding:6px 12px;border-bottom:1px solid var(--border);text-align:right">
+                    <button class="gm-ghost" @click="onPrintEntry(r)" title="In phiếu (mẫu 01-VT / 02-VT)" style="height:28px;padding:0 10px">In</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:9px 16px;border-top:1px solid var(--border);background:var(--surface2);font-size:12px;color:var(--muted)">
+            <span>Phiếu nhập / xuất / chuyển kho — Stock Entry của công ty hiện hành</span>
+            <span style="font-variant-numeric:tabular-nums">{{ stockRows.length }} phiếu</span>
+          </div>
+        </div>
+      </div>
+
+      <div v-else style="padding:18px 24px 60px;max-width:1440px;margin:0 auto">
         <!-- Lỗi tải: chặn cả màn, có nút thử lại -->
         <div v-if="s.error" class="gm-block-err">
           <div style="font-size:14px;font-weight:600">Không tải được số liệu {{ modName.toLowerCase() }}</div>
@@ -242,6 +395,9 @@ function onRow() {
         </template>
       </div>
     </div>
+
+    <!-- Modal tạo phiếu Nhập / Xuất / Chuyển kho (chỉ dùng cho module Kho) -->
+    <StockEntryModal v-if="isKho" />
   </div>
 </template>
 

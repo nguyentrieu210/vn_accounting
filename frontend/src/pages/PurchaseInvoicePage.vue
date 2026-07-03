@@ -1,10 +1,10 @@
 <script setup>
 // PurchaseInvoicePage — WORKSPACE phân hệ Mua hàng (route /mua-hang), nhân bản 1:1 MISA.
-// Thanh tab ngang: Quy trình | Biểu đồ | Đơn mua hàng | Hợp đồng mua | Mua hàng hóa, dịch vụ |
-//   Nhận hóa đơn | Trả lại hàng mua | Giảm giá hàng mua | Khác ▼
+// Thanh tab ngang (đúng MISA mục 3): Quy trình | Biểu đồ | Đơn mua hàng | Hợp đồng mua hàng |
+//   Mua hàng | Nhận hóa đơn | Trả lại hàng mua | Đối chiếu công nợ (Mới) | Giảm giá hàng mua | Khác ▼
 // "Khác ▼" = menu 2 cột Nghiệp vụ (Xử lý HĐ đầu vào, Đối chiếu công nợ) | Tiện ích
 //   (Đối trừ chứng từ, Bù trừ công nợ, Nhà cung cấp, Hàng hóa dịch vụ...) — đúng ảnh MISA.
-// Tab "Mua hàng hóa, dịch vụ" giữ nguyên list + form gộp (Chứng từ mua hàng) WIRE THẬT.
+// Tab "Mua hàng" (nhãn MISA; key 'muahang') giữ nguyên list + form gộp (Chứng từ mua hàng) WIRE THẬT.
 import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { getDoc, toast } from '../api.js'
@@ -27,16 +27,18 @@ const TABS = [
   { key: 'quytrinh', label: 'Quy trình' },
   { key: 'bieudo', label: 'Biểu đồ' },
   { key: 'donmua', label: 'Đơn mua hàng' },
-  { key: 'hopdongmua', label: 'Hợp đồng mua' },
-  { key: 'muahang', label: 'Mua hàng hóa, dịch vụ' },
+  { key: 'hopdongmua', label: 'Hợp đồng mua hàng' },
+  { key: 'muahang', label: 'Mua hàng' },
   { key: 'nhanhoadon', label: 'Nhận hóa đơn' },
   { key: 'tralaimua', label: 'Trả lại hàng mua' },
+  { key: 'doichieu', label: 'Đối chiếu công nợ', badge: 'Mới' },
   { key: 'giamgiamua', label: 'Giảm giá hàng mua' }
 ]
 const MENU = {
   nghiepvu: [
     { key: 'nv_xulyhd', label: 'Xử lý hóa đơn đầu vào', to: '/hoa-don' },
-    { key: 'nv_doichieu', label: 'Đối chiếu công nợ', to: { path: '/bao-cao', query: { bcSel: 'S31-DN-PAY' } } }
+    // Đối chiếu công nợ cũng nằm ở Khác (MISA giữ cả 2 khi tab tràn) → mở tab 'doichieu'
+    { key: 'doichieu', label: 'Đối chiếu công nợ' }
   ],
   tienich: [
     { key: 'ti_doitru', label: 'Đối trừ chứng từ' },
@@ -233,12 +235,25 @@ onMounted(() => {
       title="Nhận hóa đơn"
       desc="Ghi nhận hóa đơn mua vào khi hàng đã về nhưng hóa đơn đến sau (hoặc ngược lại), tách nghiệp vụ nhập kho và nhận hóa đơn."
       wip="Đang phát triển"
-      :ctas="[{ label: 'Sang Mua hàng hóa, dịch vụ', to: '' }]"
+      :ctas="[{ label: 'Sang Mua hàng', to: '' }]"
       @go="activeTab = 'muahang'"
     />
 
     <!-- Trả lại hàng mua (debit note) — WIRE THẬT -->
     <PurchaseReturnTab v-else-if="activeTab === 'tralaimua'" />
+
+    <!-- Đối chiếu công nợ (Mới) — shortcut báo cáo công nợ phải trả (code THẬT reportCatalog) -->
+    <WorkspacePlaceholder
+      v-else-if="activeTab === 'doichieu'"
+      title="Đối chiếu công nợ"
+      desc="Biên bản đối chiếu & xác nhận công nợ phải trả với nhà cung cấp: chốt số dư từng NCC theo kỳ, in gửi NCC ký xác nhận. Tạm thời dùng báo cáo công nợ phải trả để đối chiếu."
+      wip="Mẫu biên bản đối chiếu in sẵn — đang phát triển"
+      :ctas="[
+        { label: 'Tổng hợp công nợ phải trả', to: { path: '/bao-cao', query: { bcSel: 'THCN-PTR' } } },
+        { label: 'Sổ chi tiết công nợ phải trả', to: { path: '/bao-cao', query: { bcSel: 'S32-DN' } } }
+      ]"
+      @go="go"
+    />
 
     <!-- Giảm giá hàng mua (JE) — WIRE THẬT -->
     <PurchaseDiscountTab v-else-if="activeTab === 'giamgiamua'" />

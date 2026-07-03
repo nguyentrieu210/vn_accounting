@@ -223,6 +223,32 @@ export const FLOW_CONFIG = {
       { code: 'S03a2-DN', name: 'Sổ nhật ký chi tiền' }
     ],
     masters: [{ label: 'Tài khoản ngân hàng', route: '/danh-muc' }, M_ACC, M_CUST]
+  },
+
+  // ============================ TỔNG HỢP ============================
+  // GeneralLedgerPage (/tong-hop) đọc query glTab để mở đúng tab đích của node.
+  'tong-hop': {
+    title: 'Quy trình tổng hợp',
+    note: 'Kết chuyển lãi lỗ, khóa sổ & lập BCTC theo TT 200/2014/TT-BTC',
+    legal: 'Căn cứ pháp lý: Thông tư 200/2014/TT-BTC · Thông tư 99/2025/TT-BTC',
+    ctaLabel: 'Lập chứng từ nghiệp vụ khác',
+    ctaRoute: { path: '/tong-hop', query: { glTab: 'nvk' } },
+    nodes: [
+      { label: 'Quyết toán tạm ứng', sub: 'Hoàn ứng nhân viên (TK 141)', icon: 'wallet', route: { path: '/tien-mat', query: { cashTab: 'thuchi' } } },
+      { label: 'Chứng từ nghiệp vụ khác', sub: 'Bút toán Nợ/Có đa dòng', icon: 'quote', route: { path: '/tong-hop', query: { glTab: 'nvk' } } },
+      { label: 'Kết chuyển lãi lỗ', sub: 'Kết chuyển về TK 911', icon: 'alloc', route: { path: '/tong-hop', query: { glTab: 'ketchuyen' } } },
+      { label: 'Khóa sổ kỳ kế toán', sub: 'Chốt số liệu kỳ', icon: 'count', route: { path: '/tong-hop', query: { glTab: 'khoaso' } } },
+      { label: 'Lập báo cáo tài chính', sub: 'B01 · B02 · B03', icon: 'depr', route: { path: '/bao-cao', query: { bcSel: 'B01-DN' } } }
+    ],
+    reports: [
+      { code: 'S03a-DN', name: 'Sổ nhật ký chung' },
+      { code: 'S03b-DN', name: 'Sổ cái tài khoản' },
+      { code: 'S06-DN', name: 'Bảng cân đối tài khoản' },
+      { code: 'S38-DN', name: 'Sổ chi tiết tài khoản' },
+      { code: 'S-TU', name: 'Tình hình tạm ứng nhân viên' },
+      { code: 'B01-DN', name: 'Bảng cân đối kế toán' }
+    ],
+    masters: [M_ACC, { label: 'Khoản mục chi phí', route: '/danh-muc' }]
   }
 }
 
@@ -239,7 +265,9 @@ const SLUG_ALIAS = {
   payroll: 'tien-luong',
   costing: 'gia-thanh',
   cash: 'tien-mat',
-  bank: 'tien-gui'
+  bank: 'tien-gui',
+  gl: 'tong-hop',
+  general: 'tong-hop'
 }
 
 export function normalizeSlug(raw) {

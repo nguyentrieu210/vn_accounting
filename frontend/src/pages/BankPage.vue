@@ -1,5 +1,9 @@
 <script setup>
 // BankPage — màn "15 Tiền gửi ngân hàng" (design dòng 2218-2300)
+// Thanh tab 1:1 MISA BA (docs/MISA_Tab_Structure_Audit.md mục 2, KHÔNG menu Khác):
+//   Quy trình | Thu, chi tiền | Đối chiếu ngân hàng | Dự báo dòng tiền |
+//   Ngân hàng điện tử | Khế ước đi vay | Báo cáo | Khế ước cho vay
+// NH điện tử (external) + Khế ước đi vay/cho vay (chưa dựng) = placeholder TRUNG THỰC.
 // Số dư từng TK = api/dashboard.get_bank_balances THẬT; chứng từ = Payment Entry THẬT.
 // KHÔNG còn số liệu mẫu — 3 state thật: loading / error (thử lại) / empty (CTA).
 import { computed, onMounted, ref } from 'vue'
@@ -7,8 +11,9 @@ import { useRouter } from 'vue-router'
 import { callMethod, request, toast } from '../api.js'
 import { resolveCompany } from './gl/glUtil.js'
 import ModuleWorkspace from './workspace/ModuleWorkspace.vue'
+import WorkspacePlaceholder from './workspace/WorkspacePlaceholder.vue'
 import ProcessFlowPage from './ProcessFlowPage.vue'
-import DebtToolsPage from './DebtToolsPage.vue'
+import CashFlowForecast from './cash/CashFlowForecast.vue'
 import BankAccountCards from './bank/BankAccountCards.vue'
 import BankTable from './bank/BankTable.vue'
 import BankReconcile from './bank/BankReconcile.vue'
@@ -148,26 +153,36 @@ onMounted(async () => {
   refreshAll()
 })
 
-// ---------- Thanh tab MISA + menu Khác (ModuleWorkspace) ----------
+// ---------- Thanh tab MISA (ModuleWorkspace, KHÔNG menu Khác — đúng MISA BA) ----------
 const TABS = [
   { key: 'qt', label: 'Quy trình' },
-  { key: 'tc', label: 'Thu, chi tiền gửi' },
-  { key: 'dc', label: 'Đối chiếu ngân hàng' }
+  { key: 'tc', label: 'Thu, chi tiền' },
+  { key: 'dc', label: 'Đối chiếu ngân hàng' },
+  { key: 'dubao', label: 'Dự báo dòng tiền' },
+  { key: 'nhdt', label: 'Ngân hàng điện tử' },
+  { key: 'kudv', label: 'Khế ước đi vay' },
+  { key: 'baocao', label: 'Báo cáo' },
+  { key: 'kucv', label: 'Khế ước cho vay' }
 ]
-const MENU = {
-  nghiepvu: [
-    { key: 'nv_baocao', label: 'Sổ tiền gửi & báo cáo', to: { path: '/bao-cao' } }
-  ],
-  tienich: [
-    { key: 'ti_doitru', label: 'Đối trừ chứng từ' },
-    { key: 'ti_ncc', label: 'Nhà cung cấp', to: '/danh-muc' },
-    { key: 'ti_kh', label: 'Khách hàng', to: '/danh-muc' }
-  ]
-}
 const activeTab = ref('qt')
 
 function go(to) {
   if (to) router.push(to)
+}
+
+// Tab Báo cáo: danh sách báo cáo phân hệ Tiền gửi — code THẬT trong reports/reportCatalog.js
+// (nhóm "Tiền mặt, tiền gửi": S08-DN · S-CTNB · S03a1-DN · S03a2-DN).
+const BANK_REPORTS = [
+  { code: 'S08-DN', name: 'Sổ tiền gửi ngân hàng' },
+  { code: 'S-CTNB', name: 'Sổ chi tiết chuyển tiền nội bộ' },
+  { code: 'S03a1-DN', name: 'Sổ nhật ký thu tiền' },
+  { code: 'S03a2-DN', name: 'Sổ nhật ký chi tiền' }
+]
+function goReport(code) {
+  router.push({ path: '/bao-cao', query: { bcSel: code } })
+}
+function goAllReports() {
+  router.push('/bao-cao')
 }
 
 // ---------- state màn hình ----------
@@ -268,17 +283,74 @@ function pickTk(k) {
     <ModuleWorkspace
       v-model="activeTab"
       :tabs="TABS"
-      :menu="MENU"
+      :menu="null"
       note="Đơn vị tính: Đồng (VND)"
-      @navigate="go"
     >
       <!-- Quy trình -->
       <ProcessFlowPage v-if="activeTab === 'qt'" module-prop="tien-gui" embedded />
 
-      <!-- Tiện ích: Đối trừ chứng từ -->
-      <DebtToolsPage v-else-if="activeTab === 'ti_doitru'" embedded initial-tab="reconcile" />
+      <!-- Dự báo dòng tiền — TÁI DÙNG component phân hệ Tiền mặt (số liệu company-wide) -->
+      <CashFlowForecast v-else-if="activeTab === 'dubao'" />
 
-      <!-- Thu, chi tiền gửi | Đối chiếu ngân hàng — GIỮ NGUYÊN nội dung/logic -->
+      <!-- Ngân hàng điện tử — external, placeholder TRUNG THỰC (cần đối tác cổng NH, KHÔNG giả lập) -->
+      <div v-else-if="activeTab === 'nhdt'" style="padding-bottom:40px">
+        <WorkspacePlaceholder
+          title="Ngân hàng điện tử"
+          desc="Kết nối trực tiếp với ngân hàng để tự động lấy sao kê, nhận báo có/báo nợ và chuyển tiền ngay trong phần mềm. Tính năng cần ký kết nối với đối tác cổng ngân hàng (dịch vụ bên ngoài) nên chưa khả dụng trên hệ thống này — không giả lập dữ liệu."
+          wip="Chưa có kết nối cổng ngân hàng — đang chờ đối tác cung cấp dịch vụ"
+        />
+        <div style="text-align:center;margin-top:-40px">
+          <button disabled title="Chưa có kết nối cổng ngân hàng" style="height:34px;padding:0 16px;border:1px solid var(--border);border-radius:8px;background:var(--gray-soft);color:var(--faint);font-size:13px;font-weight:600;cursor:not-allowed;font-family:inherit">Kết nối ngân hàng điện tử</button>
+        </div>
+      </div>
+
+      <!-- Khế ước đi vay — nghiệp vụ khoản vay chưa dựng, placeholder TRUNG THỰC -->
+      <WorkspacePlaceholder
+        v-else-if="activeTab === 'kudv'"
+        title="Khế ước đi vay"
+        desc="Theo dõi từng khế ước vay ngân hàng/đối tượng khác: số tiền vay, lãi suất, kỳ trả nợ gốc và lãi (TK 341). Nghiệp vụ này chưa được dựng trên hệ thống — tạm thời hạch toán nhận nợ/trả nợ vay bằng Chứng từ nghiệp vụ khác ở phân hệ Tổng hợp."
+        wip="Nghiệp vụ khế ước đi vay chưa được dựng — dự kiến giai đoạn sau"
+        :ctas="[{ label: 'Chứng từ nghiệp vụ khác', to: '/tong-hop' }]"
+        @go="go"
+      />
+
+      <!-- Khế ước cho vay — nghiệp vụ chưa dựng, placeholder TRUNG THỰC -->
+      <WorkspacePlaceholder
+        v-else-if="activeTab === 'kucv'"
+        title="Khế ước cho vay"
+        desc="Theo dõi từng khế ước cho vay: đối tượng vay, số tiền, lãi suất, kỳ thu gốc và lãi (TK 1283 — Đầu tư nắm giữ đến ngày đáo hạn/Cho vay). Nghiệp vụ này chưa được dựng trên hệ thống — tạm thời hạch toán cho vay/thu nợ bằng Chứng từ nghiệp vụ khác ở phân hệ Tổng hợp."
+        wip="Nghiệp vụ khế ước cho vay chưa được dựng — dự kiến giai đoạn sau"
+        :ctas="[{ label: 'Chứng từ nghiệp vụ khác', to: '/tong-hop' }]"
+        @go="go"
+      />
+
+      <!-- Báo cáo: danh sách báo cáo tiền gửi → /bao-cao?bcSel=<code> -->
+      <div v-else-if="activeTab === 'baocao'" style="padding:18px 24px 60px;max-width:760px;margin:0 auto">
+        <div style="display:flex;align-items:center;gap:10px">
+          <div>
+            <div style="font-size:15px;font-weight:600;letter-spacing:-.01em">Báo cáo phân hệ Tiền gửi</div>
+            <div style="font-size:12px;color:var(--faint);margin-top:2px">Sổ tiền gửi, chuyển tiền nội bộ và nhật ký thu chi — mở tại Trung tâm báo cáo với báo cáo được chọn sẵn.</div>
+          </div>
+          <div style="flex:1"></div>
+          <button class="btn-outline" @click="goAllReports" style="height:30px;padding:0 12px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-weight:500;cursor:pointer;font-family:inherit">Tất cả báo cáo →</button>
+        </div>
+        <div style="margin-top:14px;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden">
+          <button
+            v-for="(r, i) in BANK_REPORTS"
+            :key="r.code"
+            class="menu-item"
+            @click="goReport(r.code)"
+            :style="{ borderTop: i > 0 ? '1px solid var(--border)' : 'none' }"
+            style="display:flex;align-items:center;gap:12px;width:100%;padding:13px 16px;border:none;background:transparent;cursor:pointer;font-family:inherit;text-align:left"
+          >
+            <span style="flex:none;min-width:74px;font-size:11px;font-weight:700;color:var(--primary);background:var(--primary-soft);border-radius:6px;padding:3px 8px;text-align:center">{{ r.code }}</span>
+            <span style="flex:1;font-size:13px;font-weight:500;color:var(--text)">{{ r.name }}</span>
+            <svg viewBox="0 0 20 20" width="14" height="14" style="flex:none;color:var(--faint)" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 5l5 5-5 5"></path></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Thu, chi tiền | Đối chiếu ngân hàng — GIỮ NGUYÊN nội dung/logic -->
       <div v-else style="padding:18px 24px 90px;max-width:1440px;margin:0 auto">
         <BankAccountCards
           :accts="bankAccts"

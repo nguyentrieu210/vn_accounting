@@ -17,6 +17,7 @@ field-permission qua client get_list). Guard: require_accounting_read ở dòng 
 
 import frappe
 from frappe import _
+from frappe.utils import flt, nowdate
 
 from vn_accounting.api.guards import get_allowed_companies, require_accounting_read
 from vn_accounting.utils.tax_extra_common import DIRECT_VAT_GROUPS
@@ -137,3 +138,199 @@ def get_extra_declaration(code, name):
 	require_accounting_read(doc.company)
 	doc.check_permission("read")
 	return doc.as_dict()
+
+
+# ---------------------------------------------------------------------------
+# Giấy nộp tiền thuế (MISA "Giấy nộp tiền") — nộp thuế phải nộp vào NSNN
+# ---------------------------------------------------------------------------
+
+#: Tiền tố TK thuế phải nộp hiện trên màn "Giấy nộp tiền": 3331* (GTGT đầu ra),
+#: 3334 (TNDN), 3335 (TNCN), 3338* (thuế khác — BVMT, lệ phí...).
+TAX_PAYABLE_PREFIXES = ("3331", "3334", "3335", "3338")
+
+
+def _leaf_account(company, *prefixes):
+	"""TK chi tiết (is_group=0) đầu tiên của company có account_number bắt đầu bằng 1
+	trong các tiền tố (thứ tự ưu tiên) — cùng pattern api/advance.py. None nếu không có."""
+	for p in prefixes:
+		if not p:
+			continue
+		row = frappe.get_all(
+			"Account",
+			filters={
+				"company": company,
+				"is_group": 0,
+				"disabled": 0,
+				"account_number": ("like", f"{p}%"),
+			},
+			pluck="name",
+			order_by="account_number, name",
+			limit=1,
+		)
+		if row:
+			return row[0]
+	return None
+
+
+def _tax_account_balance(company, account):
+	"""Số dư CÓ hiện tại (SUM credit − debit trên GL Entry, bỏ bút toán hủy) của một
+	TK thuế phải nộp — dương = còn phải nộp."""
+	row = frappe.db.sql(
+		"""
+		SELECT IFNULL(SUM(credit - debit), 0)
+		FROM `tabGL Entry`
+		WHERE company = %(company)s
+		  AND account = %(account)s
+		  AND is_cancelled = 0
+		""",
+		{"company": company, "account": account},
+	)
+	return flt(row[0][0]) if row else 0.0
+
+
+@frappe.whitelist()
+def list_tax_payables(company):
+	"""Số dư CÓ hiện tại các TK thuế phải nộp leaf (3331*/3334/3335/3338*) của company
+	— nguồn cho FE dựng màn "Giấy nộp tiền" (chọn TK thuế + số còn phải nộp).
+
+	SUM(credit − debit) trên GL Entry theo account (bỏ is_cancelled). Chỉ trả TK có
+	balance > 0. Returns [{account, account_number, account_name, balance}] sắp theo
+	account_number.
+	"""
+	require_accounting_read(company)
+
+	like_clauses = " OR ".join(
+		["acc.account_number LIKE %s" for _p in TAX_PAYABLE_PREFIXES]
+	)
+	params = [company, company] + [f"{p}%" for p in TAX_PAYABLE_PREFIXES]
+	rows = frappe.db.sql(
+		f"""
+		SELECT
+			acc.name AS account,
+			acc.account_number AS account_number,
+			acc.account_name AS account_name,
+			IFNULL(SUM(gle.credit - gle.debit), 0) AS balance
+		FROM `tabAccount` acc
+		LEFT JOIN `tabGL Entry` gle
+			ON gle.account = acc.name
+			AND gle.company = %s
+			AND gle.is_cancelled = 0
+		WHERE acc.company = %s
+		  AND acc.is_group = 0
+		  AND acc.disabled = 0
+		  AND ({like_clauses})
+		GROUP BY acc.name, acc.account_number, acc.account_name
+		HAVING balance > 0.005
+		ORDER BY acc.account_number, acc.name
+		""",
+		params,
+		as_dict=True,
+	)
+	for r in rows:
+		r["balance"] = flt(r["balance"])
+	return rows
+
+
+@frappe.whitelist()
+def pay_tax(company, tax_account, amount, posting_date=None, mode="bank"):
+	"""Giấy nộp tiền thuế (MISA "Giấy nộp tiền") — tạo + ghi sổ 1 Journal Entry:
+
+		Nợ <tax_account 333*>              = amount
+		  Có 112 (mode='bank', ưu tiên 1121) hoặc Có 111 (mode='cash', ưu tiên 1111)
+
+	Chặn: amount <= 0; amount vượt số dư CÓ hiện tại của TK thuế (+0.01 dung sai);
+	tax_account phải là leaf 333* thuộc company. JE gắn ignore_vn_books_closing,
+	insert + submit ignore_permissions. Không commit — request API tự commit.
+
+	Trả {journal_entry, tax_account, amount, paid_from, balance_before}.
+	"""
+	require_accounting_read(company)
+
+	# --- TK thuế: tồn tại, thuộc company, leaf, số hiệu 333* ---
+	acc = frappe.db.get_value(
+		"Account", tax_account, ["company", "is_group", "account_number"], as_dict=True
+	)
+	if not acc:
+		frappe.throw(_("Tài khoản thuế {0} không tồn tại.").format(tax_account))
+	if acc.company != company:
+		frappe.throw(
+			_("Tài khoản thuế {0} không thuộc công ty {1}.").format(tax_account, company)
+		)
+	if acc.is_group:
+		frappe.throw(
+			_("Tài khoản thuế {0} là nhóm — chọn tài khoản chi tiết.").format(tax_account)
+		)
+	num = (acc.account_number or "").strip()
+	if not num.startswith("333"):
+		frappe.throw(
+			_(
+				"Tài khoản {0} không phải TK thuế phải nộp (333*) — không lập được giấy nộp tiền."
+			).format(tax_account)
+		)
+
+	# --- Số tiền: > 0 và không vượt số dư còn phải nộp ---
+	amount = flt(amount)
+	if amount <= 0:
+		frappe.throw(_("Số tiền nộp thuế phải lớn hơn 0."))
+	balance = _tax_account_balance(company, tax_account)
+	if amount > balance + 0.01:
+		frappe.throw(
+			_(
+				"Số tiền nộp {0} vượt số thuế còn phải nộp {1} của tài khoản {2}."
+			).format(
+				frappe.format_value(amount, {"fieldtype": "Currency"}),
+				frappe.format_value(balance, {"fieldtype": "Currency"}),
+				tax_account,
+			)
+		)
+
+	# --- TK tiền: bank → 1121/112, cash → 1111/111 ---
+	mode = (mode or "bank").strip().lower()
+	if mode not in ("bank", "cash"):
+		frappe.throw(_("Hình thức nộp {0} không hợp lệ — chỉ 'bank' hoặc 'cash'.").format(mode))
+	if mode == "bank":
+		cash_account = _leaf_account(company, "1121", "112")
+	else:
+		cash_account = _leaf_account(company, "1111", "111")
+	if not cash_account:
+		frappe.throw(
+			_("Chưa có tài khoản tiền ({0}) chi tiết cho công ty {1}.").format(
+				"112" if mode == "bank" else "111", company
+			)
+		)
+
+	post_date = posting_date or nowdate()
+	cost_center = frappe.get_cached_value("Company", company, "cost_center")
+
+	debit_row = {"account": tax_account, "debit_in_account_currency": amount}
+	credit_row = {"account": cash_account, "credit_in_account_currency": amount}
+	if cost_center:
+		debit_row["cost_center"] = cost_center
+		credit_row["cost_center"] = cost_center
+
+	je = frappe.get_doc(
+		{
+			"doctype": "Journal Entry",
+			"voucher_type": "Journal Entry",
+			"company": company,
+			"posting_date": post_date,
+			"user_remark": _(
+				"Giấy nộp tiền thuế {0} ({1}) ngày {2} — nộp {3} từ {4}"
+			).format(
+				num or tax_account, tax_account, post_date, amount, cash_account
+			),
+			"accounts": [debit_row, credit_row],
+		}
+	)
+	je.flags.ignore_permissions = True
+	je.flags.ignore_vn_books_closing = True
+	je.insert(ignore_permissions=True)
+	je.submit()
+
+	return {
+		"journal_entry": je.name,
+		"tax_account": tax_account,
+		"amount": amount,
+		"paid_from": cash_account,
+		"balance_before": balance,
+	}

@@ -1,7 +1,7 @@
 <script setup>
 // SalesInvoicePage — WORKSPACE phân hệ Bán hàng (route /ban-hang), nhân bản 1:1 MISA.
 // Thanh tab ngang: Quy trình | Biểu đồ | Báo giá | Đơn đặt hàng | Hợp đồng bán hàng |
-//   Bán hàng | Hóa đơn | Tự động hạch toán HĐ | Trả lại hàng bán | Giảm giá hàng bán | Khác ▼
+//   Bán hàng | Hóa đơn | Tự động hạch toán HĐ | Trả lại hàng bán | Giảm giá hàng bán | Công nợ | Khác ▼
 // "Khác ▼" = menu 2 cột Nghiệp vụ | Tiện ích (Đối trừ chứng từ / Bù trừ công nợ / Chính sách giá...).
 // Tab "Bán hàng" giữ nguyên list + form gộp (Chứng từ bán hàng) WIRE THẬT như trước.
 import { onMounted, ref, watch } from 'vue'
@@ -36,7 +36,8 @@ const TABS = [
   { key: 'hoadon', label: 'Hóa đơn' },
   { key: 'tudong', label: 'Tự động hạch toán HĐ', badge: 'Mới' },
   { key: 'tralai', label: 'Trả lại hàng bán' },
-  { key: 'giamgia', label: 'Giảm giá hàng bán' }
+  { key: 'giamgia', label: 'Giảm giá hàng bán' },
+  { key: 'congno', label: 'Công nợ' }
 ]
 const MENU = {
   nghiepvu: [
@@ -294,6 +295,9 @@ onMounted(() => {
 
     <!-- Giảm giá hàng bán — form JE 5213/3331/131 (chiết khấu sau bán, không trả hàng) -->
     <SalesDiscountTab v-else-if="activeTab === 'giamgia'" />
+
+    <!-- Công nợ — màn nhắc nợ / công nợ phải thu quá hạn (tab MISA "Công nợ") -->
+    <DebtToolsPage v-else-if="activeTab === 'congno'" key="dt-sales-congno" embedded initial-tab="overdue" />
 
     <!-- Tiện ích: Đối trừ chứng từ -->
     <DebtToolsPage v-else-if="activeTab === 'ti_doitru'" key="dt-reconcile" embedded initial-tab="reconcile" />

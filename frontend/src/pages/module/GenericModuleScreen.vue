@@ -2,17 +2,35 @@
 // GenericModuleScreen — màn "19 Module nghiệp vụ" (data-driven), port pixel-faithful
 // từ design (dòng 2531-2589). SỐ LIỆU (metrics + rows) lấy THẬT qua GM_LOADERS
 // (gmLoaders.js → doctype thật: Bin/Item, Vietnam Tool and Supplies, Asset, Budget).
-// 4 state: loading (skeleton) / empty (empty-state + CTA) / error (thử lại) /
-// inactive (phân hệ chưa kích hoạt — TK chưa có doctype: tien-luong, gia-thanh).
+//
+// Thanh tab từng phân hệ bám 1:1 MISA (docs/MISA_Tab_Structure_Audit.md mục 6-9, 11):
+//   Kho:        Quy trình | Biểu đồ | Nhập kho | Xuất kho | Chuyển kho | Lệnh sản xuất |
+//               Lắp ráp, tháo dỡ | Kiểm kê | Báo cáo | Khác ▼ (Tồn kho hiện thời ·
+//               Tính giá xuất kho BQGQ · Hàng hóa, dịch vụ)
+//   CCDC:       Quy trình | Sổ theo dõi CCDC ('list') | Quản lý CCDC ('main') |
+//               Chi phí trả trước | Báo cáo
+//   TSCĐ:       Quy trình | Sổ tài sản ('list') | Ghi tăng | Tính khấu hao | Đánh giá lại |
+//               Điều chuyển | Ghi giảm | Kiểm kê | Báo cáo
+//   Tiền lương: Quy trình | Chấm công | Tổng hợp chấm công | Tính lương ('main') |
+//               Hạch toán chi phí | Khấu trừ thuế TNCN | Báo cáo
+//   Giá thành:  Quy trình | SX liên tục - Giản đơn | Hệ số, tỷ lệ | Phân bước | Công trình |
+//               Đơn hàng | Hợp đồng | Báo cáo  (tab theo PHƯƠNG PHÁP — 4 phương pháp đã có
+//               modal CostingPeriodModal, preset costing_method theo tab)
+//   Ngân sách:  giữ nguyên (MISA không có phân hệ tương ứng).
+//
+// Tab chưa dựng backend → WorkspacePlaceholder TRUNG THỰC (không toast giả); tab thao tác
+// qua modal → GmGuideBlock (nút mở modal thật). 4 state dữ liệu: loading (skeleton) /
+// empty (empty-state + CTA) / error (thử lại) / inactive (phân hệ chưa kích hoạt).
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { toast } from '../../api.js'
+import { callMethod, getList, toast } from '../../api.js'
 import { norm, fmt, fmtDate } from '../../lib/format.js'
 import { NAV } from '../../nav'
 import { GM_CONFIG } from './gmData.js'
 import { GM_LOADERS } from './gmLoaders.js'
+import { resolveCompany } from '../gl/glUtil.js'
 import StockEntryModal from './StockEntryModal.vue'
-import { st as stockState, openStock, loadEntries, printEntry, modeOfEntry } from './stockStore.js'
+import { st as stockState, openStock, loadEntries, printEntry, modeOfEntry, STOCK_MODES } from './stockStore.js'
 import StockCountModal from './StockCountModal.vue'
 import { openStockCount } from './stockCountStore.js'
 import PeriodicValuationModal from './PeriodicValuationModal.vue'
@@ -36,8 +54,11 @@ import { openSalarySheet } from './payrollStore.js'
 import PaySalaryModal from './PaySalaryModal.vue'
 import { openPaySalary } from './payrollStore.js'
 import CostingPeriodModal from './CostingPeriodModal.vue'
-import { openCosting } from './costingStore.js'
+import { openCosting, gt as costingState, METHOD_SIMPLE, METHOD_COEFF, METHOD_ORDER, METHOD_PROJECT, methodHint } from './costingStore.js'
 import ModuleWorkspace from '../workspace/ModuleWorkspace.vue'
+import WorkspacePlaceholder from '../workspace/WorkspacePlaceholder.vue'
+import GmGuideBlock from './GmGuideBlock.vue'
+import GmReportShortcuts from './GmReportShortcuts.vue'
 import ProcessFlowPage from '../ProcessFlowPage.vue'
 import ModuleChartsPage from '../ModuleChartsPage.vue'
 
@@ -57,18 +78,9 @@ const modName = computed(() => (NAV.find((n) => n.key === props.modKey) || {}).l
 // ---------------- State dữ liệu THẬT: loading / error / metrics / rows ----------------
 const s = reactive({ loading: true, error: false, metrics: [], rows: [] })
 
-// ---------------- Kho: tab con "Nhập / Xuất kho" (danh sách Stock Entry) ----------------
 const isKho = computed(() => props.modKey === 'inventory')
-// 'stock' = tồn kho hiện thời (mặc định), 'entries' = danh sách phiếu nhập/xuất/chuyển
-const khoTab = ref('stock')
-
-// ---------------- CCDC: tab con "Danh sách CCDC" (list_ccdc) ----------------
 const isTools = computed(() => props.modKey === 'tools')
-// ---------------- TSCĐ: tab con "Danh sách tài sản" (list_assets) ----------------
 const isAssets = computed(() => props.modKey === 'assets')
-// 'summary' = metrics + list tổng quan (mặc định), 'list' = danh sách chứng từ ghi tăng
-const subTab = ref('summary')
-// ---------------- Ngân sách / Tiền lương / Giá thành: CTA mở modal ----------------
 const isBudget = computed(() => props.modKey === 'budget')
 const isPayroll = computed(() => props.modKey === 'payroll')
 const isCosting = computed(() => props.modKey === 'costing')
@@ -155,6 +167,13 @@ const stockRows = computed(() =>
   })
 )
 
+// ---------------- Kho: 3 tab Nhập / Xuất / Chuyển kho dùng CHUNG bảng Stock Entry ----------------
+// (MISA tách 3 tab riêng — cùng danh sách nhưng LỌC theo loại phiếu + nút tạo đúng loại)
+const STOCK_TAB_MODE = { nhap: 'receipt', xuat: 'issue', chuyen: 'transfer' }
+const entriesMode = ref('receipt')
+const stockTabMeta = computed(() => STOCK_MODES[entriesMode.value] || STOCK_MODES.receipt)
+const stockRowsFiltered = computed(() => stockRows.value.filter((r) => r.mode === entriesMode.value))
+
 function openStockEntry(mode) {
   openStock(mode)
 }
@@ -162,8 +181,120 @@ function onPrintEntry(row) {
   printEntry(row.name, row.mode)
 }
 
+// ---------------- CCDC: tab "Chi phí trả trước" — list Vietnam Prepaid Expense THẬT ----------------
+// Field đối chiếu doctype vietnam_prepaid_expense.json: expense_name, start_date, total_value,
+// allocated_value, remaining_value, allocation_periods, status (cùng bộ trạng thái CCDC).
+const pl = reactive({ loading: false, error: '', rows: [], loaded: false })
+async function loadPrepaidList() {
+  pl.loading = true
+  pl.error = ''
+  try {
+    const company = await resolveCompany()
+    const rows = await getList(
+      'Vietnam Prepaid Expense',
+      company ? { company } : {},
+      ['name', 'expense_name', 'start_date', 'total_value', 'allocated_value', 'remaining_value', 'allocation_periods', 'status', 'docstatus'],
+      50,
+      'start_date desc, creation desc'
+    )
+    pl.rows = Array.isArray(rows) ? rows : []
+  } catch (e) {
+    pl.rows = []
+    pl.error = e.message || 'Không tải được danh sách chi phí trả trước'
+  } finally {
+    pl.loading = false
+  }
+}
+const prepaidRows = computed(() =>
+  pl.rows.map((r) => {
+    const badge =
+      r.docstatus === 0
+        ? ['gray', 'Nháp']
+        : CCDC_STATUS_BADGE[r.status] || ['gray', r.status || '—']
+    return {
+      name: r.name,
+      expName: r.expense_name || r.name,
+      ngay: fmtDate(r.start_date),
+      total: fmt(Number(r.total_value) || 0),
+      allocated: fmt(Number(r.allocated_value) || 0),
+      remaining: fmt(Number(r.remaining_value) || 0),
+      periods: Number(r.allocation_periods) || 0,
+      st: badge[1],
+      stKind: badge[0]
+    }
+  })
+)
+function onPrepaidSaved() {
+  if (pl.loaded) loadPrepaidList()
+  load() // metrics 242 của phân hệ có thể đổi
+}
+function onAllocSaved() {
+  loadCcdc()
+  if (pl.loaded) loadPrepaidList()
+}
+
+// ---------------- TSCĐ: tab "Tính khấu hao" — lịch khấu hao + chạy khấu hao kỳ ----------------
+// Backend vn_accounting.api.asset_ccdc.list_depreciation_schedule / run_depreciation
+// (đang dựng song song — contract: list {asset, schedule_date, depreciation_amount,
+// journal_entry}); FE xử lý error THẬT nếu endpoint chưa có.
+const dep = reactive({ loading: false, error: '', rows: [], running: false, loaded: false })
+async function loadDepSchedule() {
+  dep.loading = true
+  dep.error = ''
+  try {
+    const company = await resolveCompany()
+    const rows = await callMethod('vn_accounting.api.asset_ccdc.list_depreciation_schedule', { company })
+    dep.rows = Array.isArray(rows) ? rows : []
+  } catch (e) {
+    dep.rows = []
+    dep.error = e.message || 'Không tải được lịch khấu hao'
+  } finally {
+    dep.loading = false
+  }
+}
+const depRows = computed(() =>
+  dep.rows.map((r, i) => ({
+    key: (r.asset || 'dep') + '-' + (r.schedule_date || i),
+    asset: r.asset || '—',
+    ngay: fmtDate(r.schedule_date),
+    amount: fmt(Number(r.depreciation_amount) || 0),
+    je: r.journal_entry || ''
+  }))
+)
+async function runDepreciation() {
+  if (dep.running) return
+  dep.running = true
+  try {
+    const company = await resolveCompany()
+    await callMethod('vn_accounting.api.asset_ccdc.run_depreciation', { company })
+    toast('Đã chạy tính khấu hao đến hôm nay — bút toán Nợ 6xxx / Có 214', 'success')
+    await loadDepSchedule()
+    if (assetsLoaded) loadAssetList() // hao mòn lũy kế trong Sổ tài sản đổi theo
+  } catch (e) {
+    toast('Không chạy được khấu hao: ' + (e.message || ''), 'danger')
+  } finally {
+    dep.running = false
+  }
+}
+
+// ---------------- Giá thành: tab theo PHƯƠNG PHÁP (MISA) — preset costing_method ----------------
+const COSTING_TAB_METHOD = {
+  giandon: METHOD_SIMPLE,
+  heso: METHOD_COEFF,
+  donhang: METHOD_ORDER,
+  congtrinh: METHOD_PROJECT
+}
+const costingMethodTab = computed(() => (isCosting.value && COSTING_TAB_METHOD[activeTab.value]) || '')
+function openCostingWith(method) {
+  // openCosting() KHÔNG nhận preset (đã kiểm costingStore.js) nhưng reset
+  // gt.costingMethod = Giản đơn ĐỒNG BỘ trước `await loadDefaults()` → set đè
+  // ngay sau khi gọi là an toàn; modal (v-model gt.costingMethod) nhận đúng preset.
+  openCosting()
+  if (method) costingState.costingMethod = method
+}
+
 async function load() {
-  // Phân hệ chưa có hạ tầng thật (tien-luong, gia-thanh) → không gọi API
+  // Phân hệ chưa có hạ tầng thật → không gọi API
   if (cfg.value.inactive) {
     s.loading = false
     s.error = false
@@ -201,11 +332,16 @@ watch(
   () => props.modKey,
   () => {
     q.value = ''
-    khoTab.value = 'stock'
-    subTab.value = 'summary'
+    entriesMode.value = 'receipt'
     entriesLoaded = false
     ccdcLoaded = false
     assetsLoaded = false
+    pl.loaded = false
+    pl.rows = []
+    pl.error = ''
+    dep.loaded = false
+    dep.rows = []
+    dep.error = ''
     resetActiveTab()
     load()
   }
@@ -232,37 +368,74 @@ let entriesLoaded = false
 let ccdcLoaded = false
 let assetsLoaded = false
 
-// Tab workspace theo từng phân hệ
+// Tab workspace theo từng phân hệ — CẤU TRÚC 1:1 MISA (audit mục 6/7/8/9/11)
 const wsTabs = computed(() => {
   const t = []
   if (hasFlow.value) t.push({ key: 'quytrinh', label: 'Quy trình' })
-  if (isKho.value) t.push({ key: 'bieudo', label: 'Biểu đồ' })
-  t.push({ key: 'main', label: cfg.value.tab || 'Tổng quan' })
-  if (isKho.value) t.push({ key: 'entries', label: 'Nhập / Xuất kho' })
-  if (isTools.value || isAssets.value) t.push({ key: 'list', label: 'Chứng từ ghi tăng' })
+  if (isKho.value) {
+    t.push({ key: 'bieudo', label: 'Biểu đồ' })
+    t.push({ key: 'nhap', label: 'Nhập kho' })
+    t.push({ key: 'xuat', label: 'Xuất kho' })
+    t.push({ key: 'chuyen', label: 'Chuyển kho' })
+    t.push({ key: 'lenhsx', label: 'Lệnh sản xuất' })
+    t.push({ key: 'laprap', label: 'Lắp ráp, tháo dỡ' })
+    t.push({ key: 'kiemke', label: 'Kiểm kê' })
+    t.push({ key: 'baocao', label: 'Báo cáo' })
+  } else if (isTools.value) {
+    t.push({ key: 'list', label: 'Sổ theo dõi công cụ dụng cụ' })
+    t.push({ key: 'main', label: 'Quản lý công cụ dụng cụ' })
+    t.push({ key: 'cptt', label: 'Chi phí trả trước' })
+    t.push({ key: 'baocao', label: 'Báo cáo' })
+  } else if (isAssets.value) {
+    t.push({ key: 'list', label: 'Sổ tài sản' })
+    t.push({ key: 'ghitang', label: 'Ghi tăng' })
+    t.push({ key: 'khauhao', label: 'Tính khấu hao' })
+    t.push({ key: 'danhgia', label: 'Đánh giá lại' })
+    t.push({ key: 'dieuchuyen', label: 'Điều chuyển' })
+    t.push({ key: 'ghigiam', label: 'Ghi giảm' })
+    t.push({ key: 'kiemke', label: 'Kiểm kê' })
+    t.push({ key: 'baocao', label: 'Báo cáo' })
+  } else if (isPayroll.value) {
+    t.push({ key: 'chamcong', label: 'Chấm công' })
+    t.push({ key: 'thchamcong', label: 'Tổng hợp chấm công' })
+    t.push({ key: 'main', label: 'Tính lương' })
+    t.push({ key: 'hachtoan', label: 'Hạch toán chi phí' })
+    t.push({ key: 'tncn', label: 'Khấu trừ thuế TNCN' })
+    t.push({ key: 'baocao', label: 'Báo cáo' })
+  } else if (isCosting.value) {
+    t.push({ key: 'giandon', label: 'SX liên tục - Giản đơn' })
+    t.push({ key: 'heso', label: 'SX liên tục - Hệ số, tỷ lệ' })
+    t.push({ key: 'phanbuoc', label: 'SX liên tục - Phân bước' })
+    t.push({ key: 'congtrinh', label: 'Công trình' })
+    t.push({ key: 'donhang', label: 'Đơn hàng' })
+    t.push({ key: 'hopdong', label: 'Hợp đồng' })
+    t.push({ key: 'baocao', label: 'Báo cáo' })
+  } else {
+    // Ngân sách (+ fallback): giữ cấu trúc cũ
+    t.push({ key: 'main', label: cfg.value.tab || 'Tổng quan' })
+  }
   return t
 })
 
-// Menu "Khác": Nghiệp vụ | Tiện ích. item act_* = hành động mở modal; item có `to` = điều hướng.
+// Menu "Khác": chỉ Kho (thanh tab dài — Tồn kho hiện thời vào Nghiệp vụ đúng MISA)
+// và Ngân sách (giữ nguyên cũ). CCDC / TSCĐ / Tiền lương / Giá thành: MISA KHÔNG có Khác.
 const wsMenu = computed(() => {
-  const tienich = []
   if (isKho.value) {
-    tienich.push({ key: 'act_giaxuat', label: 'Tính giá xuất kho (BQGQ)' })
-    tienich.push({ key: 'act_kiemke', label: 'Kiểm kê kho' })
-    tienich.push({ key: 'nav_hanghoa', label: 'Hàng hóa, dịch vụ', to: '/danh-muc' })
-  } else if (isTools.value) {
-    tienich.push({ key: 'act_phanbo', label: 'Phân bổ chi phí kỳ này' })
-    tienich.push({ key: 'act_prepaid', label: 'Ghi tăng CP trả trước' })
-    tienich.push({ key: 'nav_danhmuc', label: 'Danh mục CCDC', to: '/danh-muc' })
-  } else if (isAssets.value) {
-    tienich.push({ key: 'nav_danhmuc', label: 'Danh mục tài sản', to: '/danh-muc' })
-  } else if (isPayroll.value) {
-    tienich.push({ key: 'act_chitra', label: 'Chi trả / nộp lương' })
-    tienich.push({ key: 'nav_danhmuc', label: 'Nhân viên', to: '/danh-muc' })
-  } else {
-    tienich.push({ key: 'nav_danhmuc', label: 'Danh mục', to: '/danh-muc' })
+    return {
+      nghiepvu: [{ key: 'main', label: 'Tồn kho hiện thời' }],
+      tienich: [
+        { key: 'act_giaxuat', label: 'Tính giá xuất kho (BQGQ)' },
+        { key: 'nav_hanghoa', label: 'Hàng hóa, dịch vụ', to: '/danh-muc' }
+      ]
+    }
   }
-  return { nghiepvu: [{ key: 'nav_baocao', label: 'Báo cáo', to: { path: '/bao-cao' } }], tienich }
+  if (isBudget.value) {
+    return {
+      nghiepvu: [{ key: 'nav_baocao', label: 'Báo cáo', to: { path: '/bao-cao' } }],
+      tienich: [{ key: 'nav_danhmuc', label: 'Danh mục', to: '/danh-muc' }]
+    }
+  }
+  return null
 })
 
 function runActionKey(k) {
@@ -276,17 +449,34 @@ function runActionKey(k) {
 function go(to) {
   if (to) router.push(to)
 }
+function switchTab(k) {
+  activeTab.value = k
+}
+// CTA của WorkspacePlaceholder: 'tab:<key>' → đổi tab trong workspace; còn lại → route
+function goPh(to) {
+  if (typeof to === 'string' && to.startsWith('tab:')) {
+    activeTab.value = to.slice(4)
+    return
+  }
+  go(to)
+}
 
-// v-model activeTab: item act_* → chạy modal rồi revert (không đổi nội dung); entries/list → lazy-load
+// v-model activeTab: item act_* → chạy modal rồi revert (không đổi nội dung); tab list → lazy-load
 watch(activeTab, (t) => {
   if (t && t.startsWith('act_')) {
     runActionKey(t)
     activeTab.value = _prevTab
     return
   }
-  if (t === 'entries' && !entriesLoaded) { entriesLoaded = true; loadEntries() }
+  const stockMode = STOCK_TAB_MODE[t]
+  if (isKho.value && stockMode) {
+    entriesMode.value = stockMode
+    if (!entriesLoaded) { entriesLoaded = true; loadEntries() }
+  }
   if (t === 'list' && isTools.value && !ccdcLoaded) { ccdcLoaded = true; loadCcdc() }
   if (t === 'list' && isAssets.value && !assetsLoaded) { assetsLoaded = true; loadAssetList() }
+  if (t === 'cptt' && isTools.value && !pl.loaded) { pl.loaded = true; loadPrepaidList() }
+  if (t === 'khauhao' && isAssets.value && !dep.loaded) { dep.loaded = true; loadDepSchedule() }
   _prevTab = t
 })
 
@@ -294,6 +484,109 @@ function resetActiveTab() {
   activeTab.value = hasFlow.value ? 'quytrinh' : 'main'
   _prevTab = activeTab.value
 }
+
+// ---------------- Placeholder TRUNG THỰC cho tab MISA chưa dựng backend ----------------
+const PH_TABS = {
+  inventory: {
+    lenhsx: {
+      title: 'Lệnh sản xuất',
+      desc: 'Lập lệnh sản xuất thành phẩm: xuất kho nguyên vật liệu theo định mức rồi nhập kho thành phẩm khi hoàn thành.',
+      wip: 'Đang phát triển (P2) — luồng sản xuất (Manufacture) chưa dựng',
+      ctas: [
+        { label: 'Xuất kho NVL sản xuất', to: 'tab:xuat' },
+        { label: 'Nhập kho thành phẩm', to: 'tab:nhap' }
+      ]
+    },
+    laprap: {
+      title: 'Lắp ráp, tháo dỡ',
+      desc: 'Lắp ráp bộ linh kiện thành thành phẩm hoặc tháo dỡ thành phẩm về linh kiện — xuất và nhập kho đồng thời trên một chứng từ.',
+      wip: 'Đang phát triển (P2) — luồng sản xuất (Manufacture) chưa dựng',
+      ctas: [{ label: 'Chuyển kho', to: 'tab:chuyen' }]
+    }
+  },
+  assets: {
+    kiemke: {
+      title: 'Kiểm kê tài sản',
+      desc: 'Biên bản kiểm kê TSCĐ định kỳ: đối chiếu hiện vật với Sổ tài sản, xử lý chênh lệch thừa / thiếu sau kiểm kê.',
+      wip: 'Đang phát triển — kiểm kê TSCĐ chưa dựng',
+      ctas: [{ label: 'Mở Sổ tài sản', to: 'tab:list' }]
+    }
+  },
+  payroll: {
+    chamcong: {
+      title: 'Chấm công',
+      desc: 'Bảng chấm công ngày công / giờ công từng nhân viên. Trên MISA, dữ liệu lấy từ AMIS Chấm công (hệ thống ngoài) — app chưa tích hợp nguồn này.',
+      wip: 'Nguồn dữ liệu external (AMIS Chấm công) — chưa tích hợp',
+      ctas: [{ label: 'Mở tab Tính lương', to: 'tab:main' }]
+    },
+    thchamcong: {
+      title: 'Tổng hợp chấm công',
+      desc: 'Tổng hợp công tháng từng nhân viên từ bảng chấm công làm căn cứ tính lương. Trên MISA, dữ liệu lấy từ AMIS Chấm công (hệ thống ngoài) — app chưa tích hợp nguồn này.',
+      wip: 'Nguồn dữ liệu external (AMIS Chấm công) — chưa tích hợp',
+      ctas: [{ label: 'Mở tab Tính lương', to: 'tab:main' }]
+    }
+  },
+  costing: {
+    phanbuoc: {
+      title: 'Sản xuất liên tục - Phân bước',
+      desc: 'Giá thành phân bước: tập hợp chi phí theo từng công đoạn, kết chuyển bán thành phẩm giữa các bước rồi tính giá thành phẩm cuối cùng.',
+      wip: 'Đang phát triển (P2) — chưa hỗ trợ phương pháp Phân bước',
+      ctas: [{ label: 'Dùng phương pháp Giản đơn', to: 'tab:giandon' }]
+    },
+    hopdong: {
+      title: 'Hợp đồng',
+      desc: 'Giá thành theo hợp đồng: tập hợp chi phí và tính giá thành riêng cho từng hợp đồng đã ký với khách hàng.',
+      wip: 'Đang phát triển (P2) — chưa hỗ trợ đối tượng THCP loại Hợp đồng',
+      ctas: [{ label: 'Dùng phương pháp Đơn hàng', to: 'tab:donhang' }]
+    }
+  }
+}
+const placeholder = computed(() => (PH_TABS[props.modKey] || {})[activeTab.value] || null)
+
+// ---------------- TSCĐ: tab nghiệp vụ thao tác theo TỪNG tài sản (mở từ Sổ tài sản) ----------------
+const ASSET_ACTION_TABS = {
+  danhgia: {
+    title: 'Đánh giá lại tài sản',
+    desc: 'Điều chỉnh nguyên giá / giá trị còn lại theo biên bản đánh giá lại (chênh lệch qua TK 412).',
+    note: 'Thao tác theo TỪNG tài sản: mở Sổ tài sản, chọn dòng tài sản rồi bấm nút "Đánh giá lại" trên dòng đó.'
+  },
+  dieuchuyen: {
+    title: 'Điều chuyển tài sản',
+    desc: 'Đổi địa điểm / bộ phận sử dụng / trung tâm chi phí của tài sản — chi phí khấu hao các kỳ sau đi theo nơi nhận.',
+    note: 'Thao tác theo TỪNG tài sản: mở Sổ tài sản, chọn dòng tài sản rồi bấm nút "Điều chuyển" trên dòng đó.'
+  },
+  ghigiam: {
+    title: 'Ghi giảm / thanh lý tài sản',
+    desc: 'Thanh lý hoặc nhượng bán: hệ thống book nốt khấu hao đến ngày ghi giảm rồi sinh bút toán Nợ 214 + Nợ 811 / Có 211 (nhượng bán ghi nhận thêm thu nhập).',
+    note: 'Thao tác theo TỪNG tài sản: mở Sổ tài sản, chọn dòng tài sản rồi bấm nút "Ghi giảm" hoặc "Nhượng bán" trên dòng đó.'
+  }
+}
+const assetActionInfo = computed(() => (isAssets.value && ASSET_ACTION_TABS[activeTab.value]) || null)
+
+// ---------------- Tab "Báo cáo": CHỈ mã báo cáo THẬT trong reportCatalog.js ----------------
+const REPORT_TAB = {
+  inventory: {
+    codes: ['THTK', 'S10-DN', 'S12-DN', 'TGXK'],
+    note: 'Đối chiếu giá thành & giá trị nhập kho · Đối chiếu kho và sổ cái · Tiến độ sản xuất (MISA) chưa có trong Trung tâm báo cáo.'
+  },
+  tools: {
+    codes: ['S-CCDC'],
+    note: 'Bảng tính phân bổ CCDC / chi phí trả trước theo kỳ (MISA) chưa có trong Trung tâm báo cáo — theo dõi Đã phân bổ / Còn lại ngay tại tab Sổ theo dõi CCDC và Chi phí trả trước.'
+  },
+  assets: {
+    codes: ['S21-DN'],
+    note: 'Bảng tính khấu hao TSCĐ theo năm (MISA) chưa có trong Trung tâm báo cáo — Thẻ TSCĐ (S23-DN) in theo từng tài sản bằng nút "In thẻ" trong Sổ tài sản.'
+  },
+  payroll: {
+    codes: ['S-TU'],
+    note: 'Bảng tổng hợp thanh toán lương · TH lương nhân viên (MISA) chưa có trong Trung tâm báo cáo — xem chi tiết từng bảng lương tại tab Tính lương.'
+  },
+  costing: {
+    codes: ['LL-HD'],
+    note: 'Báo cáo đối chiếu giá thành & giá trị nhập kho (MISA) chưa có trong Trung tâm báo cáo — dùng Lãi lỗ theo hóa đơn bán hàng để soi giá vốn 632 đã nghiệm thu.'
+  }
+}
+const reportTab = computed(() => REPORT_TAB[props.modKey] || { codes: [], note: '' })
 
 function onCta() {
   // Kho: CTA "Nhập / Xuất kho" mở modal tạo phiếu (mặc định Nhập kho) thay vì toast
@@ -321,9 +614,9 @@ function onCta() {
     openSalarySheet()
     return
   }
-  // Giá thành: CTA "Tính giá thành" mở modal Kỳ tính giá thành
+  // Giá thành: CTA "Tính giá thành" mở modal Kỳ tính giá thành — preset theo tab phương pháp
   if (isCosting.value) {
-    openCosting()
+    openCostingWith(costingMethodTab.value || METHOD_SIMPLE)
     return
   }
   toast(cfg.value.ctaMsg, 'info')
@@ -385,23 +678,22 @@ function closeDetail() {
       <ProcessFlowPage v-if="activeTab === 'quytrinh'" :module-prop="slug" embedded />
       <!-- Biểu đồ (Kho — khóa phân hệ inventory) -->
       <ModuleChartsPage v-else-if="activeTab === 'bieudo'" lock-module="inventory" embedded />
-      <!-- Kho · tab "Nhập / Xuất kho": danh sách Stock Entry + 3 nút tạo phiếu -->
-      <div v-else-if="activeTab === 'entries'" style="padding:18px 24px 60px;max-width:1440px;margin:0 auto">
+
+      <!-- Tab MISA chưa dựng backend → placeholder TRUNG THỰC (Lệnh SX, Lắp ráp, Kiểm kê TSCĐ, Chấm công, Phân bước, Hợp đồng) -->
+      <WorkspacePlaceholder
+        v-else-if="placeholder"
+        :title="placeholder.title"
+        :desc="placeholder.desc"
+        :wip="placeholder.wip"
+        :ctas="placeholder.ctas"
+        @go="goPh"
+      />
+
+      <!-- Kho · tab Nhập kho / Xuất kho / Chuyển kho: CÙNG bảng Stock Entry, lọc theo loại phiếu -->
+      <div v-else-if="isKho && STOCK_TAB_MODE[activeTab]" style="padding:18px 24px 60px;max-width:1440px;margin:0 auto">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap">
-          <button class="gm-cta" @click="openStockEntry('receipt')">
-            <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"></path></svg>Nhập kho
-          </button>
-          <button class="gm-cta" @click="openStockEntry('issue')" style="background:var(--warning)">
-            <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4.5 10h11"></path></svg>Xuất kho
-          </button>
-          <button class="gm-cta" @click="openStockEntry('transfer')" style="background:var(--muted)">
-            <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9l-3-3M16 13H7l3 3"></path></svg>Chuyển kho
-          </button>
-          <button class="gm-cta" @click="openStockCount" style="background:var(--text)">
-            <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5h10v11H5zM8 8h4M8 11h4"></path></svg>Kiểm kê kho
-          </button>
-          <button class="gm-cta" @click="openPeriodicVal" style="background:var(--success)">
-            <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h12M7 6l-3 4 3 4M13 6l3 4-3 4"></path></svg>Tính giá xuất kho (BQGQ)
+          <button class="gm-cta" @click="openStockEntry(entriesMode)">
+            <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"></path></svg>{{ stockTabMeta.title }}
           </button>
           <div style="flex:1"></div>
           <button class="gm-ghost" @click="loadEntries" :disabled="stockState.listLoading">{{ stockState.listLoading ? 'Đang tải…' : 'Tải lại' }}</button>
@@ -435,24 +727,23 @@ function closeDetail() {
                     </div>
                   </td>
                 </tr>
-                <tr v-else-if="!stockRows.length">
+                <tr v-else-if="!stockRowsFiltered.length">
                   <td colspan="6" style="padding:0;border-bottom:none">
                     <div style="display:grid;place-items:center;min-height:220px;padding:32px 20px">
                       <div style="text-align:center;max-width:360px">
                         <div style="width:44px;height:44px;border-radius:12px;background:var(--surface2);display:grid;place-items:center;margin:0 auto 12px;color:var(--faint)">
                           <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.2L10 2.8l7 3.4v7.6l-7 3.4-7-3.4zM3 6.2l7 3.3 7-3.3M10 9.5v7.7"></path></svg>
                         </div>
-                        <div style="font-size:13.5px;font-weight:600">Chưa có phiếu nhập / xuất kho</div>
-                        <div style="font-size:12.5px;color:var(--muted);line-height:1.6;margin-top:5px">Bấm Nhập kho / Xuất kho / Chuyển kho ở trên để tạo phiếu đầu tiên.</div>
+                        <div style="font-size:13.5px;font-weight:600">Chưa có phiếu {{ stockTabMeta.title.toLowerCase() }}</div>
+                        <div style="font-size:12.5px;color:var(--muted);line-height:1.6;margin-top:5px">Bấm "{{ stockTabMeta.title }}" ở trên để tạo phiếu đầu tiên.</div>
                         <div style="display:flex;gap:8px;justify-content:center;margin-top:14px">
-                          <button class="gm-cta" @click="openStockEntry('receipt')">Nhập kho</button>
-                          <button class="gm-ghost" @click="openStockEntry('issue')">Xuất kho</button>
+                          <button class="gm-cta" @click="openStockEntry(entriesMode)">{{ stockTabMeta.title }}</button>
                         </div>
                       </div>
                     </div>
                   </td>
                 </tr>
-                <tr v-for="r in stockRows" v-else :key="r.name" class="gm-row">
+                <tr v-for="r in stockRowsFiltered" v-else :key="r.name" class="gm-row">
                   <td style="padding:8px 12px;border-bottom:1px solid var(--border);font-weight:600;color:var(--primary);font-variant-numeric:tabular-nums;white-space:nowrap">{{ r.name }}</td>
                   <td style="padding:8px 12px;border-bottom:1px solid var(--border);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap">{{ r.ngay }}</td>
                   <td style="padding:8px 12px;border-bottom:1px solid var(--border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:280px">{{ r.loai }}</td>
@@ -470,20 +761,30 @@ function closeDetail() {
             </table>
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:9px 16px;border-top:1px solid var(--border);background:var(--surface2);font-size:12px;color:var(--muted)">
-            <span>Phiếu nhập / xuất / chuyển kho — Stock Entry của công ty hiện hành</span>
-            <span style="font-variant-numeric:tabular-nums">{{ stockRows.length }} phiếu</span>
+            <span>Phiếu {{ stockTabMeta.title.toLowerCase() }} — Stock Entry ({{ stockTabMeta.stock_entry_type }}) của công ty hiện hành</span>
+            <span style="font-variant-numeric:tabular-nums">{{ stockRowsFiltered.length }} phiếu</span>
           </div>
         </div>
       </div>
 
-      <!-- CCDC · tab "Chứng từ ghi tăng": danh sách Vietnam Tool and Supplies + nút Ghi tăng CCDC -->
+      <!-- Kho · tab "Kiểm kê": mở modal Stock Reconciliation đã có -->
+      <GmGuideBlock
+        v-else-if="isKho && activeTab === 'kiemke'"
+        title="Kiểm kê kho"
+        desc="Đối chiếu tồn kho thực tế với sổ sách (Stock Reconciliation): nhập số lượng kiểm đếm thực tế từng mặt hàng, hệ thống tự tính chênh lệch thừa / thiếu và sinh bút toán điều chỉnh khi ghi sổ."
+        note="Sau khi ghi sổ, tồn kho cập nhật ngay — xem lại tại Tồn kho hiện thời (menu Khác) và Tổng hợp tồn kho (tab Báo cáo)."
+      >
+        <button class="gm-cta" @click="openStockCount">
+          <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5h10v11H5zM8 8h4M8 11h4"></path></svg>Kiểm kê kho
+        </button>
+        <button class="gm-ghost" @click="switchTab('main')">Xem tồn kho hiện thời</button>
+      </GmGuideBlock>
+
+      <!-- CCDC · tab "Sổ theo dõi công cụ dụng cụ": danh sách Vietnam Tool and Supplies -->
       <div v-else-if="activeTab === 'list' && isTools" style="padding:18px 24px 60px;max-width:1440px;margin:0 auto">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap">
           <button class="gm-cta" @click="openCcdc">
             <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"></path></svg>Ghi tăng CCDC
-          </button>
-          <button class="gm-cta" @click="openPrepaid" style="background:var(--primary-h, var(--primary))">
-            <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h12v10H4zM4 8h12M8 5v10"></path></svg>Ghi tăng CP trả trước
           </button>
           <button class="gm-cta" @click="openAllocation" style="background:var(--muted)">
             <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9l-3-3M16 13H7l3 3"></path></svg>Phân bổ chi phí kỳ này
@@ -556,13 +857,96 @@ function closeDetail() {
             </table>
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:9px 16px;border-top:1px solid var(--border);background:var(--surface2);font-size:12px;color:var(--muted)">
-            <span>Chứng từ ghi tăng CCDC — Vietnam Tool and Supplies của công ty hiện hành</span>
+            <span>Sổ theo dõi CCDC — Vietnam Tool and Supplies của công ty hiện hành</span>
             <span style="font-variant-numeric:tabular-nums">{{ ccdcRows.length }} chứng từ</span>
           </div>
         </div>
       </div>
 
-      <!-- TSCĐ · tab "Chứng từ ghi tăng": danh sách Asset + nút Ghi tăng tài sản -->
+      <!-- CCDC · tab "Chi phí trả trước": list Vietnam Prepaid Expense (TK 242) + nút ghi tăng -->
+      <div v-else-if="activeTab === 'cptt' && isTools" style="padding:18px 24px 60px;max-width:1440px;margin:0 auto">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+          <button class="gm-cta" @click="openPrepaid">
+            <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"></path></svg>Ghi tăng CP trả trước
+          </button>
+          <button class="gm-cta" @click="openAllocation" style="background:var(--muted)">
+            <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9l-3-3M16 13H7l3 3"></path></svg>Phân bổ chi phí kỳ này
+          </button>
+          <div style="flex:1"></div>
+          <button class="gm-ghost" @click="loadPrepaidList" :disabled="pl.loading">{{ pl.loading ? 'Đang tải…' : 'Tải lại' }}</button>
+        </div>
+
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);overflow:hidden">
+          <div style="overflow:auto;max-height:calc(100vh - 300px);min-height:260px">
+            <table style="width:100%;min-width:860px;border-collapse:separate;border-spacing:0;font-size:13px">
+              <thead>
+                <tr>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:left">Mã</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:left">Tên khoản CP trả trước</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:left">Ngày bắt đầu</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:right">Tổng giá trị</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:right">Đã phân bổ</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:right">Còn lại</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:right">Kỳ</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:left">Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template v-if="pl.loading">
+                  <tr v-for="i in 6" :key="'pp-skel-' + i">
+                    <td v-for="c in 8" :key="c" style="padding:8px 12px;border-bottom:1px solid var(--border)"><div class="gm-skel" style="height:13px;border-radius:4px"></div></td>
+                  </tr>
+                </template>
+                <tr v-else-if="pl.error">
+                  <td colspan="8" style="padding:0;border-bottom:none">
+                    <div class="gm-block-err" style="margin:16px">
+                      <div style="font-size:13.5px;font-weight:600">Không tải được danh sách chi phí trả trước</div>
+                      <div style="font-size:12.5px;color:var(--muted);margin-top:6px">{{ pl.error }}</div>
+                      <button class="gm-retry" @click="loadPrepaidList">Thử lại</button>
+                    </div>
+                  </td>
+                </tr>
+                <tr v-else-if="!prepaidRows.length">
+                  <td colspan="8" style="padding:0;border-bottom:none">
+                    <div style="display:grid;place-items:center;min-height:220px;padding:32px 20px">
+                      <div style="text-align:center;max-width:380px">
+                        <div style="width:44px;height:44px;border-radius:12px;background:var(--surface2);display:grid;place-items:center;margin:0 auto 12px;color:var(--faint)">
+                          <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h12v10H4zM4 8h12M8 5v10"></path></svg>
+                        </div>
+                        <div style="font-size:13.5px;font-weight:600">Chưa có khoản chi phí trả trước</div>
+                        <div style="font-size:12.5px;color:var(--muted);line-height:1.6;margin-top:5px">Ghi tăng khoản chi phí trả trước (treo TK 242) để hệ thống phân bổ dần vào chi phí từng kỳ.</div>
+                        <div style="display:flex;gap:8px;justify-content:center;margin-top:14px">
+                          <button class="gm-cta" @click="openPrepaid">Ghi tăng CP trả trước</button>
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+                <tr v-for="r in prepaidRows" v-else :key="r.name" class="gm-row">
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);font-weight:600;color:var(--primary);font-variant-numeric:tabular-nums;white-space:nowrap">{{ r.name }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:280px">{{ r.expName }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap">{{ r.ngay }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;font-weight:600">{{ r.total }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)">{{ r.allocated }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums">{{ r.remaining }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)">{{ r.periods || '—' }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border)">
+                    <span style="display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap" :style="{ background: 'var(--' + r.stKind + '-soft)', color: r.stKind === 'gray' ? 'var(--muted)' : 'var(--' + r.stKind + ')' }">
+                      <span style="width:6px;height:6px;border-radius:99px;background:currentColor"></span>{{ r.st }}
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:9px 16px;border-top:1px solid var(--border);background:var(--surface2);font-size:12px;color:var(--muted)">
+            <span>Chi phí trả trước (TK 242) — Vietnam Prepaid Expense của công ty hiện hành · phân bổ chung đợt với CCDC</span>
+            <span style="font-variant-numeric:tabular-nums">{{ prepaidRows.length }} khoản</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- TSCĐ · tab "Sổ tài sản": danh sách Asset + nút thao tác từng dòng -->
       <div v-else-if="activeTab === 'list' && isAssets" style="padding:18px 24px 60px;max-width:1440px;margin:0 auto">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap">
           <button class="gm-cta" @click="openAsset">
@@ -643,12 +1027,137 @@ function closeDetail() {
             </table>
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:9px 16px;border-top:1px solid var(--border);background:var(--surface2);font-size:12px;color:var(--muted)">
-            <span>Chứng từ ghi tăng TSCĐ — Asset của công ty hiện hành</span>
+            <span>Sổ tài sản — Asset của công ty hiện hành · Đánh giá lại / Điều chuyển / Ghi giảm thao tác trên từng dòng</span>
             <span style="font-variant-numeric:tabular-nums">{{ assetRows.length }} tài sản</span>
           </div>
         </div>
       </div>
 
+      <!-- TSCĐ · tab "Ghi tăng": mở modal AssetFormModal đã có -->
+      <GmGuideBlock
+        v-else-if="isAssets && activeTab === 'ghitang'"
+        title="Ghi tăng tài sản cố định"
+        desc="Khai báo TSCĐ (TK 211): nguyên giá, ngày đưa vào sử dụng, thời gian khấu hao — hệ thống tự sinh lịch khấu hao đường thẳng (TK 214) theo tháng."
+        note="Tài sản sau khi ghi tăng xuất hiện trong Sổ tài sản; lịch khấu hao xem tại tab Tính khấu hao."
+      >
+        <button class="gm-cta" @click="openAsset">
+          <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"></path></svg>Ghi tăng tài sản
+        </button>
+        <button class="gm-ghost" @click="switchTab('list')">Mở Sổ tài sản</button>
+      </GmGuideBlock>
+
+      <!-- TSCĐ · tab "Tính khấu hao": lịch khấu hao + chạy khấu hao kỳ (backend asset_ccdc) -->
+      <div v-else-if="isAssets && activeTab === 'khauhao'" style="padding:18px 24px 60px;max-width:1100px;margin:0 auto">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+          <button class="gm-cta" @click="runDepreciation" :disabled="dep.running">
+            <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v12h14M6 12l3-4 3 3 4-6"></path></svg>{{ dep.running ? 'Đang tính khấu hao…' : 'Tính khấu hao đến hôm nay' }}
+          </button>
+          <div style="flex:1"></div>
+          <button class="gm-ghost" @click="loadDepSchedule" :disabled="dep.loading">{{ dep.loading ? 'Đang tải…' : 'Tải lại' }}</button>
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.6">Lịch khấu hao sinh từ chứng từ ghi tăng tài sản. Chạy khấu hao book bút toán <b>Nợ 6xxx / Có 214</b> cho các kỳ đến hôm nay; kỳ đã book hiển thị kèm số bút toán.</div>
+
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);overflow:hidden">
+          <div style="overflow:auto;max-height:calc(100vh - 320px);min-height:240px">
+            <table style="width:100%;min-width:640px;border-collapse:separate;border-spacing:0;font-size:13px">
+              <thead>
+                <tr>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:left">Tài sản</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:left">Ngày khấu hao</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:right">Số tiền</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:left">Hạch toán</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template v-if="dep.loading">
+                  <tr v-for="i in 6" :key="'dp-skel-' + i">
+                    <td v-for="c in 4" :key="c" style="padding:8px 12px;border-bottom:1px solid var(--border)"><div class="gm-skel" style="height:13px;border-radius:4px"></div></td>
+                  </tr>
+                </template>
+                <tr v-else-if="dep.error">
+                  <td colspan="4" style="padding:0;border-bottom:none">
+                    <div class="gm-block-err" style="margin:16px">
+                      <div style="font-size:13.5px;font-weight:600">Không tải được lịch khấu hao</div>
+                      <div style="font-size:12.5px;color:var(--muted);margin-top:6px">{{ dep.error }}</div>
+                      <button class="gm-retry" @click="loadDepSchedule">Thử lại</button>
+                    </div>
+                  </td>
+                </tr>
+                <tr v-else-if="!depRows.length">
+                  <td colspan="4" style="padding:0;border-bottom:none">
+                    <div style="display:grid;place-items:center;min-height:200px;padding:32px 20px">
+                      <div style="text-align:center;max-width:380px">
+                        <div style="width:44px;height:44px;border-radius:12px;background:var(--surface2);display:grid;place-items:center;margin:0 auto 12px;color:var(--faint)">
+                          <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v12h14M6 12l3-4 3 3 4-6"></path></svg>
+                        </div>
+                        <div style="font-size:13.5px;font-weight:600">Chưa có lịch khấu hao</div>
+                        <div style="font-size:12.5px;color:var(--muted);line-height:1.6;margin-top:5px">Ghi tăng tài sản có bật "Tính khấu hao" để hệ thống sinh lịch khấu hao hàng kỳ.</div>
+                        <div style="display:flex;gap:8px;justify-content:center;margin-top:14px">
+                          <button class="gm-cta" @click="openAsset">Ghi tăng tài sản</button>
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+                <tr v-for="r in depRows" v-else :key="r.key" class="gm-row">
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);font-weight:600;color:var(--primary);font-variant-numeric:tabular-nums;white-space:nowrap">{{ r.asset }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap">{{ r.ngay }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;font-weight:600">{{ r.amount }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border)">
+                    <span v-if="r.je" style="display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap;background:var(--success-soft);color:var(--success)">
+                      <span style="width:6px;height:6px;border-radius:99px;background:currentColor"></span>Đã ghi sổ · {{ r.je }}
+                    </span>
+                    <span v-else style="display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap;background:var(--gray-soft);color:var(--muted)">
+                      <span style="width:6px;height:6px;border-radius:99px;background:currentColor"></span>Chưa hạch toán
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:9px 16px;border-top:1px solid var(--border);background:var(--surface2);font-size:12px;color:var(--muted)">
+            <span>Lịch khấu hao TSCĐ — Asset Depreciation Schedule của công ty hiện hành</span>
+            <span style="font-variant-numeric:tabular-nums">{{ depRows.length }} kỳ</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- TSCĐ · tab Đánh giá lại / Điều chuyển / Ghi giảm: thao tác theo từng tài sản trong Sổ tài sản -->
+      <GmGuideBlock
+        v-else-if="assetActionInfo"
+        :title="assetActionInfo.title"
+        :desc="assetActionInfo.desc"
+        :note="assetActionInfo.note"
+      >
+        <button class="gm-cta" @click="switchTab('list')">Mở Sổ tài sản</button>
+      </GmGuideBlock>
+
+      <!-- Tiền lương · tab "Hạch toán chi phí": tự động khi Ghi sổ bảng lương (hành vi hiện có) -->
+      <GmGuideBlock
+        v-else-if="isPayroll && activeTab === 'hachtoan'"
+        title="Hạch toán chi phí lương"
+        desc="Bút toán chi phí lương sinh TỰ ĐỘNG khi Ghi sổ bảng lương — không cần thao tác riêng: Nợ 642 (lương + phụ cấp + BH doanh nghiệp) / Có 334 từng nhân viên · Có 338; khấu trừ Nợ 334 / Có 338, 3335."
+        note="Kiểm tra bút toán đã sinh trong Sổ nhật ký chung sau khi ghi sổ bảng lương."
+      >
+        <button class="gm-cta" @click="switchTab('main')">Mở tab Tính lương</button>
+        <button class="gm-ghost" @click="go({ path: '/bao-cao', query: { bcSel: 'S03a-DN' } })">Sổ nhật ký chung</button>
+      </GmGuideBlock>
+
+      <!-- Tiền lương · tab "Khấu trừ thuế TNCN": khấu trừ ngay trong bảng lương; tờ khai ở phân hệ Thuế -->
+      <GmGuideBlock
+        v-else-if="isPayroll && activeTab === 'tncn'"
+        title="Khấu trừ thuế TNCN"
+        desc="Thuế TNCN khấu trừ ngay trên từng dòng bảng lương khi ghi sổ (Nợ 334 / Có 3335). Tờ khai 05/QTT-TNCN và nộp thuế thực hiện ở phân hệ Thuế."
+        note="Số TNCN đã khấu trừ xem trong từng bảng lương tại tab Tính lương."
+      >
+        <button class="gm-cta" @click="go('/thue')">Mở phân hệ Thuế</button>
+        <button class="gm-ghost" @click="switchTab('main')">Mở tab Tính lương</button>
+      </GmGuideBlock>
+
+      <!-- Tab "Báo cáo": shortcut báo cáo THẬT từ reportCatalog → /bao-cao?bcSel=<code> -->
+      <GmReportShortcuts v-else-if="activeTab === 'baocao'" :codes="reportTab.codes" :note="reportTab.note" />
+
+      <!-- Tab chính ('main' + 4 tab phương pháp Giá thành): metrics + bảng dữ liệu THẬT -->
       <div v-else style="padding:18px 24px 60px;max-width:1440px;margin:0 auto">
         <!-- Lỗi tải: chặn cả màn, có nút thử lại -->
         <div v-if="s.error" class="gm-block-err">
@@ -658,6 +1167,12 @@ function closeDetail() {
         </div>
 
         <template v-else>
+          <!-- Giá thành: nhãn phương pháp theo tab (modal nhận preset costing_method) -->
+          <div v-if="costingMethodTab" style="display:flex;align-items:flex-start;gap:8px;margin-bottom:14px;font-size:12.5px;color:var(--muted);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 14px;line-height:1.6">
+            <b style="color:var(--text);white-space:nowrap">Phương pháp: {{ costingMethodTab }}</b>
+            <span>{{ methodHint(costingMethodTab) }} Danh sách kỳ tính giá thành bên dưới gồm mọi phương pháp.</span>
+          </div>
+
           <!-- Metrics: skeleton khi loading -->
           <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px">
             <template v-if="s.loading">
@@ -681,6 +1196,9 @@ function closeDetail() {
             <button class="gm-ghost" @click="onImport">Nhập từ Excel</button>
             <button v-if="isPayroll" class="gm-cta" @click="openPaySalary" style="background:var(--muted)">
               <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h14v9H3zM3 9h14"></path></svg>Chi trả / nộp
+            </button>
+            <button v-if="isTools" class="gm-cta" @click="openAllocation" style="background:var(--muted)">
+              <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9l-3-3M16 13H7l3 3"></path></svg>Phân bổ chi phí kỳ này
             </button>
             <div style="display:flex;align-items:center;gap:7px;height:32px;padding:0 10px;border:1px solid var(--border);border-radius:7px;background:var(--surface);width:250px">
               <svg viewBox="0 0 20 20" width="13" height="13" style="flex:none;color:var(--faint)" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M9 14.5a5.5 5.5 0 100-11 5.5 5.5 0 000 11zM13 13l4 4"></path></svg>
@@ -773,9 +1291,9 @@ function closeDetail() {
     <!-- Modal ghi tăng CCDC (chỉ dùng cho module Công cụ dụng cụ) -->
     <CcdcFormModal v-if="isTools" />
     <!-- Modal ghi tăng chi phí trả trước (TK 242) -->
-    <PrepaidFormModal v-if="isTools" />
+    <PrepaidFormModal v-if="isTools" @saved="onPrepaidSaved" />
     <!-- Modal phân bổ chi phí kỳ này (CCDC + chi phí trả trước) -->
-    <AllocationRunModal v-if="isTools" @saved="loadCcdc" />
+    <AllocationRunModal v-if="isTools" @saved="onAllocSaved" />
     <!-- Modal ghi tăng TSCĐ (chỉ dùng cho module Tài sản cố định) -->
     <AssetFormModal v-if="isAssets" />
     <!-- Modal đánh giá lại TSCĐ (TK 412) -->
@@ -823,6 +1341,7 @@ function closeDetail() {
 .gm-tab.on:hover{color:var(--primary)}
 .gm-cta{display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:none;border-radius:7px;background:var(--primary);color:#fff;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap;font-family:inherit}
 .gm-cta:hover{background:var(--primary-h)}
+.gm-cta:disabled{opacity:.6;cursor:not-allowed}
 .gm-ghost{height:32px;padding:0 11px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-weight:500;cursor:pointer;white-space:nowrap;font-family:inherit}
 .gm-ghost:hover{border-color:var(--border2)}
 .gm-export{display:flex;align-items:center;gap:6px;height:32px;padding:0 11px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--muted);font-size:12.5px;font-weight:500;cursor:pointer;white-space:nowrap;font-family:inherit}

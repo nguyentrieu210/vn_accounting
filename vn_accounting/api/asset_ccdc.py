@@ -307,6 +307,159 @@ def scrap_asset(company, asset, scrap_date=None):
 	}
 
 
+def _booked_depreciation_jes(schedule_names):
+	"""Tập tên Journal Entry ĐÃ book trên các Asset Depreciation Schedule truyền vào
+	(dòng con Depreciation Schedule có journal_entry). Dùng để diff trước/sau khi
+	chạy khấu hao — set rỗng nếu không có schedule nào."""
+	if not schedule_names:
+		return set()
+	rows = frappe.db.sql(
+		"""
+		SELECT DISTINCT ds.journal_entry
+		FROM `tabDepreciation Schedule` ds
+		WHERE ds.parent IN %(parents)s
+		  AND ds.parenttype = 'Asset Depreciation Schedule'
+		  AND IFNULL(ds.journal_entry, '') != ''
+		""",
+		{"parents": tuple(schedule_names)},
+	)
+	return {r[0] for r in rows}
+
+
+@frappe.whitelist()
+def run_depreciation(company, posting_date=None):
+	"""Tính khấu hao kỳ (MISA "Tính khấu hao") — book bút toán khấu hao cho MỌI
+	Asset của company có dòng lịch khấu hao đến hạn (schedule_date <= posting_date,
+	chưa có journal_entry).
+
+	Cách làm (khớp ERPNext v16 assets/doctype/asset/depreciation.py):
+	  - ERPNext chuẩn chạy site-wide qua ``post_depreciation_entries(date)`` (scheduler,
+	    bị gate bởi Accounts Settings.book_asset_depreciation_entry_automatically và
+	    KHÔNG lọc company) → đây tự lọc: query Asset Depreciation Schedule docstatus=1
+	    của Asset company này (docstatus=1, calculate_depreciation=1, status
+	    Submitted/Partially Depreciated) có dòng con đến hạn, rồi gọi hàm chuẩn
+	    ``make_depreciation_entry(depr_schedule_name, date)`` cho từng schedule —
+	    hàm này tự lặp các dòng chưa book có schedule_date <= date, sinh JE voucher_type
+	    'Depreciation Entry' (Nợ TK chi phí KH 6274/627 / Có 214 theo Asset Category),
+	    posting_date = schedule_date từng kỳ, và cập nhật status Asset.
+	  - JE do ERPNext tạo bên trong nên KHÔNG gắn được doc.flags.ignore_vn_books_closing
+	    — company đang khóa sổ đến sau schedule_date sẽ bị guard chặn (đúng nghiệp vụ).
+
+	posting_date: tính đến ngày này (mặc định hôm nay). Không commit — request
+	API tự commit khi thành công (giữ verify rollback được).
+
+	Trả {count, journal_entries: [tên JE vừa book], errors: [{asset, schedule, error}],
+	as_on_date}. Schedule lỗi được gom vào errors, các schedule khác vẫn chạy tiếp.
+	"""
+	require_accounting_read(company)
+	from erpnext.assets.doctype.asset.depreciation import make_depreciation_entry
+
+	# Chuẩn hóa ngày (throw nếu FE gửi chuỗi không phải ngày) — mặc định hôm nay.
+	date = str(frappe.utils.getdate(posting_date)) if posting_date else frappe.utils.nowdate()
+	# Bảo đảm Company có depreciation_cost_center (JE khấu hao cần cost center
+	# khi Asset không gắn cost_center riêng) — dùng chung helper với ghi giảm.
+	_ensure_disposal_config(company)
+
+	schedule_names = [
+		r[0]
+		for r in frappe.db.sql(
+			"""
+			SELECT DISTINCT ads.name
+			FROM `tabAsset Depreciation Schedule` ads
+			INNER JOIN `tabAsset` a ON a.name = ads.asset
+			INNER JOIN `tabDepreciation Schedule` ds
+				ON ds.parent = ads.name AND ds.parenttype = 'Asset Depreciation Schedule'
+			WHERE a.company = %(company)s
+			  AND a.docstatus = 1
+			  AND a.calculate_depreciation = 1
+			  AND a.status IN ('Submitted', 'Partially Depreciated')
+			  AND ads.docstatus = 1
+			  AND IFNULL(ds.journal_entry, '') = ''
+			  AND ds.schedule_date <= %(date)s
+			ORDER BY ads.name
+			""",
+			{"company": company, "date": date},
+		)
+	]
+
+	before = _booked_depreciation_jes(schedule_names)
+	frappe.flags.ignore_vn_books_closing = True
+
+	errors = []
+	for schedule_name in schedule_names:
+		try:
+			# Hàm chuẩn ERPNext v16: make_depreciation_entry(depr_schedule_name, date)
+			# — không truyền sch_start_idx/sch_end_idx để nó tự lọc dòng đến hạn chưa book.
+			make_depreciation_entry(schedule_name, date)
+		except Exception as e:
+			asset_name = frappe.db.get_value(
+				"Asset Depreciation Schedule", schedule_name, "asset"
+			)
+			errors.append(
+				{"asset": asset_name, "schedule": schedule_name, "error": str(e)}
+			)
+
+	new_jes = sorted(_booked_depreciation_jes(schedule_names) - before)
+	return {
+		"count": len(new_jes),
+		"journal_entries": new_jes,
+		"errors": errors,
+		"as_on_date": date,
+	}
+
+
+@frappe.whitelist()
+def list_depreciation_schedule(company, asset=None, limit=500):
+	"""Lịch khấu hao (Asset Depreciation Schedule docstatus=1) của company — cho FE
+	dựng màn "Tính khấu hao": dòng nào đã book (có journal_entry), dòng nào đến hạn.
+
+	asset (tùy chọn): lọc theo 1 Asset. Trả list [{asset, asset_name, finance_book,
+	idx, schedule_date, depreciation_amount, accumulated_depreciation_amount,
+	journal_entry, booked}] sắp theo asset, idx.
+	"""
+	require_accounting_read(company)
+	limit = min(max(cint(limit) or 500, 1), 2000)
+
+	conditions = ""
+	params = {"company": company, "limit": limit}
+	if asset:
+		conditions = "AND ads.asset = %(asset)s"
+		params["asset"] = asset
+
+	rows = frappe.db.sql(
+		f"""
+		SELECT
+			ads.asset AS asset,
+			a.asset_name AS asset_name,
+			ads.finance_book AS finance_book,
+			ds.idx AS idx,
+			ds.schedule_date AS schedule_date,
+			ds.depreciation_amount AS depreciation_amount,
+			ds.accumulated_depreciation_amount AS accumulated_depreciation_amount,
+			ds.journal_entry AS journal_entry
+		FROM `tabAsset Depreciation Schedule` ads
+		INNER JOIN `tabDepreciation Schedule` ds
+			ON ds.parent = ads.name AND ds.parenttype = 'Asset Depreciation Schedule'
+		INNER JOIN `tabAsset` a ON a.name = ads.asset
+		WHERE ads.docstatus = 1
+		  AND a.docstatus = 1
+		  AND a.company = %(company)s
+		  {conditions}
+		ORDER BY ads.asset, ds.idx
+		LIMIT %(limit)s
+		""",
+		params,
+		as_dict=True,
+	)
+	for r in rows:
+		r["depreciation_amount"] = flt(r.get("depreciation_amount"))
+		r["accumulated_depreciation_amount"] = flt(
+			r.get("accumulated_depreciation_amount")
+		)
+		r["booked"] = bool(r.get("journal_entry"))
+	return rows
+
+
 def _fixed_asset_account(company, asset_category):
 	"""TK 211 (nguyên giá) của một Asset Category cho company — đọc từ dòng
 	Asset Category Account (parent=category, company_name=company). None nếu chưa cấu hình."""

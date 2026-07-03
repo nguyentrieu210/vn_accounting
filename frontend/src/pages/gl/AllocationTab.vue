@@ -194,10 +194,12 @@ async function load() {
     const lai = rows.value.find((r) => r.kind === 'lai')
     if (lai) {
       try {
-        const bal = await request('GET', '/api/method/erpnext.accounts.utils.get_balance_on', {
+        // Qua endpoint app (có @frappe.whitelist + guard) — gọi thẳng
+        // erpnext.accounts.utils.get_balance_on bị 403 (không whitelist gọi trực tiếp).
+        const bal = await request('POST', '/api/method/vn_accounting.api.utils.get_account_balance', {
           account: lai.account,
-          date: opt.to,
-          company: company.value
+          company: company.value,
+          date: opt.to
         })
         // get_balance_on trả dư Nợ dương — 4212 bản chất dư Có nên đảo dấu.
         // 4212 đang dư Nợ (lỗ lũy kế) → truoc âm, fmt hiển thị trong ngoặc.

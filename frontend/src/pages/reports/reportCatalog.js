@@ -78,7 +78,9 @@ export const REPORT_GROUPS = [
     name: 'Phân tích',
     items: [
       // Cac Chi So Tai Chinh: company + from + to, có cột "Tiêu chuẩn" (benchmark)
-      { code: 'CSTC', name: 'Bảng chỉ số tài chính', report: 'Cac Chi So Tai Chinh' }
+      { code: 'CSTC', name: 'Bảng chỉ số tài chính', report: 'Cac Chi So Tai Chinh' },
+      // Lãi lỗ theo từng hóa đơn bán hàng: doanh thu 511 − giá vốn 632
+      { code: 'LL-HD', name: 'Lãi lỗ theo hóa đơn bán hàng', report: 'Lai Lo Theo Hoa Don Ban Hang' }
     ]
   }
 ]

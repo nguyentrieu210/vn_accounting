@@ -21,6 +21,11 @@ function norm(s) {
 const company = ref('')
 const companyName = ref('')
 const taxId = ref('')
+// Thông tin công ty đầy đủ (MISA "Thông tin công ty") — field chuẩn ERPNext trên Company
+const phoneNo = ref('')
+const companyEmail = ref('')
+const website = ref('')
+const companyDescription = ref('') // Lĩnh vực / ngành nghề kinh doanh
 const acctStandard = ref('') // vn_accounting_standard: TT99/2025 | TT200/2014 | TT133/2016
 const valuationMethod = ref('') // default_valuation_method (ERPNext) — hiển thị read-only
 // 5 chữ ký chức danh (vn_signatory_*)
@@ -73,6 +78,10 @@ async function loadCompany() {
     const doc = await getDoc('Company', company.value)
     companyName.value = doc.company_name || doc.name || ''
     taxId.value = doc.tax_id || ''
+    phoneNo.value = doc.phone_no || ''
+    companyEmail.value = doc.email || ''
+    website.value = doc.website || ''
+    companyDescription.value = doc.company_description || ''
     acctStandard.value = doc.vn_accounting_standard || ''
     valuationMethod.value = doc.default_valuation_method || ''
     sig.value = {
@@ -95,6 +104,10 @@ async function saveCompany() {
     await updateDoc('Company', company.value, {
       company_name: companyName.value,
       tax_id: taxId.value,
+      phone_no: phoneNo.value,
+      email: companyEmail.value,
+      website: website.value,
+      company_description: companyDescription.value,
       vn_accounting_standard: acctStandard.value,
       vn_signatory_director: sig.value.director,
       vn_signatory_chief_accountant: sig.value.chief_accountant,
@@ -332,6 +345,14 @@ function fmtDMY(iso) {
               <div style="display:grid;grid-template-columns:1fr 190px;gap:12px">
                 <div><label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">Tên công ty</label><input v-model="companyName" class="inp" style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 9px;font-size:13px;font-family:inherit;background:var(--surface);color:var(--text);outline:none"></div>
                 <div><label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">Mã số thuế</label><input v-model="taxId" class="inp" style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 9px;font-size:13px;font-family:inherit;background:var(--surface);color:var(--text);outline:none;font-variant-numeric:tabular-nums"></div>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+                <div><label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">Điện thoại</label><input v-model="phoneNo" class="inp" placeholder="SĐT liên hệ" style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 9px;font-size:13px;font-family:inherit;background:var(--surface);color:var(--text);outline:none"></div>
+                <div><label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">Email</label><input v-model="companyEmail" class="inp" placeholder="email@congty.vn" style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 9px;font-size:13px;font-family:inherit;background:var(--surface);color:var(--text);outline:none"></div>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+                <div><label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">Website</label><input v-model="website" class="inp" placeholder="https://…" style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 9px;font-size:13px;font-family:inherit;background:var(--surface);color:var(--text);outline:none"></div>
+                <div><label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">Lĩnh vực / ngành nghề</label><input v-model="companyDescription" class="inp" placeholder="VD: Thương mại, sản xuất nội thất" style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 9px;font-size:13px;font-family:inherit;background:var(--surface);color:var(--text);outline:none"></div>
               </div>
               <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:9px">
                 <div><div style="font-size:13px;font-weight:500">Chế độ kế toán</div><div style="font-size:11.5px;color:var(--faint);margin-top:1px">Hệ thống tài khoản, mẫu biểu, báo cáo theo chế độ đã chọn</div></div>

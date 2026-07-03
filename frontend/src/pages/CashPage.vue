@@ -13,12 +13,16 @@ import {
   ghiSo,
   huyChungTu,
   delDocs,
-  printVoucher
+  batchPrint,
+  kk,
+  openCashCount,
+  closeCashCount
 } from './cash/cashStore'
 import { toast } from '../api'
 import CashProcessTab from './cash/CashProcessTab.vue'
 import CashListTab from './cash/CashListTab.vue'
 import CashPeekPanel from './cash/CashPeekPanel.vue'
+import CashCountModal from './cash/CashCountModal.vue'
 
 const router = useRouter()
 
@@ -30,8 +34,8 @@ const tabs = [
 ]
 function tabClick(t) {
   if (t.k === 'kiemke') {
-    // Chưa có doctype phiên kiểm kê quỹ trên server → trạng thái thật, không mở tab giả
-    toast('Chưa có phân hệ Kiểm kê quỹ trong phiên bản này', 'info')
+    // WIRE THẬT: mở modal Kiểm kê quỹ (Vietnam Cash Count — list + tạo mới + in biên bản)
+    openCashCount()
     return
   }
   if (t.k === 'baocao') {
@@ -74,12 +78,11 @@ async function bulkHuy() {
   if (ok) toast('Đã hủy ' + ok + ' chứng từ (docstatus Đã hủy) — dùng "Lập bản sửa" nếu cần thay thế', 'success')
   refreshAll()
 }
-// In theo lô: mở tuần tự printview 01-TT / 02-TT cho các dòng đã chọn (mẫu theo loại phiếu thật)
-function bulkPrint() {
+// In theo lô: WIRE THẬT api/print.get_batch_print_html → 1 cửa sổ in gộp (tự bung hộp thoại in)
+async function bulkPrint() {
   const rows = selIds.value.map(findDoc).filter(Boolean)
   if (!rows.length) return
-  rows.forEach((d) => printVoucher(d.id, !!d.thu))
-  toast('Đã mở ' + rows.length + ' bản in (01-TT / 02-TT) trong tab mới', 'info')
+  await batchPrint(rows)
 }
 function bulkDel() {
   state.confirmDel = true
@@ -108,6 +111,7 @@ async function delDo() {
 function onKey(e) {
   if (e.key === 'Escape') {
     if (state.confirmDel) state.confirmDel = false
+    else if (kk.open) closeCashCount()
     else if (state.panelName) closePanel()
     else if (state.menuOpen) state.menuOpen = null
   }
@@ -175,6 +179,9 @@ onBeforeUnmount(() => {
 
     <!-- Side panel peek -->
     <CashPeekPanel v-if="state.panelName" />
+
+    <!-- Modal Kiểm kê quỹ (Vietnam Cash Count) -->
+    <CashCountModal v-if="kk.open" />
   </div>
 </template>
 

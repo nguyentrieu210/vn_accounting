@@ -13,9 +13,10 @@ const props = defineProps({
   period: { type: String, default: 'thang' },
   page: { type: Number, default: 1 },
   pageSize: { type: Number, default: 20 },
-  total: { type: Number, default: 0 }
+  total: { type: Number, default: 0 },
+  duplicating: { type: String, default: '' }
 })
-const emit = defineEmits(['create', 'refresh', 'set-period', 'set-page'])
+const emit = defineEmits(['create', 'refresh', 'set-period', 'set-page', 'print', 'duplicate'])
 
 const menuKy = ref(false)
 const periodLabel = computed(() => {
@@ -71,7 +72,8 @@ function einvPill(inv) {
               <th style="padding:6px 10px;background:var(--surface2);border-bottom:1px solid var(--border);text-align:left;font-size:11.5px;font-weight:600;color:var(--muted)">Nhà cung cấp</th>
               <th style="width:150px;padding:6px 10px;background:var(--surface2);border-bottom:1px solid var(--border);text-align:right;font-size:11.5px;font-weight:600;color:var(--muted)">Tổng thanh toán</th>
               <th style="width:145px;padding:6px 10px;background:var(--surface2);border-bottom:1px solid var(--border);text-align:left;font-size:11.5px;font-weight:600;color:var(--muted)">HĐ đầu vào</th>
-              <th style="width:130px;padding:6px 14px 6px 10px;background:var(--surface2);border-bottom:1px solid var(--border);text-align:left;font-size:11.5px;font-weight:600;color:var(--muted)">Trạng thái</th>
+              <th style="width:130px;padding:6px 10px;background:var(--surface2);border-bottom:1px solid var(--border);text-align:left;font-size:11.5px;font-weight:600;color:var(--muted)">Trạng thái</th>
+              <th style="width:120px;padding:6px 14px 6px 10px;background:var(--surface2);border-bottom:1px solid var(--border);text-align:right;font-size:11.5px;font-weight:600;color:var(--muted)">Thao tác</th>
             </tr></thead>
             <tbody>
               <template v-if="loading">
@@ -81,17 +83,18 @@ function einvPill(inv) {
                   <td style="padding:11px 10px;border-bottom:1px solid var(--border)"><div class="bh-sk" style="width:65%"></div></td>
                   <td style="padding:11px 10px;border-bottom:1px solid var(--border)"><div class="bh-sk" style="width:90px;margin-left:auto"></div></td>
                   <td style="padding:11px 10px;border-bottom:1px solid var(--border)"><div class="bh-sk" style="width:96px"></div></td>
-                  <td style="padding:11px 14px 11px 10px;border-bottom:1px solid var(--border)"><div class="bh-sk" style="width:76px"></div></td>
+                  <td style="padding:11px 10px;border-bottom:1px solid var(--border)"><div class="bh-sk" style="width:76px"></div></td>
+                  <td style="padding:11px 14px 11px 10px;border-bottom:1px solid var(--border)"><div class="bh-sk" style="width:88px;margin-left:auto"></div></td>
                 </tr>
               </template>
               <tr v-else-if="loadError">
-                <td colspan="6" style="padding:34px 14px;border-bottom:1px solid var(--border);text-align:center">
+                <td colspan="7" style="padding:34px 14px;border-bottom:1px solid var(--border);text-align:center">
                   <div style="font-size:12.5px;color:var(--danger)">{{ loadError }}</div>
                   <button @click="$emit('refresh')" class="bh-outline" style="margin-top:12px;height:32px;padding:0 14px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer">Thử lại</button>
                 </td>
               </tr>
               <tr v-else-if="!invoices.length">
-                <td colspan="6" style="padding:40px 14px;border-bottom:1px solid var(--border);text-align:center">
+                <td colspan="7" style="padding:40px 14px;border-bottom:1px solid var(--border);text-align:center">
                   <svg viewBox="0 0 20 20" width="30" height="30" fill="none" stroke="var(--faint)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" style="margin:0 auto"><path d="M5 2.5h7l3.5 3.5V17a.9.9 0 01-.9.9H5a.9.9 0 01-.9-.9V3.4a.9.9 0 01.9-.9zM12 2.5V6h3.5M7 10h6M7 13h4"></path></svg>
                   <div style="font-size:13px;font-weight:600;color:var(--text);margin-top:10px">Chưa có chứng từ mua hàng nào trong kỳ</div>
                   <div style="font-size:12px;color:var(--muted);margin-top:4px">Đổi kỳ lọc hoặc lập chứng từ mới — nhập 1 lần sinh đủ công nợ NCC, phiếu nhập và hóa đơn đầu vào</div>
@@ -107,7 +110,14 @@ function einvPill(inv) {
                 <td style="padding:8px 10px;border-bottom:1px solid var(--border)">
                   <span :style="{ background: einvPill(inv).bg, color: einvPill(inv).cl }" style="display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:99px;font-size:10px;font-weight:700;letter-spacing:.04em;white-space:nowrap">{{ einvPill(inv).txt }}</span>
                 </td>
-                <td style="padding:8px 14px 8px 10px;border-bottom:1px solid var(--border)"><span :style="{ background: statusPill(inv).bg, color: statusPill(inv).cl }" style="display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:99px;font-size:10.5px;font-weight:700;letter-spacing:.05em"><span style="width:6px;height:6px;border-radius:99px;background:currentColor"></span>{{ statusPill(inv).txt }}</span></td>
+                <td style="padding:8px 10px;border-bottom:1px solid var(--border)"><span :style="{ background: statusPill(inv).bg, color: statusPill(inv).cl }" style="display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:99px;font-size:10.5px;font-weight:700;letter-spacing:.05em"><span style="width:6px;height:6px;border-radius:99px;background:currentColor"></span>{{ statusPill(inv).txt }}</span></td>
+                <td style="padding:8px 14px 8px 10px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap">
+                  <button @click="$emit('print', inv.name)" title="In chứng từ" class="bh-act" style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--muted);cursor:pointer;vertical-align:middle"><svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7V3.5h8V7M6 14.5H4.5a1 1 0 01-1-1V9a1 1 0 011-1h11a1 1 0 011 1v4.5a1 1 0 01-1 1H14M6 12h8v4.5H6z"></path></svg></button>
+                  <button @click="$emit('duplicate', inv.name)" :disabled="duplicating === inv.name" title="Nhân bản chứng từ" class="bh-act" style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;margin-left:6px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--muted);cursor:pointer;vertical-align:middle">
+                    <span v-if="duplicating === inv.name" class="bh-spin" style="width:12px;height:12px;border:2px solid var(--border2);border-top-color:var(--primary);border-radius:99px;display:inline-block"></span>
+                    <svg v-else viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7V4.5a1 1 0 011-1h7a1 1 0 011 1v7a1 1 0 01-1 1h-2.5M4.5 7.5h7a1 1 0 011 1v7a1 1 0 01-1 1h-7a1 1 0 01-1-1v-7a1 1 0 011-1z"></path></svg>
+                  </button>
+                </td>
               </tr>
               </template>
             </tbody>
@@ -130,6 +140,10 @@ function einvPill(inv) {
 .bh-row:hover { background: var(--surface2); }
 .bh-menuitem:hover { background: var(--surface2); }
 .bh-pg:disabled { opacity: 0.45; cursor: default; }
+.bh-act:hover { border-color: var(--border2); color: var(--primary); background: var(--surface2); }
+.bh-act:disabled { cursor: default; opacity: 0.6; }
+.bh-spin { animation: bhSpin 0.8s linear infinite; }
+@keyframes bhSpin { to { transform: rotate(360deg); } }
 .bh-sk {
   height: 12px;
   border-radius: 6px;

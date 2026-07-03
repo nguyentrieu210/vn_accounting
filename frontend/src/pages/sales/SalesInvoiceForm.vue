@@ -15,6 +15,11 @@ import {
   createInstantPayment
 } from './salesUtils.js'
 
+const props = defineProps({
+  // Prefill khi "Nhân bản": doc Sales Invoice gốc (getDoc). Chỉ chép dữ liệu nhập,
+  // KHÔNG chép số chứng từ/HĐĐT/trạng thái ghi sổ — tạo bản NHÁP mới.
+  prefill: { type: Object, default: null }
+})
 const emit = defineEmits(['close', 'saved'])
 const router = useRouter()
 
@@ -74,6 +79,7 @@ async function init() {
     taxTemplates.value = tpls || []
     form.defaultWarehouse = warehouses.value.length ? warehouses.value[0].name : ''
     form.khoXuat = form.defaultWarehouse
+    if (props.prefill) hydrateFromDoc(props.prefill)
     form.rows.forEach((r) => { if (!r.kho) r.kho = form.defaultWarehouse })
     boot.state = 'ready'
   } catch (e) {
@@ -81,6 +87,35 @@ async function init() {
     boot.error = 'Không tải được Kho / mẫu thuế của công ty: ' + (e.message || 'lỗi không xác định')
   }
 }
+// Nhân bản: chép dữ liệu nhập từ doc gốc sang form NHÁP mới.
+// KHÔNG chép: name/soCT (số chứng từ mới do server cấp), trạng thái/số HĐĐT đã phát hành.
+function hydrateFromDoc(doc) {
+  form.company = doc.company || form.company
+  form.kh = doc.customer || ''
+  form.khTen = doc.customer_name || ''
+  form.dienGiai = doc.remarks || ''
+  form.kiemXuat = Number(doc.update_stock) === 1
+  // VAT suy từ mẫu thuế gắn trên chứng từ gốc (rate của dòng taxes đầu tiên)
+  const taxRate = doc.taxes && doc.taxes.length ? Number(doc.taxes[0].rate) || 0 : 0
+  const items = Array.isArray(doc.items) ? doc.items : []
+  if (items.length) {
+    form.rows = items.map((it) => ({
+      ma: it.item_code || '',
+      ten: it.item_name || '',
+      kho: it.warehouse || form.defaultWarehouse,
+      sl: Number(it.qty) || 1,
+      gia: Number(it.rate) || 0,
+      vat: taxRate
+    }))
+  }
+  // Meta HĐĐT: chép mẫu số/ký hiệu + khối TMĐT, KHÔNG chép số HĐ/mã CQT đã cấp
+  form.kemHD = !!(doc.vn_einvoice_form_no || doc.vn_einvoice_serial)
+  if (doc.vn_einvoice_form_no) form.mauSo = doc.vn_einvoice_form_no
+  if (doc.vn_einvoice_serial) form.kyHieu = doc.vn_einvoice_serial
+  if (doc.vn_marketplace) form.san = doc.vn_marketplace
+  if (doc.vn_shop_name) form.shop = doc.vn_shop_name
+}
+
 onMounted(init)
 
 // 2 checkbox điều khiển 3 tab (design dòng 3419-3421)
@@ -251,7 +286,7 @@ async function saveThem() {
 async function saveIn() {
   menuOpen.value = null
   const name = await doSave()
-  if (name) window.open('/printview?doctype=Sales%20Invoice&name=' + encodeURIComponent(name), '_blank')
+  if (name) window.open('/printview?doctype=Sales%20Invoice&name=' + encodeURIComponent(name) + '&format=' + encodeURIComponent('Hoa Don Ban Hang Noi Bo') + '&trigger_print=1', '_blank')
 }
 async function saveDong() {
   menuOpen.value = null

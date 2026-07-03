@@ -8,6 +8,7 @@ import { callMethod, request, toast } from '../api.js'
 import { resolveCompany } from './gl/glUtil.js'
 import BankAccountCards from './bank/BankAccountCards.vue'
 import BankTable from './bank/BankTable.vue'
+import BankReconcile from './bank/BankReconcile.vue'
 
 const router = useRouter()
 
@@ -148,7 +149,9 @@ function onTab(t) {
     return
   }
   if (t.k === 'qt') {
-    toast('Quy trình tiền gửi — cùng pattern module Tiền mặt, giai đoạn sau', 'info')
+    // Quy trình dạng sơ đồ hiện chỉ dựng cho Bán/Mua (ProcessFlowPage nhận 'ban'|'mua').
+    // Chưa có sơ đồ quy trình tiền gửi → báo trung thực, không giả điều hướng.
+    toast('Sơ đồ quy trình tiền gửi chưa dựng — hiện thao tác trực tiếp ở tab Thu, chi tiền gửi', 'info')
     return
   }
   tab.value = t.k
@@ -199,13 +202,25 @@ function onRowClick(r) {
     router.push({ name: 'cash-voucher-form', params: { name: r.so }, query: { mode: 'unc' } })
     return
   }
-  toast('Xem nhanh side-panel — cùng pattern module Tiền mặt', 'info')
+  // Chứng từ tiền gửi còn lại là Payment Entry — chưa có form riêng trong SPA.
+  // Mở đúng bản ghi trên desk Frappe (điều hướng THẬT), không toast giả.
+  window.open('/app/payment-entry/' + encodeURIComponent(r.so), '_blank', 'noopener')
 }
+// Báo có (thu tiền gửi) / UNC (chi tiền gửi): mở form chứng từ dùng chung
+// (route 'cash-voucher-form'). Truyền mode + tài khoản ngân hàng đang lọc để form
+// định khoản theo TK 112 đang chọn. Đây là điều hướng THẬT tới form nhập liệu,
+// không phải toast. (Store form hiện chưa nhận mode 'bc'/'unc' — xem openIssues SHELL.)
 function addBC() {
-  toast('Báo có: cùng pattern phiếu thu — Tài khoản Nợ 112 tự sinh', 'info')
+  router.push({
+    name: 'cash-voucher-form',
+    query: bankTk.value !== 'all' ? { mode: 'bc', bank_account: bankTk.value } : { mode: 'bc' }
+  })
 }
 function addUNC() {
-  router.push({ name: 'cash-voucher-form', query: { mode: 'unc' } })
+  router.push({
+    name: 'cash-voucher-form',
+    query: bankTk.value !== 'all' ? { mode: 'unc', bank_account: bankTk.value } : { mode: 'unc' }
+  })
 }
 function openAi() {
   // AI panel do shell (App.vue) sở hữu — mở qua event toka:open-ai
@@ -262,16 +277,8 @@ function pickTk(k) {
           @setup="goMasters"
         />
 
-        <!-- Tab Đối chiếu ngân hàng: trạng thái THẬT — chưa kết nối API ngân hàng -->
-        <div v-if="tab === 'dc'" style="margin-top:14px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:44px 26px;box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;gap:9px;text-align:center">
-          <div style="width:42px;height:42px;border-radius:11px;background:var(--gray-soft);color:var(--muted);display:grid;place-items:center"><svg viewBox="0 0 20 20" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8L10 3l7.5 5v1.5h-15zM4 10.5v5M8 10.5v5M12 10.5v5M16 10.5v5M2.5 17h15"></path></svg></div>
-          <div style="font-size:14px;font-weight:600">Chưa kết nối ngân hàng</div>
-          <div style="font-size:12.5px;color:var(--muted);max-width:520px;line-height:1.6">Đối chiếu tự động cần kết nối API ngân hàng (Open Banking) — tính năng thuộc giai đoạn sau. Hiện tại có thể đối chiếu thủ công bằng Sổ tiền gửi ngân hàng S08-DN.</div>
-          <div style="display:flex;gap:8px;margin-top:4px">
-            <button disabled title="Chưa kết nối ngân hàng — giai đoạn sau" style="height:32px;padding:0 13px;border:none;border-radius:7px;background:var(--primary);color:#fff;font-size:12.5px;font-weight:600;opacity:.5;cursor:not-allowed">Kết nối ngân hàng</button>
-            <button class="btn-outline" style="height:32px;padding:0 13px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-weight:500;cursor:pointer" @click="router.push({ path: '/bao-cao', query: { bcSel: 'S08-DN' } })">Mở Sổ tiền gửi S08-DN</button>
-          </div>
-        </div>
+        <!-- Tab Đối chiếu ngân hàng offline: SỐ LIỆU THẬT qua api/misc.get_bank_reconciliation_data -->
+        <BankReconcile v-if="tab === 'dc'" :company="company" :accts="balances" />
 
         <!-- Tab Thu, chi tiền gửi -->
         <template v-else>

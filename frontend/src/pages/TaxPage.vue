@@ -20,8 +20,7 @@
               <span style="font-size:10.5px;font-weight:600;color:var(--primary);background:var(--primary-soft);border-radius:5px;padding:3px 8px;flex:none;font-variant-numeric:tabular-nums">{{ t.code }}</span>
               <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:500">{{ t.name }}</div><div style="font-size:11.5px;color:var(--faint);margin-top:1px">{{ t.sub }}</div></div>
               <span :style="{ background: t.dlBg, color: t.dlCl }" style="display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:99px;font-size:11px;font-weight:600;flex:none"><span style="width:6px;height:6px;border-radius:99px;background:currentColor"></span>{{ t.deadline }}</span>
-              <button v-if="t.supported" class="btn-primary" :disabled="creating !== ''" @click="createDeclaration(t)" style="height:30px;padding:0 13px;border:none;border-radius:7px;background:var(--primary);color:#fff;font-size:12px;font-weight:600;cursor:pointer;flex:none">{{ creating === t.periodKey ? 'Đang lập…' : 'Lập tờ khai' }}</button>
-              <button v-else class="btn-disabled" disabled :title="t.unsupportedReason" style="height:30px;padding:0 13px;border:1px solid var(--border);border-radius:7px;background:var(--surface2);color:var(--faint);font-size:12px;font-weight:600;flex:none;cursor:not-allowed">Chưa hỗ trợ trên app</button>
+              <button class="btn-primary" :disabled="creating !== ''" @click="createDeclaration(t)" style="height:30px;padding:0 13px;border:none;border-radius:7px;background:var(--primary);color:#fff;font-size:12px;font-weight:600;cursor:pointer;flex:none">{{ creating === t.periodKey ? 'Đang lập…' : 'Lập tờ khai' }}</button>
             </div>
           </template>
 
@@ -70,8 +69,9 @@ const nowYear = now.getFullYear()
 const nowMonth = now.getMonth() + 1 // 1-12
 
 // ---------------- To-do "Tờ khai cần lập" — RULE thật ----------------
-// Chỉ 01/GTGT được backend hỗ trợ lập (doctype Vietnam Tax Declaration, declaration_type "01/GTGT").
-// 05/KK-TNCN và 03/TNDN: chưa có doctype riêng → hiển thị trạng thái thật "chưa hỗ trợ lập trên app".
+// Backend Vietnam Tax Declaration nay hỗ trợ đủ 3 loại tờ khai qua fetch_data:
+//   01/GTGT (kỳ Tháng), 03/TNDN (kỳ Quý), 05/QTT-TNCN (kỳ Tháng khấu trừ).
+// Mỗi to-do bấm "Lập tờ khai" -> insertDoc đúng declaration_type/period_type rồi mở view.
 
 function two(n) { return String(n).padStart(2, '0') }
 
@@ -104,11 +104,13 @@ function deadlineChip(dueDate) {
   return { deadline: `${label} — còn ${dd} ngày`, dlBg: 'var(--gray-soft)', dlCl: 'var(--muted)' }
 }
 
-// So khớp tờ khai đã lập theo (period_type, năm, kỳ) — coi là ĐÃ CÓ (không đưa vào to-do).
+// So khớp tờ khai đã lập theo (declaration_type, period_type, năm, kỳ) — coi là ĐÃ CÓ.
+// Mỗi loại tờ khai xét độc lập: cùng kỳ vẫn có thể phải lập 01/GTGT lẫn 05/QTT-TNCN.
 function hasDeclaration(p) {
   return declarations.value.some(
     (d) =>
       d.docstatus !== 2 &&
+      (d.declaration_type || '01/GTGT') === p.declaration_type &&
       (d.period_type || '') === p.period_type &&
       Number(d.fiscal_year_number) === p.fiscal_year_number &&
       Number(d.period_number) === p.period_number
@@ -118,56 +120,64 @@ function hasDeclaration(p) {
 const taxTodos = computed(() => {
   const list = []
 
-  // 01/GTGT — kỳ tháng trước, chỉ hiện nếu CHƯA lập
-  const gtgt = prevMonthPeriod()
+  // 01/GTGT — kỳ tháng trước
+  const gtgt = { ...prevMonthPeriod(), declaration_type: '01/GTGT' }
   if (!hasDeclaration(gtgt)) {
     const chip = deadlineChip(monthDeadline(gtgt))
     list.push({
       code: '01/GTGT',
       periodKey: `gtgt-${gtgt.fiscal_year_number}-${gtgt.period_number}`,
       name: `Tờ khai thuế GTGT tháng ${gtgt.period_number}/${gtgt.fiscal_year_number}`,
-      sub: 'Kèm bảng kê hóa đơn mua vào — bán ra',
-      supported: true,
+      sub: 'Kèm bảng kê hóa đơn mua vào — bán ra, tự tổng hợp từ hóa đơn đã ghi sổ',
       ...gtgt,
       ...chip
     })
   }
 
-  // 05/KK-TNCN — cùng kỳ tháng, backend chưa hỗ trợ lập trên app
+  // 05/QTT-TNCN — thuế TNCN khấu trừ cùng kỳ tháng, kéo từ TK 334/3335
   {
-    const chip = deadlineChip(monthDeadline(gtgt))
-    list.push({
-      code: '05/KK-TNCN',
-      periodKey: `tncn-${gtgt.fiscal_year_number}-${gtgt.period_number}`,
-      name: `Tờ khai thuế TNCN khấu trừ tháng ${gtgt.period_number}/${gtgt.fiscal_year_number}`,
-      sub: 'Chưa hỗ trợ lập trên app — nộp trực tiếp trên cổng Thuế điện tử',
-      supported: false,
-      unsupportedReason: 'Chưa có hạ tầng lập tờ khai 05/KK-TNCN trong ứng dụng — hiện chỉ hỗ trợ 01/GTGT',
-      ...chip
-    })
+    const tncn = { ...prevMonthPeriod(), declaration_type: '05/QTT-TNCN' }
+    if (!hasDeclaration(tncn)) {
+      const chip = deadlineChip(monthDeadline(tncn))
+      list.push({
+        code: '05/QTT-TNCN',
+        periodKey: `tncn-${tncn.fiscal_year_number}-${tncn.period_number}`,
+        name: `Tờ khai thuế TNCN khấu trừ tháng ${tncn.period_number}/${tncn.fiscal_year_number}`,
+        sub: 'Thu nhập chịu thuế (TK 334) và thuế đã khấu trừ (TK 3335) trong kỳ',
+        ...tncn,
+        ...chip
+      })
+    }
   }
 
-  // 03/TNDN — tạm tính quý gần nhất đã kết thúc, backend chưa hỗ trợ lập trên app
+  // 03/TNDN — tạm tính quý gần nhất đã kết thúc, kéo doanh thu/chi phí từ Sổ Cái
   {
     // Quý hiện tại (1-based) = floor((tháng-1)/3)+1 → quý trước = quý hiện tại - 1
     const curQ = Math.floor((nowMonth - 1) / 3) + 1
     let prevQ = curQ - 1
     let prevY = nowYear
     if (prevQ < 1) { prevQ = 4; prevY -= 1 }
-    // Hạn nộp TNDN tạm tính: ngày 30 tháng đầu quý kế tiếp kỳ tính thuế.
-    let dm = prevQ * 3 + 1 // tháng đầu quý sau
-    let dy = prevY
-    if (dm > 12) { dm -= 12; dy += 1 }
-    const chip = deadlineChip(new Date(dy, dm - 1, 30))
-    list.push({
-      code: '03/TNDN',
-      periodKey: `tndn-${prevY}-${prevQ}`,
-      name: `Thuế TNDN tạm tính quý ${prevQ}/${prevY}`,
-      sub: 'Chưa hỗ trợ lập trên app — tạm tính theo lợi nhuận kế toán quý',
-      supported: false,
-      unsupportedReason: 'Chưa có hạ tầng lập tờ khai 03/TNDN trong ứng dụng — hiện chỉ hỗ trợ 01/GTGT',
-      ...chip
-    })
+    const tndn = {
+      declaration_type: '03/TNDN',
+      period_type: 'Quý',
+      fiscal_year_number: prevY,
+      period_number: prevQ
+    }
+    if (!hasDeclaration(tndn)) {
+      // Hạn nộp TNDN tạm tính: ngày 30 tháng đầu quý kế tiếp kỳ tính thuế.
+      let dm = prevQ * 3 + 1 // tháng đầu quý sau
+      let dy = prevY
+      if (dm > 12) { dm -= 12; dy += 1 }
+      const chip = deadlineChip(new Date(dy, dm - 1, 30))
+      list.push({
+        code: '03/TNDN',
+        periodKey: `tndn-${prevY}-${prevQ}`,
+        name: `Thuế TNDN tạm tính quý ${prevQ}/${prevY}`,
+        sub: 'Tạm tính theo lợi nhuận kế toán quý — doanh thu 511/515/711 vs chi phí 632/635/641/642/811',
+        ...tndn,
+        ...chip
+      })
+    }
   }
 
   return list
@@ -179,10 +189,17 @@ function statusOf(d) {
   return { label: 'Nháp', bg: 'var(--gray-soft)', cl: 'var(--muted)' }
 }
 
+const DECL_TITLE = {
+  '01/GTGT': 'Tờ khai thuế GTGT',
+  '03/TNDN': 'Thuế TNDN tạm tính',
+  '05/QTT-TNCN': 'Tờ khai thuế TNCN'
+}
+
 function titleOf(d) {
+  const base = DECL_TITLE[d.declaration_type] || 'Tờ khai thuế GTGT'
   const ky = d.period_type === 'Quý' ? 'quý' : 'tháng'
-  if (!d.period_number || !d.fiscal_year_number) return 'Tờ khai thuế GTGT'
-  return `Tờ khai thuế GTGT ${ky} ${d.period_number}/${d.fiscal_year_number}`
+  if (!d.period_number || !d.fiscal_year_number) return base
+  return `${base} ${ky} ${d.period_number}/${d.fiscal_year_number}`
 }
 
 function fmtDate(s) {
@@ -217,7 +234,6 @@ function reload() {
 }
 
 async function createDeclaration(t) {
-  if (!t.supported) return
   creating.value = t.periodKey
   try {
     const companies = await getList('Company', {}, ['name'], 1)
@@ -228,12 +244,11 @@ async function createDeclaration(t) {
     const doc = await insertDoc({
       doctype: 'Vietnam Tax Declaration',
       company: companies[0].name,
-      declaration_type: '01/GTGT',
+      declaration_type: t.declaration_type,
       period_type: t.period_type,
       fiscal_year_number: t.fiscal_year_number,
       period_number: t.period_number
     })
-    toast('Đã lập tờ khai nháp ' + (doc.name || ''), 'success')
     currentName.value = doc.name
     view.value = 'detail'
   } catch (e) {

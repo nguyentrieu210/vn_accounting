@@ -1,7 +1,8 @@
 <script setup>
 // Side panel xem nhanh chứng từ — port pixel-faithful từ design "Toka Kế Toán.dc.html" (dòng 554-593)
 import { computed } from 'vue'
-import { state, closePanel, goForm, fmt, fmtDate, stMap, printVoucher, amendDoc } from './cashStore'
+import { state, closePanel, goForm, fmt, fmtDate, stMap, printVoucher, amendDoc, loadVersions } from './cashStore'
+import { toast } from '../../api'
 
 // Dòng danh sách tương ứng (đã map từ Journal Entry thật)
 const row = computed(() => state.docs.find((d) => String(d.id) === String(state.panelName)) || null)
@@ -71,6 +72,27 @@ function doAmend() {
   if (!row.value) return
   amendDoc(row.value.id)
 }
+// Lịch sử sửa đổi: WIRE THẬT getList Version (ref_doctype Journal Entry) → tóm tắt lần sửa gần nhất
+async function doVersions() {
+  if (!row.value) return
+  try {
+    const rows = await loadVersions(row.value.id)
+    const n = Array.isArray(rows) ? rows.length : 0
+    const a = audit.value
+    const created = a && a.owner ? 'tạo bởi ' + a.owner : ''
+    if (!n) {
+      toast('Lịch sử ' + row.value.so + ': ' + (created ? created + ' · ' : '') + 'chưa có lần sửa nào ghi nhận', 'info')
+      return
+    }
+    toast(
+      'Lịch sử ' + row.value.so + ': ' + (created ? created + ' · ' : '') +
+        n + ' lần sửa, gần nhất ' + fmtDT(rows[0].creation) + ' bởi ' + rows[0].owner,
+      'info'
+    )
+  } catch (e) {
+    toast('Không tải được lịch sử sửa đổi: ' + (e.message || ''), 'danger')
+  }
+}
 </script>
 
 <template>
@@ -100,8 +122,8 @@ function doAmend() {
       </div>
       <div style="margin-top:14px;font-size:11.5px;color:var(--faint);display:flex;align-items:center;gap:6px">
         <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5.5V10l3 2M10 17.5a7.5 7.5 0 110-15 7.5 7.5 0 010 15"></path></svg>
-        <template v-if="audit">Tạo bởi {{ audit.owner }} · sửa lần cuối {{ audit.modified }} · <span style="color:var(--primary);cursor:pointer">Lịch sử sửa đổi</span></template>
-        <template v-else>Đang tải chứng từ… · <span style="color:var(--primary);cursor:pointer">Lịch sử sửa đổi</span></template>
+        <template v-if="audit">Tạo bởi {{ audit.owner }} · sửa lần cuối {{ audit.modified }} · <span @click="doVersions" style="color:var(--primary);cursor:pointer">Lịch sử sửa đổi</span></template>
+        <template v-else>Đang tải chứng từ… · <span @click="doVersions" style="color:var(--primary);cursor:pointer">Lịch sử sửa đổi</span></template>
       </div>
     </div>
     <div style="display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--border)">

@@ -33,11 +33,13 @@ function prevQuarterRange() {
 const defRange = prevQuarterRange()
 const companies = ref([])
 const accounts = ref([])
+const items = ref([]) // danh sách mã hàng (report needsItem: So Chi Tiet Vat Tu Hang Hoa)
 const flt = reactive({
   company: localStorage.getItem('toka-company') || '', // theo topbar
   from_date: (props.initialFilters && props.initialFilters.from_date) || defRange.from,
   to_date: (props.initialFilters && props.initialFilters.to_date) || defRange.to,
-  account: (props.initialFilters && props.initialFilters.account) || ''
+  account: (props.initialFilters && props.initialFilters.account) || '',
+  item_code: (props.initialFilters && props.initialFilters.item_code) || ''
 })
 if (props.initialFilters && props.initialFilters.company) flt.company = props.initialFilters.company
 const loading = ref(true)
@@ -102,6 +104,16 @@ async function loadAccounts() {
   }
 }
 
+// ---- danh sách mã hàng cho filter (report needsItem: item_code reqd) ----
+async function loadItems() {
+  if (!props.report.needsItem) return
+  const its = await getList('Item', { is_stock_item: 1 }, ['name'], 500)
+  items.value = (its || []).map((i) => i.name)
+  if (!flt.item_code || !items.value.includes(flt.item_code)) {
+    flt.item_code = items.value[0] || ''
+  }
+}
+
 // ---- chạy report thật ----
 async function load() {
   if (!props.report || !props.report.report) return
@@ -113,6 +125,10 @@ async function load() {
     if (props.report.needsAccount) {
       if (!flt.account) await loadAccounts()
       filters.account = flt.account
+    }
+    if (props.report.needsItem) {
+      if (!flt.item_code) await loadItems()
+      filters.item_code = flt.item_code
     }
     const m = await runReport(props.report.report, filters)
     columns.value = normCols(m && m.columns)
@@ -150,6 +166,9 @@ onMounted(async () => {
   try {
     await loadAccounts()
   } catch (e) { /* như trên */ }
+  try {
+    await loadItems()
+  } catch (e) { /* như trên */ }
   load()
 })
 watch(() => props.report && props.report.code, () => load())
@@ -165,7 +184,8 @@ function saveFilter() {
       company: flt.company,
       from_date: props.report.asOfOnly ? null : flt.from_date,
       to_date: flt.to_date,
-      account: props.report.needsAccount ? flt.account : null
+      account: props.report.needsAccount ? flt.account : null,
+      item_code: props.report.needsItem ? flt.item_code : null
     },
     savedAt: new Date().toISOString()
   }
@@ -232,6 +252,12 @@ function doPrint() {
           <span style="color:var(--faint)">Tài khoản:</span>
           <select v-model="flt.account" @change="load" style="border:none;outline:none;background:transparent;color:var(--text);font-size:12px;font-family:inherit;max-width:240px;cursor:pointer">
             <option v-for="a in accounts" :key="a" :value="a">{{ a }}</option>
+          </select>
+        </span>
+        <span v-if="report.needsItem" style="display:flex;align-items:center;gap:6px;height:30px;padding:0 11px;border:1px solid var(--border);border-radius:7px;background:var(--surface);font-size:12px;color:var(--text)">
+          <span style="color:var(--faint)">Mã hàng:</span>
+          <select v-model="flt.item_code" @change="load" style="border:none;outline:none;background:transparent;color:var(--text);font-size:12px;font-family:inherit;max-width:240px;cursor:pointer">
+            <option v-for="i in items" :key="i" :value="i">{{ i }}</option>
           </select>
         </span>
         <span style="font-size:11.5px;color:var(--faint)">Số liệu tính đến {{ asOf || '—' }} ↻</span>

@@ -185,9 +185,57 @@ function commitOffset(e) {
   else autoCloseOffset.value = v
 }
 
+// ---------- Template thuế GTGT (VAT) — ĐỌC THẬT (Sales/Purchase Taxes and Charges Template) ----------
+const vatLoading = ref(true)
+const vatError = ref('')
+const vatSales = ref([]) // { name, title, is_default, disabled }
+const vatPurchase = ref([])
+
+async function loadVatTemplates() {
+  vatLoading.value = true
+  vatError.value = ''
+  try {
+    if (!company.value) company.value = await resolveCompany()
+    if (!company.value) {
+      vatError.value = 'Chưa xác định được công ty làm việc'
+      vatLoading.value = false
+      return
+    }
+    const [sales, purchase] = await Promise.all([
+      getList(
+        'Sales Taxes and Charges Template',
+        { company: company.value },
+        ['name', 'title', 'is_default', 'disabled'],
+        50,
+        'title asc'
+      ),
+      getList(
+        'Purchase Taxes and Charges Template',
+        { company: company.value },
+        ['name', 'title', 'is_default', 'disabled'],
+        50,
+        'title asc'
+      )
+    ])
+    vatSales.value = sales || []
+    vatPurchase.value = purchase || []
+  } catch (e) {
+    vatError.value = e.message || 'Lỗi không xác định'
+  }
+  vatLoading.value = false
+}
+
+const vatSalesRows = computed(() =>
+  vatSales.value.map((t) => ({ name: t.name, title: t.title || t.name, isDefault: !!t.is_default, disabled: !!t.disabled }))
+)
+const vatPurchaseRows = computed(() =>
+  vatPurchase.value.map((t) => ({ name: t.name, title: t.title || t.name, isDefault: !!t.is_default, disabled: !!t.disabled }))
+)
+
 onMounted(async () => {
   await loadCompany()
   await loadClosing()
+  await loadVatTemplates()
 })
 
 // ---------- sections (config tĩnh hợp lệ — copy từ design) ----------
@@ -391,6 +439,40 @@ function fmtDMY(iso) {
                 <div><div style="font-size:13px;font-weight:500">Tự động ký &amp; gửi CQT khi Cất hóa đơn</div><div style="font-size:11.5px;color:var(--faint);margin-top:1px">Khả dụng sau khi kết nối nhà cung cấp HĐĐT</div></div>
                 <SettingsToggle :on="false" :disabled="true" />
               </div>
+            </div>
+
+            <!-- Template thuế GTGT — ĐỌC THẬT từ Sales/Purchase Taxes and Charges Template -->
+            <div style="font-size:13.5px;font-weight:600;margin:18px 0 10px">Mẫu thuế suất GTGT (VAT)</div>
+            <div v-if="vatLoading" style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px 16px;box-shadow:var(--shadow);color:var(--faint);font-size:12.5px">Đang tải mẫu thuế GTGT…</div>
+            <div v-else-if="vatError" style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px 16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:8px;align-items:flex-start">
+              <div style="font-size:13px;font-weight:600;color:var(--danger)">Không đọc được mẫu thuế GTGT</div>
+              <div style="font-size:12px;color:var(--muted)">{{ vatError }}</div>
+              <button class="btn-primary" style="height:30px;padding:0 13px;border:none;border-radius:7px;background:var(--primary);color:#fff;font-size:12.5px;font-weight:600;cursor:pointer" @click="loadVatTemplates">Thử lại</button>
+            </div>
+            <div v-else style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:14px">
+              <div>
+                <div style="font-size:12px;font-weight:600;color:var(--muted);margin-bottom:8px">Thuế GTGT đầu ra (bán hàng) · {{ vatSalesRows.length }} mẫu</div>
+                <div v-if="!vatSalesRows.length" style="font-size:12px;color:var(--faint);padding:8px 0">Chưa có mẫu thuế đầu ra cho công ty này — chạy seed template thuế (setup) để tạo 0/5/8/10%.</div>
+                <div v-else style="display:flex;flex-direction:column;gap:6px">
+                  <div v-for="t in vatSalesRows" :key="t.name" :style="{ opacity: t.disabled ? .55 : 1 }" style="display:flex;align-items:center;gap:10px;padding:8px 11px;border:1px solid var(--border);border-radius:8px">
+                    <span style="flex:1;font-size:12.5px;font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ t.title }}</span>
+                    <span v-if="t.isDefault" style="height:20px;padding:0 8px;border-radius:99px;background:var(--primary-soft);color:var(--primary);font-size:11px;font-weight:600;display:inline-flex;align-items:center">Mặc định</span>
+                    <span v-if="t.disabled" style="height:20px;padding:0 8px;border-radius:99px;background:var(--gray-soft);color:var(--muted);font-size:11px;font-weight:600;display:inline-flex;align-items:center">Đã tắt</span>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <div style="font-size:12px;font-weight:600;color:var(--muted);margin-bottom:8px">Thuế GTGT đầu vào (mua hàng) · {{ vatPurchaseRows.length }} mẫu</div>
+                <div v-if="!vatPurchaseRows.length" style="font-size:12px;color:var(--faint);padding:8px 0">Chưa có mẫu thuế đầu vào cho công ty này.</div>
+                <div v-else style="display:flex;flex-direction:column;gap:6px">
+                  <div v-for="t in vatPurchaseRows" :key="t.name" :style="{ opacity: t.disabled ? .55 : 1 }" style="display:flex;align-items:center;gap:10px;padding:8px 11px;border:1px solid var(--border);border-radius:8px">
+                    <span style="flex:1;font-size:12.5px;font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ t.title }}</span>
+                    <span v-if="t.isDefault" style="height:20px;padding:0 8px;border-radius:99px;background:var(--primary-soft);color:var(--primary);font-size:11px;font-weight:600;display:inline-flex;align-items:center">Mặc định</span>
+                    <span v-if="t.disabled" style="height:20px;padding:0 8px;border-radius:99px;background:var(--gray-soft);color:var(--muted);font-size:11px;font-weight:600;display:inline-flex;align-items:center">Đã tắt</span>
+                  </div>
+                </div>
+              </div>
+              <div style="font-size:11px;color:var(--faint);line-height:1.5;border-top:1px solid var(--border);padding-top:10px">Mẫu thuế đọc trực tiếp từ Sales/Purchase Taxes and Charges Template — chỉnh chi tiết (tài khoản 33311/1331, thuế suất) trong quản trị Frappe. Đây là chế độ chỉ xem.</div>
             </div>
           </template>
 

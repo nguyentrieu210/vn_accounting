@@ -446,6 +446,62 @@ export function printVoucher(name, isThu) {
   )
 }
 
+// ---------------- In theo lô (WIRE THẬT: api/print.get_batch_print_html) ----------------
+// Endpoint nhận 1 print_format/lô → tách theo loại phiếu (Thu 01-TT / Chi 02-TT),
+// gọi get_batch_print_html từng nhóm rồi nối HTML, mở 1 cửa sổ in gộp (tự bung hộp thoại in).
+export async function batchPrint(rows) {
+  const list = (rows || []).filter(Boolean)
+  if (!list.length) {
+    toast('Chưa chọn chứng từ để in', 'warning')
+    return false
+  }
+  const groups = [
+    { fmt: 'Phieu Thu 01-TT', names: list.filter((d) => d.thu).map((d) => d.id) },
+    { fmt: 'Phieu Chi 02-TT', names: list.filter((d) => !d.thu).map((d) => d.id) }
+  ].filter((g) => g.names.length)
+  try {
+    const parts = []
+    const missing = []
+    for (const g of groups) {
+      const res = await callMethod('vn_accounting.api.print.get_batch_print_html', {
+        doctype: 'Journal Entry',
+        names_json: JSON.stringify(g.names),
+        print_format: g.fmt
+      })
+      if (res && res.html) parts.push(res.html)
+      if (res && Array.isArray(res.missing)) missing.push(...res.missing)
+    }
+    if (!parts.length) {
+      toast('Không có chứng từ nào in được (không tồn tại hoặc không đủ quyền đọc)', 'warning')
+      return false
+    }
+    openPrintWindow(parts.join('<div style="page-break-after: always;"></div>'), 'In theo lô')
+    if (missing.length) toast('Bỏ qua ' + missing.length + ' chứng từ không đủ quyền/không tồn tại', 'warning')
+    return true
+  } catch (e) {
+    toast('Không in được theo lô: ' + (e.message || ''), 'danger')
+    return false
+  }
+}
+
+// Mở cửa sổ mới với HTML bản in rồi tự gọi window.print() khi tải xong
+function openPrintWindow(html, title) {
+  const w = window.open('', '_blank')
+  if (!w) {
+    toast('Trình duyệt chặn cửa sổ in — hãy cho phép popup rồi thử lại', 'warning')
+    return
+  }
+  w.document.open()
+  w.document.write(
+    '<!doctype html><html><head><meta charset="utf-8"><title>' +
+      (title || 'In') +
+      '</title></head><body onload="window.print()">' +
+      html +
+      '</body></html>'
+  )
+  w.document.close()
+}
+
 // ---------------- Xuất Excel: CSV (BOM UTF-8) từ dữ liệu server đã tải ----------------
 function csvEsc(v) {
   const s = v == null ? '' : String(v)
@@ -474,6 +530,184 @@ export function exportCsv() {
   document.body.removeChild(a)
   URL.revokeObjectURL(a.href)
   toast('Đã xuất ' + rows.length + ' chứng từ (CSV, mở được bằng Excel)', 'success')
+}
+
+// ---------------- Ẩn/hiện cột (WIRE THẬT: cấu hình cột lưu localStorage, áp vào bảng) ----------------
+// Danh sách cột dữ liệu có thể ẩn/hiện (checkbox + số CT + trạng thái + thao tác luôn hiện).
+export const COLS = [
+  { k: 'ngay', label: 'Ngày HT' },
+  { k: 'dt', label: 'Đối tượng' },
+  { k: 'dg', label: 'Diễn giải' },
+  { k: 'loai', label: 'Loại lý do' },
+  { k: 'thu', label: 'Thu' },
+  { k: 'chi', label: 'Chi' }
+]
+const COLS_KEY = 'toka-cash-cols'
+function loadColsCfg() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(COLS_KEY) || '{}')
+    const cfg = {}
+    COLS.forEach((c) => (cfg[c.k] = raw[c.k] !== false)) // mặc định hiện
+    return cfg
+  } catch (e) {
+    const cfg = {}
+    COLS.forEach((c) => (cfg[c.k] = true))
+    return cfg
+  }
+}
+export const colsCfg = reactive(loadColsCfg())
+export function colVisible(k) {
+  return colsCfg[k] !== false
+}
+export function toggleCol(k) {
+  colsCfg[k] = !colsCfg[k]
+  persistCols()
+}
+export function resetCols() {
+  COLS.forEach((c) => (colsCfg[c.k] = true))
+  persistCols()
+}
+function persistCols() {
+  try {
+    localStorage.setItem(COLS_KEY, JSON.stringify(colsCfg))
+  } catch (e) {
+    /* localStorage đầy/bị chặn — bỏ qua, cấu hình vẫn áp trong phiên */
+  }
+}
+export const colCount = computed(() => 3 + COLS.filter((c) => colsCfg[c.k] !== false).length)
+
+// ---------------- Lịch sử sửa đổi (WIRE THẬT: getList Version) ----------------
+export async function loadVersions(name) {
+  return getList(
+    'Version',
+    { ref_doctype: 'Journal Entry', docname: name },
+    ['name', 'owner', 'creation'],
+    100,
+    'creation desc'
+  )
+}
+
+// ---------------- Kiểm kê quỹ (WIRE THẬT: Vietnam Cash Count) ----------------
+export const kk = reactive({
+  open: false,
+  loading: false,
+  error: '',
+  rows: [],
+  // form tạo mới
+  creating: false,
+  saving: false,
+  form: { account: '', count_date: todayISO(), counted_amount: '' },
+  accounts: [], // TK 111 (ledger) của công ty để chọn
+  accLoading: false
+})
+const KK_STATUS = {
+  Nhap: { l: 'Nháp', cl: 'var(--muted)', bg: 'var(--gray-soft)' },
+  'Da ghi nhan': { l: 'Đã ghi nhận', cl: 'var(--success)', bg: 'var(--success-soft)' },
+  'Da dieu chinh': { l: 'Đã điều chỉnh', cl: 'var(--primary)', bg: 'var(--primary-soft)' },
+  'Da huy': { l: 'Đã hủy', cl: 'var(--danger)', bg: 'var(--danger-soft)' }
+}
+export function kkStatusMeta(s) {
+  return KK_STATUS[s] || KK_STATUS.Nhap
+}
+export async function openCashCount() {
+  kk.open = true
+  kk.creating = false
+  await loadCashCounts()
+}
+export function closeCashCount() {
+  kk.open = false
+  kk.creating = false
+}
+export async function loadCashCounts() {
+  kk.loading = true
+  kk.error = ''
+  try {
+    if (!state.company) state.company = await resolveCompany()
+    const filters = {}
+    if (state.company) filters.company = state.company
+    const rows = await getList(
+      'Vietnam Cash Count',
+      filters,
+      ['name', 'count_date', 'account', 'book_balance', 'counted_amount', 'difference', 'status', 'docstatus'],
+      50,
+      'count_date desc, creation desc'
+    )
+    kk.rows = Array.isArray(rows) ? rows : []
+  } catch (e) {
+    kk.rows = []
+    kk.error = e.message || 'Không tải được danh sách phiếu kiểm kê quỹ'
+  } finally {
+    kk.loading = false
+  }
+}
+export async function startCashCount() {
+  kk.creating = true
+  kk.form = { account: '', count_date: todayISO(), counted_amount: '' }
+  kk.accLoading = true
+  try {
+    if (!state.company) state.company = await resolveCompany()
+    // TK tiền mặt 111 (ledger) của công ty để chọn trong form
+    const rows = await getList(
+      'Account',
+      { company: state.company, account_number: ['like', '111%'], is_group: 0 },
+      ['name', 'account_number'],
+      50,
+      'account_number'
+    )
+    kk.accounts = Array.isArray(rows) ? rows : []
+    if (kk.accounts.length) kk.form.account = kk.accounts[0].name
+  } catch (e) {
+    kk.accounts = []
+  } finally {
+    kk.accLoading = false
+  }
+}
+export function cancelCashCount() {
+  kk.creating = false
+}
+// Tạo Vietnam Cash Count (Nháp) từ form nhỏ rồi tải lại danh sách
+export async function saveCashCount() {
+  const f = kk.form
+  if (!f.account) {
+    toast('Chọn tài khoản quỹ tiền mặt (111) trước', 'warning')
+    return
+  }
+  if (!f.count_date) {
+    toast('Chọn ngày kiểm kê', 'warning')
+    return
+  }
+  if (f.counted_amount === '' || f.counted_amount == null || isNaN(Number(f.counted_amount))) {
+    toast('Nhập số thực tế kiểm kê được', 'warning')
+    return
+  }
+  kk.saving = true
+  try {
+    if (!state.company) state.company = await resolveCompany()
+    const res = await insertDoc({
+      doctype: 'Vietnam Cash Count',
+      company: state.company,
+      account: f.account,
+      count_date: f.count_date,
+      counted_amount: Number(f.counted_amount)
+    })
+    toast('Đã tạo phiếu kiểm kê ' + ((res && res.name) || '') + ' (Nháp)', 'success')
+    kk.creating = false
+    await loadCashCounts()
+  } catch (e) {
+    toast('Không tạo được phiếu kiểm kê: ' + (e.message || ''), 'danger')
+  } finally {
+    kk.saving = false
+  }
+}
+// In Biên bản kiểm kê quỹ (print format thật của doctype)
+export function printCashCount(name) {
+  window.open(
+    '/printview?doctype=Vietnam%20Cash%20Count&name=' +
+      encodeURIComponent(name) +
+      '&format=' +
+      encodeURIComponent('Bien Ban Kiem Ke Quy'),
+    '_blank'
+  )
 }
 
 // ---------------- Side panel ----------------

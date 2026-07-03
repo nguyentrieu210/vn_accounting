@@ -15,6 +15,11 @@ import {
   createInstantPayment
 } from './purchaseUtils.js'
 
+const props = defineProps({
+  // Prefill khi "Nhân bản": doc Purchase Invoice gốc (getDoc). Chỉ chép dữ liệu nhập,
+  // KHÔNG chép số chứng từ/số HĐ NCC/mã tra cứu — tạo bản NHÁP mới (tránh trùng bill_no).
+  prefill: { type: Object, default: null }
+})
 const emit = defineEmits(['close', 'saved'])
 const router = useRouter()
 
@@ -70,6 +75,7 @@ async function init() {
     taxTemplates.value = tpls || []
     form.defaultWarehouse = warehouses.value.length ? warehouses.value[0].name : ''
     form.khoNhap = form.defaultWarehouse
+    if (props.prefill) hydrateFromDoc(props.prefill)
     form.rows.forEach((r) => { if (!r.kho) r.kho = form.defaultWarehouse })
     boot.state = 'ready'
   } catch (e) {
@@ -77,6 +83,32 @@ async function init() {
     boot.error = 'Không tải được Kho / mẫu thuế của công ty: ' + (e.message || 'lỗi không xác định')
   }
 }
+// Nhân bản: chép dữ liệu nhập từ doc gốc sang form NHÁP mới.
+// KHÔNG chép: name/soCT, và số hóa đơn NCC/bill_no/mã tra cứu (unique — tránh trùng).
+function hydrateFromDoc(doc) {
+  form.company = doc.company || form.company
+  form.ncc = doc.supplier || ''
+  form.nccTen = doc.supplier_name || ''
+  form.dienGiai = doc.remarks || ''
+  form.kiemNhap = Number(doc.update_stock) === 1
+  const taxRate = doc.taxes && doc.taxes.length ? Number(doc.taxes[0].rate) || 0 : 0
+  const items = Array.isArray(doc.items) ? doc.items : []
+  if (items.length) {
+    form.rows = items.map((it) => ({
+      ma: it.item_code || '',
+      ten: it.item_name || '',
+      kho: it.warehouse || form.defaultWarehouse,
+      sl: Number(it.qty) || 1,
+      gia: Number(it.rate) || 0,
+      vat: taxRate
+    }))
+  }
+  // Meta HĐĐT đầu vào: chép mẫu số/ký hiệu, KHÔNG chép số HĐ/mã tra cứu (unique bill_no)
+  form.kemHD = !!(doc.vn_einvoice_form_no || doc.vn_einvoice_serial)
+  if (doc.vn_einvoice_form_no) form.hdMauSo = doc.vn_einvoice_form_no
+  if (doc.vn_einvoice_serial) form.hdKyHieu = doc.vn_einvoice_serial
+}
+
 onMounted(init)
 
 const tabs = computed(() => {

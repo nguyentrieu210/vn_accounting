@@ -111,17 +111,52 @@ const opBalBd = computed(() => (status.balanced ? 'var(--success)' : 'var(--dang
 
 onMounted(load)
 
-// --- Nhập tay: mở form Journal Entry is_opening prefill THẬT trên desk Frappe ---
-// Frappe desk đọc localStorage 'route_options' khi mở /new để prefill; is_opening='Yes' + company.
-function onTay(c) {
+// --- Nhập tay: mở Journal Entry is_opening PREFILL THẬT trên desk Frappe ---
+// Gọi api/misc.get_opening_entry_prefill (đọc thật danh sách TK chi tiết + số dư sổ
+// hiện có theo nhóm) → dựng sẵn dòng con `accounts` với chiều Nợ/Có gợi ý, rồi đẩy
+// vào localStorage 'route_options' (Frappe desk đọc khi mở /new để prefill cả field
+// cha is_opening/company lẫn child grid accounts). Không mock — nếu prefill lỗi vẫn
+// mở form với is_opening/company để người dùng tự nhập.
+const tayBusy = ref(false)
+
+async function onTay(c) {
+  if (tayBusy.value) return
+  tayBusy.value = true
   try {
+    if (!company.value) company.value = await resolveCompany()
     const opts = { is_opening: 'Yes' }
     if (company.value) opts.company = company.value
-    localStorage.setItem('route_options', JSON.stringify(opts))
-  } catch (e) {
-    /* localStorage không khả dụng — vẫn mở form, người dùng tự đặt is_opening */
+
+    if (company.value) {
+      try {
+        const args = { company: company.value }
+        if (c && c.key) args.group = c.key // 'Tài khoản khác' (other) không có group hợp lệ → bỏ, lấy toàn bộ
+        const res = await callMethod('vn_accounting.api.misc.get_opening_entry_prefill', args)
+        const rows = (res && res.accounts) || []
+        if (rows.length) {
+          opts.accounts = rows.map((a) => ({
+            account: a.account,
+            debit_in_account_currency: Number(a.opening_debit) || 0,
+            credit_in_account_currency: Number(a.opening_credit) || 0,
+            party_type: a.group === 'receivable' ? 'Customer' : a.group === 'payable' ? 'Supplier' : undefined
+          }))
+        } else {
+          toast('Nhóm này chưa có tài khoản chi tiết để mở sổ — mở form trống để nhập tay', 'info')
+        }
+      } catch (e) {
+        toast('Không lấy được số dư sổ để điền sẵn — mở form trống: ' + (e.message || 'lỗi máy chủ'), 'warning')
+      }
+    }
+
+    try {
+      localStorage.setItem('route_options', JSON.stringify(opts))
+    } catch (e) {
+      /* localStorage không khả dụng — vẫn mở form, người dùng tự đặt is_opening */
+    }
+    window.open('/app/journal-entry/new', '_blank', 'noopener')
+  } finally {
+    tayBusy.value = false
   }
-  window.open('/app/journal-entry/new', '_blank', 'noopener')
 }
 
 // Excel: giữ điều hướng /nhap-excel (route thật trong SPA)
@@ -129,9 +164,10 @@ function onExcel() {
   router.push('/nhap-excel')
 }
 
-// Từ năm trước: CHƯA có hạ tầng chuyển số dư năm trước → nút disabled ở card; guard phòng hờ.
-function onNamTruoc(c) {
-  toast('Cần dữ liệu năm trước — chưa có kỳ kế toán trước để chuyển số dư', 'warning')
+// Từ năm trước: CHƯA kết nối hạ tầng kết chuyển số dư năm trước → nút LUÔN disabled ở card
+// (hasPrevYear=false). Handler chỉ là guard no-op — không toast giả, không hành động giả.
+function onNamTruoc() {
+  /* no-op: nút disabled thật, chưa có backend kết chuyển năm trước để nối */
 }
 </script>
 

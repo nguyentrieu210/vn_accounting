@@ -4,11 +4,14 @@
 // Form 04 "Chứng từ bán hàng gộp": port pixel-faithful từ design dòng 816-1053,
 // nút Cất WIRE THẬT insertDoc('Sales Invoice') (+ Payment Entry khi Thu tiền ngay)
 import { onMounted, ref } from 'vue'
+import { getDoc, toast } from '../api.js'
 import { listDocs, countDocs, periodFilters } from './sales/salesUtils.js'
 import SalesInvoiceList from './sales/SalesInvoiceList.vue'
 import SalesInvoiceForm from './sales/SalesInvoiceForm.vue'
 
 const mode = ref('list') // 'list' | 'form'
+const prefill = ref(null) // doc gốc khi "Nhân bản"
+const duplicating = ref('') // name đang nạp để nhân bản (khóa nút)
 const invoices = ref([])
 const loading = ref(false)
 const loadError = ref('')
@@ -61,7 +64,47 @@ function setPage(p) {
   loadInvoices()
 }
 
+// In chứng từ: mở printview Frappe với Print Format thật của app (đọc-only, tab mới)
+const SI_PRINT_FORMAT = 'Hoa Don Ban Hang Noi Bo'
+function onPrint(name) {
+  if (!name) return
+  const url =
+    '/printview?doctype=Sales%20Invoice&name=' +
+    encodeURIComponent(name) +
+    '&format=' +
+    encodeURIComponent(SI_PRINT_FORMAT) +
+    '&trigger_print=1'
+  window.open(url, '_blank')
+}
+
+// Nhân bản: đọc doc gốc rồi mở form NHÁP mới prefill từ nó
+async function onDuplicate(name) {
+  if (!name || duplicating.value) return
+  duplicating.value = name
+  try {
+    const doc = await getDoc('Sales Invoice', name)
+    prefill.value = doc
+    mode.value = 'form'
+  } catch (e) {
+    toast('Không nhân bản được ' + name + ': ' + (e.message || 'lỗi không xác định'), 'danger')
+  } finally {
+    duplicating.value = ''
+  }
+}
+
+function openNew() {
+  prefill.value = null
+  mode.value = 'form'
+}
+
+function closeForm() {
+  prefill.value = null
+  mode.value = 'list'
+}
+
 function onSaved() {
+  prefill.value = null
+  mode.value = 'list'
   page.value = 1
   loadInvoices()
 }
@@ -79,11 +122,14 @@ onMounted(loadInvoices)
       :page="page"
       :page-size="pageSize"
       :total="total"
+      :duplicating="duplicating"
       @refresh="loadInvoices"
-      @create="mode = 'form'"
+      @create="openNew"
+      @print="onPrint"
+      @duplicate="onDuplicate"
       @set-period="setPeriod"
       @set-page="setPage"
     />
-    <SalesInvoiceForm v-else @saved="onSaved" @close="mode = 'list'" />
+    <SalesInvoiceForm v-else :prefill="prefill" @saved="onSaved" @close="closeForm" />
   </div>
 </template>

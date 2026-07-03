@@ -20,7 +20,7 @@ const emit = defineEmits(['tay', 'excel', 'nam-truoc'])
       <button
         class="op-btn"
         :disabled="!item.hasPrevYear"
-        :title="item.hasPrevYear ? 'Chuyển số dư từ dữ liệu năm trước' : 'Cần dữ liệu năm trước — chưa có kỳ kế toán trước để chuyển số dư'"
+        :title="item.hasPrevYear ? 'Chuyển số dư từ dữ liệu năm trước' : 'Chưa kết nối chuyển số dư năm trước — chưa có kỳ kế toán trước / chưa có hạ tầng kết chuyển'"
         @click="item.hasPrevYear && emit('nam-truoc')"
         :style="{ height: '26px', padding: '0 9px', border: '1px solid var(--border)', borderRadius: '6px', background: item.hasPrevYear ? 'var(--surface)' : 'var(--surface2)', color: item.hasPrevYear ? 'var(--muted)' : 'var(--faint)', fontSize: '11.5px', fontWeight: 500, cursor: item.hasPrevYear ? 'pointer' : 'not-allowed' }"
       >Từ năm trước</button>

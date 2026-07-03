@@ -22,6 +22,7 @@ function descOf(i) {
   const ky = f.from_date ? toDMY(f.from_date) + ' → ' + toDMY(f.to_date) : f.to_date ? 'đến ' + toDMY(f.to_date) : ''
   if (ky) parts.push('kỳ ' + ky)
   if (f.account) parts.push('TK ' + f.account)
+  if (f.item_code) parts.push('Mã hàng ' + f.item_code)
   if (f.company) parts.push(f.company)
   return parts.join(' · ')
 }

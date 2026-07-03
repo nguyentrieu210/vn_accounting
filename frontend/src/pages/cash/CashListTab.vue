@@ -22,7 +22,13 @@ import {
   ghiSo,
   huyChungTu,
   goForm,
-  stMap
+  stMap,
+  COLS,
+  colsCfg,
+  colVisible,
+  toggleCol,
+  resetCols,
+  colCount
 } from './cashStore'
 import { toast } from '../../api'
 
@@ -106,8 +112,9 @@ const stOpts = computed(() =>
 )
 const fStatusLabel = computed(() => (state.fStatus === 'all' ? 'Tất cả' : stMap[state.fStatus].l))
 
-function colsCfg() {
-  toast('Tùy chỉnh cột hiển thị — chưa khả dụng trong phiên bản này', 'info')
+// Ẩn/hiện cột: panel chọn cột thật (lưu localStorage qua toggleCol/resetCols trong store)
+function toggleColsPanel() {
+  toggleMenu('mCols')
 }
 
 // ---------------- Rows (port mapping từ design cashVals) ----------------
@@ -262,7 +269,17 @@ const delta = computed(() => (totThu.value - totChi.value >= 0 ? '+' : '') + fmt
         </div>
         <div style="flex:1"></div>
         <button class="h-bd2" @click="exportCsv" title="Xuất CSV (mở bằng Excel) từ dữ liệu đang tải" style="display:flex;align-items:center;gap:6px;height:32px;padding:0 11px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--muted);font-size:12.5px;font-weight:500;cursor:pointer"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12V3M6 8.5L10 12.5l4-4M4 16.5h12"></path></svg>Xuất Excel</button>
-        <button class="h-bd2" @click="colsCfg" title="Tùy chỉnh cột hiển thị" style="display:grid;place-items:center;width:32px;height:32px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--muted);cursor:pointer"><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3.5 3.5h13v13h-13zM8 3.5v13M13 3.5v13"></path></svg></button>
+        <div style="position:relative" @click.stop>
+          <button class="h-bd2" @click="toggleColsPanel" title="Ẩn/hiện cột" style="display:grid;place-items:center;width:32px;height:32px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--muted);cursor:pointer"><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3.5 3.5h13v13h-13zM8 3.5v13M13 3.5v13"></path></svg></button>
+          <div v-if="state.menuOpen === 'mCols'" style="position:absolute;top:36px;right:0;width:200px;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-lg);padding:6px;z-index:80;animation:popIn .13s ease">
+            <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:4px 8px 6px">Cột hiển thị</div>
+            <label v-for="c in COLS" :key="c.k" class="h-s2" style="display:flex;align-items:center;gap:9px;width:100%;padding:7px 8px;border-radius:6px;cursor:pointer;font-size:12.5px;color:var(--text)">
+              <input type="checkbox" :checked="colsCfg[c.k]" @change="toggleCol(c.k)" style="accent-color:var(--primary);width:14px;height:14px;cursor:pointer">{{ c.label }}
+            </label>
+            <div style="border-top:1px solid var(--border);margin:4px 2px"></div>
+            <button class="h-s2" @click="resetCols" style="display:block;width:100%;padding:7px 8px;border:none;border-radius:6px;background:transparent;cursor:pointer;font-size:12px;color:var(--primary);text-align:left;font-weight:500">Hiện tất cả</button>
+          </div>
+        </div>
       </div>
 
       <div style="margin-top:12px;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);overflow:hidden">
@@ -272,12 +289,12 @@ const delta = computed(() => (totThu.value - totChi.value >= 0 ? '+' : '') + fmt
               <tr>
                 <th style="position:sticky;top:0;left:0;z-index:5;background:var(--surface2);width:38px;padding:7px 0 7px 12px;border-bottom:1px solid var(--border);text-align:left"><input type="checkbox" :checked="allSel" @change="toggleAll" style="accent-color:var(--primary);width:14px;height:14px;cursor:pointer"></th>
                 <th style="position:sticky;top:0;left:38px;z-index:5;background:var(--surface2);min-width:112px;padding:7px 12px;border-bottom:1px solid var(--border);text-align:left;font-size:11.5px;font-weight:600;color:var(--muted)">Số chứng từ</th>
-                <th style="position:sticky;top:0;left:150px;z-index:5;background:var(--surface2);min-width:92px;padding:7px 12px;border-bottom:1px solid var(--border);border-right:1px solid var(--border);text-align:left;font-size:11.5px;font-weight:600;color:var(--muted)">Ngày HT</th>
-                <th style="position:sticky;top:0;z-index:4;background:var(--surface2);min-width:200px;padding:7px 12px;border-bottom:1px solid var(--border);text-align:left;font-size:11.5px;font-weight:600;color:var(--muted)">Đối tượng</th>
-                <th style="position:sticky;top:0;z-index:4;background:var(--surface2);min-width:240px;padding:7px 12px;border-bottom:1px solid var(--border);text-align:left;font-size:11.5px;font-weight:600;color:var(--muted)">Diễn giải</th>
-                <th style="position:sticky;top:0;z-index:4;background:var(--surface2);min-width:180px;padding:7px 12px;border-bottom:1px solid var(--border);text-align:left;font-size:11.5px;font-weight:600;color:var(--muted)">Loại lý do</th>
-                <th style="position:sticky;top:0;z-index:4;background:var(--surface2);min-width:118px;padding:7px 12px;border-bottom:1px solid var(--border);text-align:right;font-size:11.5px;font-weight:600;color:var(--muted)">Thu</th>
-                <th style="position:sticky;top:0;z-index:4;background:var(--surface2);min-width:118px;padding:7px 12px;border-bottom:1px solid var(--border);text-align:right;font-size:11.5px;font-weight:600;color:var(--muted)">Chi</th>
+                <th v-if="colVisible('ngay')" style="position:sticky;top:0;left:150px;z-index:5;background:var(--surface2);min-width:92px;padding:7px 12px;border-bottom:1px solid var(--border);border-right:1px solid var(--border);text-align:left;font-size:11.5px;font-weight:600;color:var(--muted)">Ngày HT</th>
+                <th v-if="colVisible('dt')" style="position:sticky;top:0;z-index:4;background:var(--surface2);min-width:200px;padding:7px 12px;border-bottom:1px solid var(--border);text-align:left;font-size:11.5px;font-weight:600;color:var(--muted)">Đối tượng</th>
+                <th v-if="colVisible('dg')" style="position:sticky;top:0;z-index:4;background:var(--surface2);min-width:240px;padding:7px 12px;border-bottom:1px solid var(--border);text-align:left;font-size:11.5px;font-weight:600;color:var(--muted)">Diễn giải</th>
+                <th v-if="colVisible('loai')" style="position:sticky;top:0;z-index:4;background:var(--surface2);min-width:180px;padding:7px 12px;border-bottom:1px solid var(--border);text-align:left;font-size:11.5px;font-weight:600;color:var(--muted)">Loại lý do</th>
+                <th v-if="colVisible('thu')" style="position:sticky;top:0;z-index:4;background:var(--surface2);min-width:118px;padding:7px 12px;border-bottom:1px solid var(--border);text-align:right;font-size:11.5px;font-weight:600;color:var(--muted)">Thu</th>
+                <th v-if="colVisible('chi')" style="position:sticky;top:0;z-index:4;background:var(--surface2);min-width:118px;padding:7px 12px;border-bottom:1px solid var(--border);text-align:right;font-size:11.5px;font-weight:600;color:var(--muted)">Chi</th>
                 <th style="position:sticky;top:0;right:112px;z-index:5;background:var(--surface2);min-width:128px;padding:7px 12px;border-bottom:1px solid var(--border);border-left:1px solid var(--border);text-align:left;font-size:11.5px;font-weight:600;color:var(--muted)">Trạng thái</th>
                 <th style="position:sticky;top:0;right:0;z-index:5;background:var(--surface2);width:112px;padding:7px 12px;border-bottom:1px solid var(--border);text-align:right;font-size:11.5px;font-weight:600;color:var(--muted)"></th>
               </tr>
@@ -287,12 +304,12 @@ const delta = computed(() => (totThu.value - totChi.value >= 0 ? '+' : '') + fmt
               <tr v-for="i in 6" :key="'sk' + i">
                 <td style="padding:0 0 0 12px;border-bottom:1px solid var(--border)"><div class="skel" style="width:14px;height:14px"></div></td>
                 <td style="padding:11px 12px;border-bottom:1px solid var(--border)"><div class="skel" style="width:78px;height:11px"></div></td>
-                <td style="padding:11px 12px;border-bottom:1px solid var(--border);border-right:1px solid var(--border)"><div class="skel" style="width:64px;height:11px"></div></td>
-                <td style="padding:11px 12px;border-bottom:1px solid var(--border)"><div class="skel" style="width:150px;height:11px"></div></td>
-                <td style="padding:11px 12px;border-bottom:1px solid var(--border)"><div class="skel" style="width:190px;height:11px"></div></td>
-                <td style="padding:11px 12px;border-bottom:1px solid var(--border)"><div class="skel" style="width:120px;height:11px"></div></td>
-                <td style="padding:11px 12px;border-bottom:1px solid var(--border)"><div class="skel" style="width:74px;height:11px;margin-left:auto"></div></td>
-                <td style="padding:11px 12px;border-bottom:1px solid var(--border)"><div class="skel" style="width:74px;height:11px;margin-left:auto"></div></td>
+                <td v-if="colVisible('ngay')" style="padding:11px 12px;border-bottom:1px solid var(--border);border-right:1px solid var(--border)"><div class="skel" style="width:64px;height:11px"></div></td>
+                <td v-if="colVisible('dt')" style="padding:11px 12px;border-bottom:1px solid var(--border)"><div class="skel" style="width:150px;height:11px"></div></td>
+                <td v-if="colVisible('dg')" style="padding:11px 12px;border-bottom:1px solid var(--border)"><div class="skel" style="width:190px;height:11px"></div></td>
+                <td v-if="colVisible('loai')" style="padding:11px 12px;border-bottom:1px solid var(--border)"><div class="skel" style="width:120px;height:11px"></div></td>
+                <td v-if="colVisible('thu')" style="padding:11px 12px;border-bottom:1px solid var(--border)"><div class="skel" style="width:74px;height:11px;margin-left:auto"></div></td>
+                <td v-if="colVisible('chi')" style="padding:11px 12px;border-bottom:1px solid var(--border)"><div class="skel" style="width:74px;height:11px;margin-left:auto"></div></td>
                 <td style="padding:11px 12px;border-bottom:1px solid var(--border);border-left:1px solid var(--border)"><div class="skel" style="width:86px;height:16px;border-radius:99px"></div></td>
                 <td style="padding:11px 12px;border-bottom:1px solid var(--border)"></td>
               </tr>
@@ -300,7 +317,7 @@ const delta = computed(() => (totThu.value - totChi.value >= 0 ? '+' : '') + fmt
             <!-- Error: thông báo + thử lại -->
             <tbody v-else-if="showError">
               <tr>
-                <td colspan="10" style="border-bottom:1px solid var(--border)">
+                <td :colspan="colCount" style="border-bottom:1px solid var(--border)">
                   <div style="padding:34px 16px;text-align:center">
                     <div style="width:44px;height:44px;border-radius:12px;background:var(--danger-soft);color:var(--danger);display:grid;place-items:center;margin:0 auto 10px"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 7v4M10 13.8v.1M2.5 16.5L10 3l7.5 13.5z"></path></svg></div>
                     <div style="font-size:12.5px;font-weight:600">Không tải được danh sách chứng từ</div>
@@ -313,7 +330,7 @@ const delta = computed(() => (totThu.value - totChi.value >= 0 ? '+' : '') + fmt
             <!-- Empty: theo tìm kiếm hoặc chưa có chứng từ -->
             <tbody v-else-if="showEmpty">
               <tr>
-                <td colspan="10" style="border-bottom:1px solid var(--border)">
+                <td :colspan="colCount" style="border-bottom:1px solid var(--border)">
                   <div v-if="emptyBySearch" style="padding:26px 16px;text-align:center;color:var(--faint);font-size:12.5px">Không tìm thấy kết quả cho "{{ state.fQ }}" trong dữ liệu đã tải.<br>Thử số chứng từ (PC00012), tên đối tượng hoặc diễn giải.</div>
                   <div v-else style="padding:34px 16px;text-align:center">
                     <div style="width:44px;height:44px;border-radius:12px;background:var(--surface2);color:var(--faint);display:grid;place-items:center;margin:0 auto 10px"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5h10V17l-2.5-1.4L10 17l-2.5-1.4L5 17zM8 6.8h4.5M8 10h4.5"></path></svg></div>
@@ -328,12 +345,12 @@ const delta = computed(() => (totThu.value - totChi.value >= 0 ? '+' : '') + fmt
               <tr v-for="r in rows" :key="r.id" @click="openPanel(r.id)" @mouseenter="state.hover = r.id" @mouseleave="state.hover = null" style="cursor:pointer">
                 <td :style="`position:sticky;left:0;z-index:2;background:${r.bg};padding:0 0 0 12px;border-bottom:1px solid var(--border)`"><input type="checkbox" :checked="r.sel" :disabled="r.ckDis" @click.stop @change="onCheck(r)" style="accent-color:var(--primary);width:14px;height:14px;cursor:pointer"></td>
                 <td :style="`position:sticky;left:38px;z-index:2;background:${r.bg};padding:8px 12px;border-bottom:1px solid var(--border)`"><span style="display:flex;align-items:center;gap:5px"><svg v-if="r.locked" viewBox="0 0 20 20" width="12" height="12" style="flex:none;color:var(--locked)" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 9V6.5a3.5 3.5 0 017 0V9M5 9h10v7.5H5z"></path></svg><span style="font-weight:600;color:var(--primary);font-variant-numeric:tabular-nums;font-size:12.5px">{{ r.so }}</span></span></td>
-                <td :style="`position:sticky;left:150px;z-index:2;background:${r.bg};padding:8px 12px;border-bottom:1px solid var(--border);border-right:1px solid var(--border);color:var(--muted);font-variant-numeric:tabular-nums;font-size:12.5px`">{{ r.ngay }}</td>
-                <td :style="`background:${r.bg};padding:8px 12px;border-bottom:1px solid var(--border);max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:${r.tcl};text-decoration:${r.deco}`">{{ r.dt }}</td>
-                <td :style="`background:${r.bg};padding:8px 12px;border-bottom:1px solid var(--border);max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);text-decoration:${r.deco}`">{{ r.dg }}</td>
-                <td :style="`background:${r.bg};padding:8px 12px;border-bottom:1px solid var(--border);color:var(--muted);font-size:12.5px;white-space:nowrap`">{{ r.loai }}</td>
-                <td :style="`background:${r.bg};padding:8px 12px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;font-weight:500;color:var(--success)`">{{ r.thu }}</td>
-                <td :style="`background:${r.bg};padding:8px 12px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;font-weight:500`">{{ r.chi }}</td>
+                <td v-if="colVisible('ngay')" :style="`position:sticky;left:150px;z-index:2;background:${r.bg};padding:8px 12px;border-bottom:1px solid var(--border);border-right:1px solid var(--border);color:var(--muted);font-variant-numeric:tabular-nums;font-size:12.5px`">{{ r.ngay }}</td>
+                <td v-if="colVisible('dt')" :style="`background:${r.bg};padding:8px 12px;border-bottom:1px solid var(--border);max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:${r.tcl};text-decoration:${r.deco}`">{{ r.dt }}</td>
+                <td v-if="colVisible('dg')" :style="`background:${r.bg};padding:8px 12px;border-bottom:1px solid var(--border);max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);text-decoration:${r.deco}`">{{ r.dg }}</td>
+                <td v-if="colVisible('loai')" :style="`background:${r.bg};padding:8px 12px;border-bottom:1px solid var(--border);color:var(--muted);font-size:12.5px;white-space:nowrap`">{{ r.loai }}</td>
+                <td v-if="colVisible('thu')" :style="`background:${r.bg};padding:8px 12px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;font-weight:500;color:var(--success)`">{{ r.thu }}</td>
+                <td v-if="colVisible('chi')" :style="`background:${r.bg};padding:8px 12px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;font-weight:500`">{{ r.chi }}</td>
                 <td :style="`position:sticky;right:112px;z-index:2;background:${r.bg};padding:8px 12px;border-bottom:1px solid var(--border);border-left:1px solid var(--border)`"><span :style="`display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:99px;background:${r.stBg};color:${r.stCl};font-size:11.5px;font-weight:600;white-space:nowrap`"><span style="width:6px;height:6px;border-radius:99px;background:currentColor"></span>{{ r.st }}</span></td>
                 <td :style="`position:sticky;right:0;z-index:2;background:${r.bg};padding:4px 10px;border-bottom:1px solid var(--border)`"><span :style="`display:flex;justify-content:flex-end;gap:1px;opacity:${r.actOp};transition:opacity .12s`"><button class="h-grayt" @click.stop="aView(r)" title="Xem nhanh" style="display:grid;place-items:center;width:26px;height:26px;border:none;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 10S5.5 4.8 10 4.8 17.5 10 17.5 10 14.5 15.2 10 15.2 2.5 10 2.5 10zM10 12.2a2.2 2.2 0 100-4.4 2.2 2.2 0 000 4.4z"></path></svg></button><button class="h-gray" @click.stop="aEdit(r)" :title="r.editTitle" :style="`display:grid;place-items:center;width:26px;height:26px;border:none;border-radius:6px;background:transparent;color:${r.aCl};cursor:${r.aCur}`"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 3.7l3.5 3.5L7 16.5l-4.3.8.8-4.3zM11.3 5.2l3.5 3.5"></path></svg></button><button class="h-gray" @click.stop="aGhi(r)" :title="r.ghiTitle" :style="`display:grid;place-items:center;width:26px;height:26px;border:none;border-radius:6px;background:transparent;color:${r.aCl};cursor:${r.aCur}`"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"></path></svg></button><button class="h-grayt" @click.stop="aPrint(r)" title="In (01-TT / 02-TT)" style="display:grid;place-items:center;width:26px;height:26px;border:none;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7V3h8v4M6 14H3.5V7h13V14H14M6 11.5h8V17H6z"></path></svg></button></span></td>
               </tr>

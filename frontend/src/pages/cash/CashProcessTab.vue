@@ -4,7 +4,7 @@
 // chờ ghi sổ = frappe.client.get_count (docstatus 0). Không còn số mẫu/hardcode.
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { state, fmt, reloadCards } from './cashStore'
+import { state, fmt, reloadCards, openCashCount } from './cashStore'
 
 const router = useRouter()
 
@@ -73,11 +73,11 @@ const reps = [
           </div>
           <div style="display:flex;justify-content:center;margin:6px 0"><svg width="12" height="30" viewBox="0 0 12 30"><path d="M6 0v24M2 21l4 5 4-5" stroke="var(--border2)" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg></div>
           <div style="display:flex;justify-content:center;gap:14px;flex-wrap:wrap">
-            <!-- Kiểm kê quỹ: chưa có doctype phiên kiểm kê → trạng thái thật "Chưa có phiên kiểm kê", nút disabled -->
-            <div style="display:flex;align-items:center;gap:11px;padding:12px 15px;border:1px solid var(--border);border-radius:12px;background:var(--surface);text-align:left;box-shadow:var(--shadow);opacity:.7;cursor:not-allowed" title="Chưa có phân hệ kiểm kê quỹ trong phiên bản này">
+            <!-- Kiểm kê quỹ: WIRE THẬT → mở modal Vietnam Cash Count (list + tạo mới + in biên bản) -->
+            <button class="h-node" @click="openCashCount" style="display:flex;align-items:center;gap:11px;padding:12px 15px;border:1px solid var(--border);border-radius:12px;background:var(--surface);cursor:pointer;text-align:left;box-shadow:var(--shadow)" title="Mở kiểm kê quỹ tiền mặt (biên bản kiểm kê TK 111)">
               <div style="width:32px;height:32px;border-radius:9px;background:var(--warning-soft);color:var(--warning);display:grid;place-items:center;flex:none"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v13H4zM7 8h6M7 11.5h6M7 15h3.5"></path></svg></div>
-              <div><div style="font-size:13px;font-weight:600">Kiểm kê quỹ</div><div style="font-size:11.5px;color:var(--faint);margin-top:2px">Chưa có phiên kiểm kê</div></div>
-            </div>
+              <div><div style="font-size:13px;font-weight:600">Kiểm kê quỹ</div><div style="font-size:11.5px;color:var(--muted);margin-top:2px">Biên bản kiểm kê TK 111</div></div>
+            </button>
             <button class="h-node" @click="nodeSQ" style="display:flex;align-items:center;gap:11px;padding:12px 15px;border:1px solid var(--border);border-radius:12px;background:var(--surface);cursor:pointer;text-align:left;box-shadow:var(--shadow)">
               <div style="width:32px;height:32px;border-radius:9px;background:var(--primary-soft);color:var(--primary);display:grid;place-items:center;flex:none"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5v-6M9.5 16.5v-12M14.5 16.5v-8.5M2.5 18.2h15"></path></svg></div>
               <div><div style="font-size:13px;font-weight:600">Sổ quỹ tiền mặt</div><div style="font-size:11.5px;color:var(--muted);margin-top:2px">S07-DN · xem báo cáo</div></div>

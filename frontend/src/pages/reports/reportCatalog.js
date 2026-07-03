@@ -1,9 +1,11 @@
 // reportCatalog.js — danh sách nhóm báo cáo (tên + mã Thông tư) port từ design bcData()
 // item có `report` = tên Report thật trong Frappe (wire runReport); không có → disabled "sắp có"
 // Filter đối chiếu với định nghĩa thật vn_accounting/vn_accounting/report/*/*.js:
-//   needsAccount   — report có filter `account` (reqd): So Cai Tai Khoan, So Quy Tien Mat
-//   accountNumberLike — giới hạn danh sách tài khoản (S07: TK quỹ 111%)
+//   needsAccount   — report có filter `account` (reqd): So Cai Tai Khoan, So Quy Tien Mat,
+//                    So Quy Tien Gui Ngan Hang
+//   accountNumberLike — giới hạn danh sách tài khoản (S07: 111%, S08: 112%)
 //   asOfOnly       — report chỉ có filter `to_date` (B01 DN không nhận from_date)
+//   needsItem      — report có filter `item_code` reqd (So Chi Tiet Vat Tu Hang Hoa)
 
 export const REPORT_GROUPS = [
   {
@@ -13,7 +15,8 @@ export const REPORT_GROUPS = [
       { code: 'S03a2-DN', name: 'Sổ nhật ký chi tiền' },
       // So Quy Tien Mat.js: filter account reqd, get_query account_number like '111%'
       { code: 'S07-DN', name: 'Sổ quỹ tiền mặt', report: 'So Quy Tien Mat', needsAccount: true, accountNumberLike: '111%' },
-      { code: 'S08-DN', name: 'Sổ tiền gửi ngân hàng' }
+      // So Quy Tien Gui Ngan Hang.js: account reqd (TK 112%), + from/to
+      { code: 'S08-DN', name: 'Sổ tiền gửi ngân hàng', report: 'So Quy Tien Gui Ngan Hang', needsAccount: true, accountNumberLike: '112%' }
     ]
   },
   {
@@ -32,27 +35,38 @@ export const REPORT_GROUPS = [
       // b01_dn.js chỉ có company + to_date (số dư thời điểm) — không gửi from_date
       { code: 'B01-DN', name: 'Bảng cân đối kế toán', report: 'B01 DN', asOfOnly: true },
       { code: 'B02-DN', name: 'Báo cáo kết quả kinh doanh', report: 'B02 DN' },
-      { code: 'B03-DN', name: 'Báo cáo lưu chuyển tiền tệ' }
+      // b03_dn.js: company + from_date + to_date (template tùy chọn, tự lấy mặc định)
+      { code: 'B03-DN', name: 'Báo cáo lưu chuyển tiền tệ', report: 'B03 DN' }
     ]
   },
   {
     name: 'Công nợ',
     items: [
-      { code: 'S31-DN', name: 'Sổ chi tiết công nợ phải thu' },
-      { code: 'S32-DN', name: 'Sổ chi tiết công nợ phải trả' }
+      // So/Tong Hop Cong No: company + from + to (party/account tùy chọn)
+      { code: 'S31-DN', name: 'Sổ chi tiết công nợ phải thu', report: 'So Chi Tiet Cong No Phai Thu' },
+      { code: 'S32-DN', name: 'Sổ chi tiết công nợ phải trả', report: 'So Chi Tiet Cong No Phai Tra' },
+      { code: 'THCN-PT', name: 'Tổng hợp công nợ phải thu', report: 'Tong Hop Cong No Phai Thu' },
+      { code: 'THCN-PTR', name: 'Tổng hợp công nợ phải trả', report: 'Tong Hop Cong No Phai Tra' }
     ]
   },
   {
     name: 'Kho, hóa đơn, thuế',
     items: [
+      // So Chi Tiet Vat Tu Hang Hoa: item_code reqd (+ warehouse tùy chọn)
+      { code: 'S10-DN', name: 'Sổ chi tiết vật tư hàng hóa', report: 'So Chi Tiet Vat Tu Hang Hoa', needsItem: true },
       { code: 'S12-DN', name: 'Thẻ kho' },
-      { code: 'BKHD', name: 'Bảng kê hóa đơn bán ra' },
+      { code: 'THTK', name: 'Tổng hợp tồn kho (Nhập - Xuất - Tồn)', report: 'Tong Hop Ton Kho' },
+      { code: 'BKHD-BR', name: 'Bảng kê hóa đơn hàng hóa bán ra', report: 'Bang Ke Hoa Don Hang Hoa Ban Ra' },
+      { code: 'BKHD-MV', name: 'Bảng kê hóa đơn hàng hóa mua vào', report: 'Bang Ke Hoa Don Hang Hoa Mua Vao' },
       { code: '01/GTGT', name: 'Tờ khai thuế GTGT' }
     ]
   },
   {
     name: 'Phân tích',
-    items: [{ code: 'CSTC', name: 'Bảng chỉ số tài chính' }]
+    items: [
+      // Cac Chi So Tai Chinh: company + from + to, có cột "Tiêu chuẩn" (benchmark)
+      { code: 'CSTC', name: 'Bảng chỉ số tài chính', report: 'Cac Chi So Tai Chinh' }
+    ]
   }
 ]
 

@@ -32,6 +32,7 @@
               <template v-if="lockStep === 0 && unlockStep === 0">
                 <button class="btn-locked" :disabled="busy" style="display:flex;align-items:center;gap:8px;height:36px;padding:0 16px;border:none;border-radius:8px;background:var(--locked);color:#fff;font-size:13px;font-weight:600;cursor:pointer" @click="goLock1"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 9V6.5a3.5 3.5 0 017 0V9M5 9h10v7.5H5z"></path></svg>Khóa sổ đến {{ lockNew }}</button>
                 <button v-if="setting && setting.closing_date" class="btn-ghost" :disabled="busy" style="height:36px;padding:0 14px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--muted);font-size:13px;cursor:pointer" @click="unlockStep = 1">Bỏ khóa sổ…</button>
+                <button class="btn-ghost" :disabled="busy" style="display:flex;align-items:center;gap:7px;height:36px;padding:0 14px;border:1px solid var(--primary);border-radius:8px;background:var(--primary-soft);color:var(--primary);font-size:13px;font-weight:600;cursor:pointer" @click="openVatClosing"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9l-2.5-2.5M16 13H7l2.5 2.5"></path></svg>Kết chuyển thuế GTGT</button>
               </template>
               <div v-if="lockStep === 1" style="display:flex;align-items:center;gap:10px;padding:8px 12px;border:1.5px solid var(--locked);border-radius:10px;background:var(--locked-soft);animation:popIn .14s ease">
                 <span style="font-size:12.5px;font-weight:600;color:var(--locked)">Xác nhận khóa {{ lockCount }} chứng từ đến {{ lockNew }}? Bước 2/2</span>
@@ -104,6 +105,7 @@
         </div>
       </div>
     </div>
+    <VatClosingModal />
   </div>
 </template>
 
@@ -111,6 +113,8 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { getList, insertDoc, callMethod, request, toast } from '../../api.js'
 import { toDMY, fromDMY, toDMYHM, addDaysISO, resolveCompany } from './glUtil.js'
+import VatClosingModal from './VatClosingModal.vue'
+import { openVatClosing } from './vatClosingStore.js'
 
 // Nhóm chứng từ đếm preview "sẽ bị khóa" — map nhãn design → DocType thật
 // (danh sách DocType bị closing guard chặn: hooks.py VN_CLOSED_BOOK_DOCTYPES)

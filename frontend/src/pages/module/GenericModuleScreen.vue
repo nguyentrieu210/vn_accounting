@@ -15,6 +15,8 @@ import StockEntryModal from './StockEntryModal.vue'
 import { st as stockState, openStock, loadEntries, printEntry, modeOfEntry } from './stockStore.js'
 import CcdcFormModal from './CcdcFormModal.vue'
 import { cc as ccdcState, openCcdc, loadCcdc } from './ccdcStore.js'
+import AllocationRunModal from './AllocationRunModal.vue'
+import { openAllocation } from './allocationStore.js'
 import AssetFormModal from './AssetFormModal.vue'
 import { as as assetState, openAsset, loadAssets as loadAssetList, openScrap, closeScrap, doScrap } from './assetStore.js'
 
@@ -413,6 +415,9 @@ function onRow() {
           <button class="gm-cta" @click="openCcdc">
             <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"></path></svg>Ghi tăng CCDC
           </button>
+          <button class="gm-cta" @click="openAllocation" style="background:var(--muted)">
+            <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9l-3-3M16 13H7l3 3"></path></svg>Phân bổ chi phí kỳ này
+          </button>
           <div style="flex:1"></div>
           <button class="gm-ghost" @click="loadCcdc" :disabled="ccdcState.listLoading">{{ ccdcState.listLoading ? 'Đang tải…' : 'Tải lại' }}</button>
         </div>
@@ -686,6 +691,8 @@ function onRow() {
     <StockEntryModal v-if="isKho" />
     <!-- Modal ghi tăng CCDC (chỉ dùng cho module Công cụ dụng cụ) -->
     <CcdcFormModal v-if="isTools" />
+    <!-- Modal phân bổ chi phí kỳ này (CCDC + chi phí trả trước) -->
+    <AllocationRunModal v-if="isTools" @saved="loadCcdc" />
     <!-- Modal ghi tăng TSCĐ (chỉ dùng cho module Tài sản cố định) -->
     <AssetFormModal v-if="isAssets" />
 

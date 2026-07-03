@@ -233,3 +233,63 @@ def list_assets(company, limit=50):
 		r["purchase_amount"] = flt(r.get("purchase_amount"))
 		r["value_after_depreciation"] = flt(r.get("value_after_depreciation"))
 	return rows
+
+
+def _ensure_disposal_config(company):
+	"""Bảo đảm Company có TK ghi giảm TSCĐ (disposal_account = 811 chi phí khác) và
+	Cost center khấu hao — ERPNext bắt buộc 2 cấu hình này khi ghi giảm/thanh lý.
+
+	MISA: ghi giảm/thanh lý TSCĐ → Nợ 214 (hao mòn lũy kế) + Nợ 811 (giá trị còn lại)
+	/ Có 211 (nguyên giá). disposal_account chính là 811.
+	"""
+	disposal, dep_cc = frappe.get_cached_value(
+		"Company", company, ["disposal_account", "depreciation_cost_center"]
+	)
+	updates = {}
+	if not disposal:
+		leaves = _leaf_accounts(company, "811")
+		if leaves:
+			updates["disposal_account"] = leaves[0]["name"]
+	if not dep_cc:
+		main_cc = frappe.get_cached_value("Company", company, "cost_center")
+		if not main_cc:
+			ccs = _cost_centers(company)
+			main_cc = ccs[0]["name"] if ccs else None
+		if main_cc:
+			updates["depreciation_cost_center"] = main_cc
+	if updates:
+		frappe.db.set_value("Company", company, updates)
+		frappe.clear_cache(doctype="Company")
+
+
+@frappe.whitelist()
+def scrap_asset(company, asset, scrap_date=None):
+	"""Ghi giảm (thanh lý) TSCĐ: book nốt khấu hao đến ngày ghi giảm + sinh bút toán
+	thanh lý (Nợ 214 + Nợ 811 / Có 211), đặt trạng thái Asset = Scrapped.
+
+	Trả {asset, status, journal_entry}. Tài sản phải đã ghi sổ (docstatus=1) và chưa
+	thanh lý. Guard require_accounting_read + has_permission("Asset","write") trong
+	hàm erpnext.
+	"""
+	require_accounting_read(company)
+	from erpnext.assets.doctype.asset.depreciation import scrap_asset as _erp_scrap
+
+	acc = frappe.db.get_value("Asset", asset, ["company", "status", "docstatus"], as_dict=True)
+	if not acc:
+		frappe.throw(_("Tài sản {0} không tồn tại.").format(asset))
+	if acc.company != company:
+		frappe.throw(_("Tài sản {0} không thuộc công ty {1}.").format(asset, company))
+
+	_ensure_disposal_config(company)
+	frappe.flags.ignore_vn_books_closing = True
+	_erp_scrap(asset, scrap_date)
+	frappe.db.commit()
+
+	a = frappe.db.get_value(
+		"Asset", asset, ["status", "journal_entry_for_scrap"], as_dict=True
+	)
+	return {
+		"asset": asset,
+		"status": a.status,
+		"journal_entry": a.journal_entry_for_scrap,
+	}

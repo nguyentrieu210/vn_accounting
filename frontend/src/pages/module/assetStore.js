@@ -46,8 +46,50 @@ export const as = reactive({
   // Danh sách tài sản (list_assets) — dùng ở tab "Danh sách tài sản"
   listLoading: false,
   listError: '',
-  rows: []
+  rows: [],
+  // Ghi giảm / thanh lý TSCĐ
+  scrapOpen: false,
+  scrapAsset: '',
+  scrapAssetName: '',
+  scrapDate: isoDate(new Date()),
+  scrapSaving: false
 })
+
+// ---------------- Ghi giảm (thanh lý) TSCĐ ----------------
+export function openScrap(row) {
+  as.scrapOpen = true
+  as.scrapAsset = row.name
+  as.scrapAssetName = row.asset_name || row.name
+  as.scrapDate = isoDate(new Date())
+  as.scrapSaving = false
+}
+export function closeScrap() {
+  if (as.scrapSaving) return
+  as.scrapOpen = false
+}
+export async function doScrap() {
+  if (as.scrapSaving) return
+  as.scrapSaving = true
+  try {
+    if (!as.company) as.company = await resolveCompany()
+    const res = await callMethod('vn_accounting.api.asset_ccdc.scrap_asset', {
+      company: as.company,
+      asset: as.scrapAsset,
+      scrap_date: as.scrapDate
+    })
+    const je = (res && res.journal_entry) || ''
+    toast(
+      'Đã ghi giảm ' + as.scrapAsset + (je ? ' — bút toán thanh lý ' + je + ' (Nợ 214 + Nợ 811 / Có 211)' : ''),
+      'success'
+    )
+    as.scrapOpen = false
+    await loadAssets()
+  } catch (e) {
+    toast('Không ghi giảm được tài sản: ' + (e.message || ''), 'danger')
+  } finally {
+    as.scrapSaving = false
+  }
+}
 
 // ---------------- Danh sách tài sản (list_assets) ----------------
 export async function loadAssets() {

@@ -16,7 +16,7 @@ import { st as stockState, openStock, loadEntries, printEntry, modeOfEntry } fro
 import CcdcFormModal from './CcdcFormModal.vue'
 import { cc as ccdcState, openCcdc, loadCcdc } from './ccdcStore.js'
 import AssetFormModal from './AssetFormModal.vue'
-import { as as assetState, openAsset, loadAssets as loadAssetList } from './assetStore.js'
+import { as as assetState, openAsset, loadAssets as loadAssetList, openScrap, closeScrap, doScrap } from './assetStore.js'
 
 const props = defineProps({ modKey: { type: String, required: true } })
 const router = useRouter()
@@ -95,7 +95,8 @@ const assetRows = computed(() =>
       accumulated: fmt(g - v),
       book: fmt(v),
       st: badge[1],
-      stKind: badge[0]
+      stKind: badge[0],
+      canScrap: r.docstatus === 1 && !['Scrapped', 'Sold', 'Cancelled'].includes(r.status)
     }
   })
 )
@@ -551,9 +552,12 @@ function onRow() {
                   <td style="padding:8px 12px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)">{{ r.accumulated }}</td>
                   <td style="padding:8px 12px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums">{{ r.book }}</td>
                   <td style="padding:8px 12px;border-bottom:1px solid var(--border)">
-                    <span style="display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap" :style="{ background: 'var(--' + r.stKind + '-soft)', color: r.stKind === 'gray' ? 'var(--muted)' : 'var(--' + r.stKind + ')' }">
-                      <span style="width:6px;height:6px;border-radius:99px;background:currentColor"></span>{{ r.st }}
-                    </span>
+                    <div style="display:flex;align-items:center;gap:8px">
+                      <span style="display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap" :style="{ background: 'var(--' + r.stKind + '-soft)', color: r.stKind === 'gray' ? 'var(--muted)' : 'var(--' + r.stKind + ')' }">
+                        <span style="width:6px;height:6px;border-radius:99px;background:currentColor"></span>{{ r.st }}
+                      </span>
+                      <button v-if="r.canScrap" class="gm-ghost" @click="openScrap({ name: r.name, asset_name: r.assetName })" style="height:24px;padding:0 9px;font-size:11.5px">Ghi giảm</button>
+                    </div>
                   </td>
                 </tr>
               </tbody>
@@ -684,6 +688,27 @@ function onRow() {
     <CcdcFormModal v-if="isTools" />
     <!-- Modal ghi tăng TSCĐ (chỉ dùng cho module Tài sản cố định) -->
     <AssetFormModal v-if="isAssets" />
+
+    <!-- Modal ghi giảm / thanh lý TSCĐ -->
+    <div v-if="isAssets && assetState.scrapOpen" style="position:fixed;inset:0;z-index:130;background:rgba(16,24,40,.5);display:grid;place-items:center" @click.self="closeScrap">
+      <div style="width:460px;max-width:calc(100vw - 40px);background:var(--surface);border:1px solid var(--border);border-radius:13px;box-shadow:var(--shadow-lg)">
+        <div style="padding:16px 18px;border-bottom:1px solid var(--border)">
+          <div style="font-size:15px;font-weight:600">Ghi giảm / thanh lý tài sản</div>
+          <div style="font-size:12px;color:var(--faint);margin-top:2px">{{ assetState.scrapAsset }} — {{ assetState.scrapAssetName }}</div>
+        </div>
+        <div style="padding:16px 18px">
+          <label style="display:block;margin-bottom:10px">
+            <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">Ngày ghi giảm</span>
+            <input v-model="assetState.scrapDate" type="date" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-family:inherit;outline:none">
+          </label>
+          <div style="font-size:11.5px;color:var(--faint);line-height:1.6">Hệ thống book nốt khấu hao đến ngày ghi giảm rồi sinh bút toán thanh lý: <b>Nợ 214</b> (hao mòn lũy kế) + <b>Nợ 811</b> (giá trị còn lại) / <b>Có 211</b> (nguyên giá).</div>
+        </div>
+        <div style="display:flex;gap:8px;padding:12px 18px;border-top:1px solid var(--border);justify-content:flex-end">
+          <button class="gm-ghost" @click="closeScrap" :disabled="assetState.scrapSaving">Đóng</button>
+          <button class="gm-cta" @click="doScrap" :disabled="assetState.scrapSaving" style="background:var(--danger)">{{ assetState.scrapSaving ? 'Đang ghi giảm…' : 'Ghi giảm tài sản' }}</button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 

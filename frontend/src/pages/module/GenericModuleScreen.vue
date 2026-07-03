@@ -22,7 +22,8 @@ import { openAllocation } from './allocationStore.js'
 import PrepaidFormModal from './PrepaidFormModal.vue'
 import { openPrepaid } from './prepaidStore.js'
 import AssetFormModal from './AssetFormModal.vue'
-import { as as assetState, openAsset, loadAssets as loadAssetList, openScrap, closeScrap, doScrap } from './assetStore.js'
+import AssetRevalueModal from './AssetRevalueModal.vue'
+import { as as assetState, openAsset, loadAssets as loadAssetList, openScrap, closeScrap, doScrap, openRevalue } from './assetStore.js'
 
 const props = defineProps({ modKey: { type: String, required: true } })
 const router = useRouter()
@@ -92,6 +93,7 @@ const assetRows = computed(() =>
     const g = Number(r.purchase_amount) || 0
     const v = Number(r.value_after_depreciation) || 0
     const badge = ASSET_STATUS_BADGE[r.status] || ['gray', r.status || '—']
+    const active = r.docstatus === 1 && !['Scrapped', 'Sold', 'Cancelled'].includes(r.status)
     return {
       name: r.name,
       assetName: r.asset_name || r.name,
@@ -102,7 +104,10 @@ const assetRows = computed(() =>
       book: fmt(v),
       st: badge[1],
       stKind: badge[0],
-      canScrap: r.docstatus === 1 && !['Scrapped', 'Sold', 'Cancelled'].includes(r.status)
+      valueAfterDep: v,
+      calculateDepreciation: r.calculate_depreciation,
+      canScrap: active,
+      canRevalue: active
     }
   })
 )
@@ -571,6 +576,7 @@ function onRow() {
                       <span style="display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap" :style="{ background: 'var(--' + r.stKind + '-soft)', color: r.stKind === 'gray' ? 'var(--muted)' : 'var(--' + r.stKind + ')' }">
                         <span style="width:6px;height:6px;border-radius:99px;background:currentColor"></span>{{ r.st }}
                       </span>
+                      <button v-if="r.canRevalue" class="gm-ghost" @click="openRevalue({ name: r.name, asset_name: r.assetName, value_after_depreciation: r.valueAfterDep, calculate_depreciation: r.calculateDepreciation })" style="height:24px;padding:0 9px;font-size:11.5px">Đánh giá lại</button>
                       <button v-if="r.canScrap" class="gm-ghost" @click="openScrap({ name: r.name, asset_name: r.assetName })" style="height:24px;padding:0 9px;font-size:11.5px">Ghi giảm</button>
                     </div>
                   </td>
@@ -709,6 +715,8 @@ function onRow() {
     <AllocationRunModal v-if="isTools" @saved="loadCcdc" />
     <!-- Modal ghi tăng TSCĐ (chỉ dùng cho module Tài sản cố định) -->
     <AssetFormModal v-if="isAssets" />
+    <!-- Modal đánh giá lại TSCĐ (TK 412) -->
+    <AssetRevalueModal v-if="isAssets" />
 
     <!-- Modal ghi giảm / thanh lý TSCĐ -->
     <div v-if="isAssets && assetState.scrapOpen" style="position:fixed;inset:0;z-index:130;background:rgba(16,24,40,.5);display:grid;place-items:center" @click.self="closeScrap">

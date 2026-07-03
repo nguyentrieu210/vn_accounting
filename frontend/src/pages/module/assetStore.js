@@ -52,7 +52,16 @@ export const as = reactive({
   scrapAsset: '',
   scrapAssetName: '',
   scrapDate: isoDate(new Date()),
-  scrapSaving: false
+  scrapSaving: false,
+  // Đánh giá lại TSCĐ (revalue)
+  revalOpen: false,
+  revalAsset: '',
+  revalAssetName: '',
+  revalOldValue: 0, // giá trị hiện tại (value_after_depreciation)
+  revalNewValue: 0, // giá trị đánh giá lại (nhập)
+  revalDate: isoDate(new Date()),
+  revalCalcDep: false, // tài sản có tính khấu hao không (cảnh báo không sửa Asset)
+  revalSaving: false
 })
 
 // ---------------- Ghi giảm (thanh lý) TSCĐ ----------------
@@ -88,6 +97,60 @@ export async function doScrap() {
     toast('Không ghi giảm được tài sản: ' + (e.message || ''), 'danger')
   } finally {
     as.scrapSaving = false
+  }
+}
+
+// ---------------- Đánh giá lại TSCĐ (revalue) ----------------
+export function openRevalue(row) {
+  as.revalOpen = true
+  as.revalAsset = row.name
+  as.revalAssetName = row.asset_name || row.name
+  // Giá trị hiện tại lấy từ dòng danh sách (value_after_depreciation)
+  const cur = Number(row.value_after_depreciation) || 0
+  as.revalOldValue = cur
+  as.revalNewValue = cur
+  as.revalDate = isoDate(new Date())
+  as.revalCalcDep = !!row.calculate_depreciation
+  as.revalSaving = false
+}
+export function closeRevalue() {
+  if (as.revalSaving) return
+  as.revalOpen = false
+}
+export async function doRevalue() {
+  if (as.revalSaving) return
+  const nv = Number(as.revalNewValue) || 0
+  if (!(nv > 0)) {
+    toast('Giá trị đánh giá lại phải lớn hơn 0', 'warning')
+    return
+  }
+  if (nv === Number(as.revalOldValue)) {
+    toast('Giá trị đánh giá lại bằng giá trị hiện tại — không có chênh lệch', 'warning')
+    return
+  }
+  as.revalSaving = true
+  try {
+    if (!as.company) as.company = await resolveCompany()
+    const res = await callMethod('vn_accounting.api.asset_ccdc.revalue_asset', {
+      company: as.company,
+      asset: as.revalAsset,
+      new_value: nv,
+      revalue_date: as.revalDate
+    })
+    const je = (res && res.journal_entry) || ''
+    const diff = Number((res && res.difference) || 0)
+    const dir = diff > 0 ? 'Nợ 211 / Có 412' : 'Nợ 412 / Có 211'
+    let msg = 'Đã đánh giá lại ' + as.revalAsset + (je ? ' — bút toán chênh lệch ' + je + ' (' + dir + ')' : '')
+    if (res && res.asset_updated === false) {
+      msg += ' · Lưu ý: tài sản có khấu hao — chỉ ghi bút toán, chưa cập nhật giá trị/lịch khấu hao (điều chỉnh thủ công)'
+    }
+    toast(msg, res && res.asset_updated === false ? 'warning' : 'success')
+    as.revalOpen = false
+    await loadAssets()
+  } catch (e) {
+    toast('Không đánh giá lại được tài sản: ' + (e.message || ''), 'danger')
+  } finally {
+    as.revalSaving = false
   }
 }
 

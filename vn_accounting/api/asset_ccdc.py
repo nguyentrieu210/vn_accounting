@@ -17,6 +17,7 @@ frappe.get_all / frappe.db.sql (server-side) để né field-level permission v1
 """
 
 import frappe
+from frappe import _
 from frappe.utils import cint, flt
 
 from vn_accounting.api.guards import require_accounting_read
@@ -222,6 +223,7 @@ def list_assets(company, limit=50):
 			"asset_category",
 			"purchase_amount",
 			"value_after_depreciation",
+			"calculate_depreciation",
 			"status",
 			"available_for_use_date",
 			"docstatus",
@@ -292,4 +294,188 @@ def scrap_asset(company, asset, scrap_date=None):
 		"asset": asset,
 		"status": a.status,
 		"journal_entry": a.journal_entry_for_scrap,
+	}
+
+
+def _fixed_asset_account(company, asset_category):
+	"""TK 211 (nguyên giá) của một Asset Category cho company — đọc từ dòng
+	Asset Category Account (parent=category, company_name=company). None nếu chưa cấu hình."""
+	if not asset_category:
+		return None
+	return frappe.db.get_value(
+		"Asset Category Account",
+		{"parent": asset_category, "company_name": company},
+		"fixed_asset_account",
+	)
+
+
+def _revaluation_account(company, difference_account=None):
+	"""TK chênh lệch đánh giá lại tài sản (TK 412). Ưu tiên difference_account do FE
+	truyền (đã kiểm thuộc company + leaf), nếu không thì tự tra leaf account_number='412'."""
+	if difference_account:
+		acc = frappe.db.get_value(
+			"Account",
+			difference_account,
+			["company", "is_group", "account_number"],
+			as_dict=True,
+		)
+		if not acc or acc.company != company or acc.is_group:
+			frappe.throw(
+				frappe._("Tài khoản chênh lệch {0} không hợp lệ cho công ty {1}.").format(
+					difference_account, company
+				)
+			)
+		return difference_account
+	# Tự tra TK 412 (leaf) của company.
+	rows = frappe.db.sql(
+		"""
+		SELECT name FROM `tabAccount`
+		WHERE company = %s AND is_group = 0 AND disabled = 0
+		  AND account_number = '412'
+		ORDER BY name LIMIT 1
+		""",
+		company,
+		as_dict=True,
+	)
+	if rows:
+		return rows[0]["name"]
+	# Dự phòng: bất kỳ leaf nào bắt đầu bằng 412.
+	leaves = _leaf_accounts(company, "412")
+	return leaves[0]["name"] if leaves else None
+
+
+@frappe.whitelist()
+def revalue_asset(company, asset, new_value, revalue_date=None, difference_account=None):
+	"""Đánh giá lại TSCĐ (VAS): điều chỉnh giá trị tài sản về ``new_value`` và sinh
+	bút toán chênh lệch qua TK 412 (Chênh lệch đánh giá lại tài sản).
+
+	Nghiệp vụ:
+	  chênh lệch = new_value − giá trị hiện tại (value_after_depreciation).
+	  - Tăng (chênh lệch > 0): Nợ 211 (nguyên giá) / Có 412.
+	  - Giảm (chênh lệch < 0): Nợ 412 / Có 211.
+	  JE ghi sổ (submit) với ignore_vn_books_closing.
+
+	Cập nhật giá trị trên Asset:
+	  - Tài sản KHÔNG tính khấu hao (calculate_depreciation=0): an toàn, dùng db_set để
+	    tăng/giảm purchase_amount, net_purchase_amount và value_after_depreciation theo
+	    chênh lệch (không có lịch khấu hao nào bị phá).
+	  - Tài sản CÓ tính khấu hao (calculate_depreciation=1): KHÔNG sửa Asset (giữ nguyên
+	    Depreciation Schedule để không phá lịch/kế hoạch khấu hao). Chỉ tạo JE điều chỉnh
+	    + trả cờ ``asset_updated=False`` để FE cảnh báo cần điều chỉnh lịch khấu hao thủ công.
+
+	Trả {journal_entry, asset, old_value, new_value, difference, asset_updated, account_asset, account_diff}.
+	"""
+	require_accounting_read(company)
+
+	a = frappe.db.get_value(
+		"Asset",
+		asset,
+		[
+			"company",
+			"status",
+			"docstatus",
+			"asset_category",
+			"cost_center",
+			"calculate_depreciation",
+			"purchase_amount",
+			"net_purchase_amount",
+			"value_after_depreciation",
+		],
+		as_dict=True,
+	)
+	if not a:
+		frappe.throw(frappe._("Tài sản {0} không tồn tại.").format(asset))
+	if a.company != company:
+		frappe.throw(frappe._("Tài sản {0} không thuộc công ty {1}.").format(asset, company))
+	if a.docstatus != 1:
+		frappe.throw(frappe._("Chỉ đánh giá lại tài sản đã ghi sổ (đã submit)."))
+	if a.status in ("Scrapped", "Sold", "Cancelled"):
+		frappe.throw(
+			frappe._("Tài sản {0} đã {1}, không thể đánh giá lại.").format(asset, a.status)
+		)
+
+	old_value = flt(a.value_after_depreciation)
+	new_value = flt(new_value)
+	if new_value <= 0:
+		frappe.throw(frappe._("Giá trị đánh giá lại phải lớn hơn 0."))
+	difference = flt(new_value - old_value)
+	if not difference:
+		frappe.throw(
+			frappe._("Giá trị đánh giá lại bằng giá trị hiện tại — không có chênh lệch để ghi.")
+		)
+
+	asset_account = _fixed_asset_account(company, a.asset_category)
+	if not asset_account:
+		frappe.throw(
+			frappe._(
+				"Chưa cấu hình TK nguyên giá (211) cho nhóm tài sản {0} — kiểm tra Asset Category."
+			).format(a.asset_category)
+		)
+	diff_account = _revaluation_account(company, difference_account)
+	if not diff_account:
+		frappe.throw(
+			frappe._(
+				"Chưa có TK 412 (Chênh lệch đánh giá lại tài sản) cho công ty {0}."
+			).format(company)
+		)
+
+	post_date = revalue_date or frappe.utils.nowdate()
+	cost_center = a.cost_center or frappe.get_cached_value("Company", company, "cost_center")
+	amt = abs(difference)
+
+	# Tăng giá trị → Nợ 211 / Có 412; giảm → Nợ 412 / Có 211.
+	if difference > 0:
+		asset_line = {"account": asset_account, "debit_in_account_currency": amt}
+		diff_line = {"account": diff_account, "credit_in_account_currency": amt}
+	else:
+		asset_line = {"account": asset_account, "credit_in_account_currency": amt}
+		diff_line = {"account": diff_account, "debit_in_account_currency": amt}
+	if cost_center:
+		asset_line["cost_center"] = cost_center
+		diff_line["cost_center"] = cost_center
+
+	je = frappe.get_doc(
+		{
+			"doctype": "Journal Entry",
+			"voucher_type": "Journal Entry",
+			"company": company,
+			"posting_date": post_date,
+			"user_remark": frappe._("Đánh giá lại TSCĐ {0}: {1} → {2}").format(
+				asset, old_value, new_value
+			),
+			"accounts": [asset_line, diff_line],
+		}
+	)
+	je.flags.ignore_vn_books_closing = True
+	je.insert(ignore_permissions=True)
+	je.submit()
+
+	# Cập nhật giá trị trên Asset — chỉ khi KHÔNG tính khấu hao (không phá lịch khấu hao).
+	asset_updated = False
+	if not cint(a.calculate_depreciation):
+		new_purchase = flt(a.purchase_amount) + difference
+		new_net = flt(a.net_purchase_amount) + difference
+		frappe.db.set_value(
+			"Asset",
+			asset,
+			{
+				"purchase_amount": new_purchase,
+				"net_purchase_amount": new_net,
+				"value_after_depreciation": new_value,
+			},
+			update_modified=False,
+		)
+		asset_updated = True
+
+	frappe.db.commit()
+
+	return {
+		"journal_entry": je.name,
+		"asset": asset,
+		"old_value": old_value,
+		"new_value": new_value,
+		"difference": difference,
+		"asset_updated": asset_updated,
+		"account_asset": asset_account,
+		"account_diff": diff_account,
 	}

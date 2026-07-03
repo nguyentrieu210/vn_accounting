@@ -51,6 +51,9 @@ const form = reactive({
   hdNgay: '', // ngày phát hành HĐ (dd/mm/yyyy)
   hdMaTC: '', // mã tra cứu HĐĐT
   hdTraCuu: '', // đường dẫn tra cứu HĐĐT
+  nguoiMua: '', // người mua hàng (có thể khác tên KH công nợ)
+  muaCCCD: '', // CMND/CCCD/hộ chiếu người mua
+  muaSDT: '', // điện thoại người mua
   san: '',
   shop: '',
   soDon: '',
@@ -265,6 +268,10 @@ async function doSave() {
     if (form.hdMaTC && form.hdMaTC.trim()) doc.vn_einvoice_lookup_code = form.hdMaTC.trim()
     if (form.hdTraCuu && form.hdTraCuu.trim()) doc.vn_einvoice_lookup_url = form.hdTraCuu.trim()
     doc.vn_einvoice_status = form.hdSo && form.hdSo.trim() ? 'Đã phát hành' : 'Chưa phát hành'
+    // Người mua hàng (in trên hóa đơn — có thể khác tên đối tượng công nợ)
+    if (form.nguoiMua && form.nguoiMua.trim()) doc.vn_buyer_name = form.nguoiMua.trim()
+    if (form.muaCCCD && form.muaCCCD.trim()) doc.vn_buyer_id_card = form.muaCCCD.trim()
+    if (form.muaSDT && form.muaSDT.trim()) doc.vn_buyer_phone = form.muaSDT.trim()
     if (form.san) doc.vn_marketplace = form.san
     if (form.shop) doc.vn_shop_name = form.shop
     if (form.soDon) doc.vn_external_order_no = form.soDon

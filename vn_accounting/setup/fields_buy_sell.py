@@ -122,12 +122,38 @@ def get_custom_fields():
 				"no_copy": 1,
 				"description": "Liên kết tới cổng tra cứu hóa đơn điện tử.",
 			},
+			# ---------------- Người mua hàng (VN) ----------------
+			# MISA/HĐĐT: người mua trực tiếp có thể khác đối tượng công nợ (KH lẻ, cá nhân
+			# đại diện). Ghi tên/CMND-CCCD/điện thoại người mua để in trên hóa đơn.
+			{
+				"fieldname": "vn_buyer_name",
+				"fieldtype": "Data",
+				"label": "Người mua hàng",
+				"insert_after": "vn_einvoice_lookup_url",
+				"allow_on_submit": 1,
+				"description": "Tên người mua hàng in trên hóa đơn (có thể khác tên đối tượng công nợ — VD khách lẻ).",
+			},
+			{
+				"fieldname": "vn_buyer_id_card",
+				"fieldtype": "Data",
+				"label": "CMND/CCCD/Hộ chiếu người mua",
+				"insert_after": "vn_buyer_name",
+				"allow_on_submit": 1,
+				"description": "Số CMND/CCCD/hộ chiếu của người mua (khách lẻ cá nhân).",
+			},
+			{
+				"fieldname": "vn_buyer_phone",
+				"fieldtype": "Data",
+				"label": "Điện thoại người mua",
+				"insert_after": "vn_buyer_id_card",
+				"allow_on_submit": 1,
+			},
 			# ---------------- Thương mại điện tử (VN) ----------------
 			{
 				"fieldname": "vn_ecommerce_section",
 				"fieldtype": "Section Break",
 				"label": "Thương mại điện tử (VN)",
-				"insert_after": "vn_einvoice_lookup_url",
+				"insert_after": "vn_buyer_phone",
 				"collapsible": 1,
 				"description": "Thông tin đối soát bán hàng online theo sàn TMĐT.",
 			},

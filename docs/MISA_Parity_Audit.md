@@ -500,3 +500,9 @@
 - **Batch 31** (commit 174e49f): Điều chuyển TSCĐ — api/asset_ccdc.transfer_asset (Asset Movement Transfer đổi location/custodian; db_set department/cost_center; không sinh bút toán) + AssetTransferModal. Verify: Asset Movement tạo, Asset cập nhật, rollback.
 - **Batch 32** (commit ccac498): Bản thuyết minh BCTC B09-DN — DocType Vietnam Notes To FS (+ child) nhập tay + print format B09. Verify: get_print render đủ mục.
 - **Batch 33** (commit 4347dab): Bảng tính giá xuất kho BQGQ cuối kỳ (TGXK) — report tính đơn giá bình quân gia quyền cả kỳ so giá vốn đã ghi (CHỈ đọc, không repost). Verify: mô phỏng BQGQ 12/xuất 1440 vs 1500, chênh −60.
+
+### Đợt multi-agent 4 (4 tính năng P1 lẻ cuối, commit bf6708a→ca838fd)
+- **Batch 34** (commit bf6708a): GTGT hàng nhập khẩu (33312/1331) — api/purchase.create_import_vat_je (JE Nợ 1331/Có 33312 riêng, không qua 331) + ô Thuế GTGT hàng NK. Verify GL: JE Nợ 1331/Có 33312 300k.
+- **Batch 35** (commit 4a4171b): Tờ khai 01/GTGT bỏ dòng exclude ở phụ lục (hoàn thiện B30). Verify: dòng loại vắng, tổng đúng.
+- **Batch 36** (commit ed122f9): Quyết toán tạm ứng nhân viên — api/advance (get_employee_advance_balance + settle_advance JE Nợ chi phí/Có 141 party Employee + thu hồi) + AdvanceSettleModal (menu Chi tiền). Verify GL: tạm ứng 1tr → 642 700k + thu hồi 300k, số dư 0.
+- **Batch 37** (commit ca838fd): Kết chuyển thuế GTGT cuối kỳ — api/vat_closing (preview + close JE Nợ 33311/Có 1331 = min số dư) + VatClosingModal (tab Khóa sổ). Verify: preview offset đúng, close tạo JE.

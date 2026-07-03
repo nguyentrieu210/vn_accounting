@@ -6,6 +6,8 @@ defineProps({
   // Phát hành thật cần nối nhà cung cấp HĐĐT (chưa có hạ tầng) → nút disabled
   disabledTitle: { type: String, default: 'Chưa kết nối nhà cung cấp HĐĐT' }
 })
+// Phát ra khi bấm "Lập ĐC/TT" — cha (EInvoicePage) mở AdjustInvoiceModal.
+const emit = defineEmits(['adjust'])
 </script>
 
 <template>
@@ -39,7 +41,10 @@ defineProps({
             <td style="padding:8px 12px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;font-weight:500">{{ r.tien }}</td>
             <td style="padding:8px 12px;border-bottom:1px solid var(--border);color:var(--faint);font-size:11.5px;font-variant-numeric:tabular-nums;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.macqt }}</td>
             <td style="padding:8px 12px;border-bottom:1px solid var(--border)"><span :style="{ background: r.stBg, color: r.stCl }" style="display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap"><span style="width:6px;height:6px;border-radius:99px;background:currentColor"></span>{{ r.st }}</span></td>
-            <td style="padding:8px 14px;border-bottom:1px solid var(--border);text-align:right"><button v-if="r.canIssue" disabled :title="disabledTitle" style="height:26px;padding:0 11px;border:1px solid var(--border);border-radius:6px;background:var(--surface2);color:var(--faint);font-size:11.5px;font-weight:600;white-space:nowrap;opacity:.7;cursor:not-allowed">Phát hành</button></td>
+            <td style="padding:8px 14px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap">
+              <button v-if="r.canIssue" disabled :title="disabledTitle" style="height:26px;padding:0 11px;border:1px solid var(--border);border-radius:6px;background:var(--surface2);color:var(--faint);font-size:11.5px;font-weight:600;white-space:nowrap;opacity:.7;cursor:not-allowed">Phát hành</button>
+              <button v-if="r.canAdjust" class="btn-adjust" :title="'Lập hóa đơn điều chỉnh / thay thế cho ' + r.goc" @click="emit('adjust', r.goc)" style="height:26px;padding:0 11px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--warning);font-size:11.5px;font-weight:600;white-space:nowrap;cursor:pointer">Lập ĐC/TT</button>
+            </td>
           </tr>
         </tbody>
       </table>
@@ -54,4 +59,5 @@ defineProps({
 <style scoped>
 .inv-row:hover { background: var(--surface2); }
 .btn-issue:hover { background: var(--primary-ring) !important; }
+.btn-adjust:hover { background: var(--warning-soft) !important; border-color: var(--warning) !important; }
 </style>

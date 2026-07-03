@@ -11,6 +11,8 @@ import { resolveCompany } from './gl/glUtil.js'
 import EInvoiceMetrics from './einvoice/EInvoiceMetrics.vue'
 import EInvoiceTable from './einvoice/EInvoiceTable.vue'
 import EInvoiceFlow from './einvoice/EInvoiceFlow.vue'
+import AdjustInvoiceModal from './einvoice/AdjustInvoiceModal.vue'
+import { openAdjustInvoice } from './einvoice/adjustInvoiceStore.js'
 
 const router = useRouter()
 
@@ -207,10 +209,20 @@ const rows = computed(() =>
       kh: d.kh || '—', ngay: d.ngay, kh2: d.kh2, goc: d.goc,
       tien: fmt(d.tien), macqt: d.macqt,
       st: m.l, stCl: m.cl, stBg: m.bg,
-      canIssue: d.st === 'chua'
+      canIssue: d.st === 'chua',
+      // Chỉ lập HĐ điều chỉnh/thay thế từ HĐ đã phát hành (chưa hủy/chưa lập lại)
+      canAdjust: d.st === 'ph'
     }
   })
 )
+
+// ---------- HĐ điều chỉnh / thay thế ----------
+function onAdjust(originalName) {
+  openAdjustInvoice(originalName)
+}
+function onAdjusted() {
+  loadAll()
+}
 
 // ---------- hành vi ----------
 // Phát hành HĐĐT thật cần nối API nhà cung cấp HĐĐT (chưa có hạ tầng) → nút disabled.
@@ -275,10 +287,11 @@ function exportBK() {
           <div style="flex:1"></div>
           <button class="btn-export" style="display:flex;align-items:center;gap:6px;height:32px;padding:0 11px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--muted);font-size:12.5px;font-weight:500;cursor:pointer;white-space:nowrap" @click="exportBK"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12V3M6 8.5L10 12.5l4-4M4 16.5h12"></path></svg>Bảng kê</button>
         </div>
-        <EInvoiceTable :rows="rows" :loading="loading" :disabled-title="EINV_DISABLED_TITLE" />
+        <EInvoiceTable :rows="rows" :loading="loading" :disabled-title="EINV_DISABLED_TITLE" @adjust="onAdjust" />
         </template>
       </div>
     </div>
+    <AdjustInvoiceModal @saved="onAdjusted" />
   </div>
 </template>
 

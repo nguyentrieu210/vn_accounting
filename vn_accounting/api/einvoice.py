@@ -20,6 +20,7 @@ cấp mã CQT) — việc đó cần nền tảng HĐĐT được cấp phép.
 
 import frappe
 from frappe import _
+from frappe.utils import nowdate
 
 from vn_accounting.api.guards import require_accounting_read
 
@@ -88,3 +89,113 @@ def set_einvoice_status(invoice, action, doctype="Sales Invoice"):
 		),
 	)
 	return {"name": invoice, "old_status": old_status, "new_status": target}
+
+
+# Loại HĐ điều chỉnh/thay thế được phép lập, và trạng thái ĐÍCH của hóa đơn gốc
+# tương ứng (áp khi gốc đã ở "Đã phát hành"). "Chiết khấu" không đổi trạng thái gốc.
+_ADJ_TYPES = ("Điều chỉnh", "Thay thế", "Chiết khấu")
+_ADJ_TARGET_STATUS = {
+	"Điều chỉnh": "Đã điều chỉnh",
+	"Thay thế": "Đã thay thế",
+}
+
+
+@frappe.whitelist()
+def create_adjustment_invoice(original_invoice, adj_type, reason=None):
+	"""Lập hóa đơn điều chỉnh / thay thế / chiết khấu từ 1 hóa đơn gốc.
+
+	Tạo Sales Invoice NHÁP mới (chưa ghi sổ) sao chép khách hàng + các dòng hàng
+	của hóa đơn gốc, giữ liên kết ngược qua vn_original_invoice và đánh dấu
+	vn_einvoice_type = adj_type. Nếu hóa đơn gốc đã ở trạng thái "Đã phát hành"
+	thì cập nhật trạng thái gốc tương ứng ("Điều chỉnh" → "Đã điều chỉnh",
+	"Thay thế" → "Đã thay thế"; "Chiết khấu" giữ nguyên) và ghi log timeline.
+
+	Args:
+		original_invoice: tên Sales Invoice gốc.
+		adj_type: "Điều chỉnh" | "Thay thế" | "Chiết khấu".
+		reason: lý do (tùy chọn) — ghi vào remarks HĐ mới và log gốc.
+
+	Trả {new_invoice, original, type}. Throw nếu adj_type không hợp lệ hoặc
+	không tìm thấy hóa đơn gốc.
+
+	Lưu ý: HĐ mới KHÔNG tự ghi sổ — kế toán rà soát/điều chỉnh số liệu (VD nhập
+	số âm cho HĐ điều chỉnh giảm) rồi mới ghi sổ và phát hành. Số tiền các dòng
+	sao chép nguyên từ gốc, chưa suy luận chênh lệch điều chỉnh.
+	"""
+	if adj_type not in _ADJ_TYPES:
+		frappe.throw(
+			_("Loại hóa đơn không hợp lệ: {0}. Chỉ hỗ trợ: {1}.").format(
+				adj_type, ", ".join(_ADJ_TYPES)
+			)
+		)
+
+	if not frappe.db.exists("Sales Invoice", original_invoice):
+		frappe.throw(_("Không tìm thấy hóa đơn gốc {0}.").format(original_invoice))
+
+	original = frappe.get_doc("Sales Invoice", original_invoice)
+	company = original.company
+	require_accounting_read(company)
+
+	# ---- Tạo Sales Invoice nháp mới, sao chép dòng hàng từ gốc ----
+	items = []
+	for row in original.items:
+		item = {
+			"item_code": row.item_code,
+			"qty": row.qty,
+			"rate": row.rate,
+		}
+		if getattr(row, "warehouse", None):
+			item["warehouse"] = row.warehouse
+		items.append(item)
+
+	new_data = {
+		"doctype": "Sales Invoice",
+		"company": company,
+		"customer": original.customer,
+		"set_posting_time": 1,
+		"posting_date": nowdate(),
+		"items": items,
+		"vn_original_invoice": original_invoice,
+		"vn_einvoice_type": adj_type,
+		"vn_einvoice_status": "Chưa phát hành",
+		"remarks": reason,
+	}
+
+	# Sao chép bảng thuế nếu hóa đơn gốc có áp dụng
+	if original.get("taxes_and_charges"):
+		new_data["taxes_and_charges"] = original.taxes_and_charges
+	if original.get("taxes"):
+		new_data["taxes"] = [
+			{
+				"charge_type": t.charge_type,
+				"account_head": t.account_head,
+				"description": t.description,
+				"rate": t.rate,
+				"row_id": t.row_id,
+				"cost_center": t.cost_center,
+			}
+			for t in original.taxes
+		]
+
+	new = frappe.get_doc(new_data).insert(ignore_permissions=True)
+
+	# ---- Cập nhật trạng thái hóa đơn gốc nếu đã phát hành ----
+	target_status = _ADJ_TARGET_STATUS.get(adj_type)
+	if target_status and (original.get("vn_einvoice_status") or "") == "Đã phát hành":
+		src = frappe.get_doc("Sales Invoice", original_invoice)
+		src.db_set("vn_einvoice_status", target_status, update_modified=True)
+		src.add_comment(
+			"Info",
+			_("Lập hóa đơn {0} {1} — trạng thái HĐ gốc: Đã phát hành → {2}.").format(
+				adj_type, new.name, target_status
+			),
+		)
+	else:
+		# Vẫn ghi log liên kết trên gốc để tra soát chuỗi hóa đơn
+		src = frappe.get_doc("Sales Invoice", original_invoice)
+		src.add_comment(
+			"Info",
+			_("Đã lập hóa đơn {0} liên kết: {1}.").format(adj_type, new.name),
+		)
+
+	return {"new_invoice": new.name, "original": original_invoice, "type": adj_type}

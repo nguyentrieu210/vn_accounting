@@ -251,7 +251,11 @@ B01_DN_TT200_LINES = [
 	("420", "10. Quỹ khác thuộc vốn chủ sở hữu", "", "Số dư TK", "418", 2, 0),
 	("421", "11. Lợi nhuận sau thuế chưa phân phối", "", "Tổng mã số", "421a,421b", 2, 0),
 	("421a", "- LNST chưa phân phối lũy kế đến cuối kỳ trước", "", "Số dư TK", "4211", 3, 0),
-	("421b", "- LNST chưa phân phối kỳ này", "", "Số dư TK", "4212", 3, 0),
+	# Gộp số dư loại 5-9 chưa kết chuyển để LNST kỳ này phản ánh lãi/lỗ ngay cả khi
+	# chưa chạy bút toán kết chuyển 911→4212 → Bảng CĐKT luôn cân (270=440), giống mẫu
+	# TT99. Dấu do _net_sign_balance xử lý (DT loại 5,7 dư Có → cộng lãi; CP loại 6,8,9
+	# dư Nợ → trừ ra). Sau khi kết chuyển, 5-9 = 0 nên còn đúng 4212.
+	("421b", "- LNST chưa phân phối kỳ này", "", "Số dư TK", "4212,-5,-6,-7,-8,-9", 3, 0),
 	("422", "12. Nguồn vốn đầu tư xây dựng cơ bản", "", "Số dư TK", "441", 2, 0),
 	("430", "II. Nguồn kinh phí và quỹ khác", "", "Tổng mã số", "431,432", 1, 1),
 	("431", "1. Nguồn kinh phí", "", "Số dư TK", "461:DU_CO,-161:DU_NO", 2, 0),

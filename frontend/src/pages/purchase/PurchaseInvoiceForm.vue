@@ -230,12 +230,26 @@ async function doSave() {
       net_total: Number(saved.net_total) || 0,
       total_taxes: Number(saved.total_taxes_and_charges) || 0,
       grand_total: Number(saved.grand_total) || 0,
+      posted: false,
       payment: null,
       paymentError: ''
     }
+    // Ghi sổ ngay như MISA (Cất = ghi sổ): submit Purchase Invoice → phát sinh
+    // GL Entry (công nợ 331 / thuế 1331 / chi phí-tồn kho) + Stock Ledger nếu kiêm nhập.
+    // Nếu submit lỗi (thiếu kho, khóa sổ...) giữ bản NHÁP đã cất và báo rõ để ghi sổ lại.
+    try {
+      saved = await submitDoc(saved)
+      serverResult.value.posted = true
+      serverResult.value.net_total = Number(saved.net_total) || serverResult.value.net_total
+      serverResult.value.total_taxes = Number(saved.total_taxes_and_charges) || serverResult.value.total_taxes
+      serverResult.value.grand_total = Number(saved.grand_total) || serverResult.value.grand_total
+    } catch (e) {
+      toast(`Đã cất nháp ${name} nhưng GHI SỔ lỗi: ${e.message || 'không xác định'} — kiểm tra rồi ghi sổ lại`, 'danger')
+      emit('saved', name)
+      return name
+    }
     if (form.pay === 'ngay') {
       try {
-        saved = await submitDoc(saved)
         const pe = await createInstantPayment({
           company: form.company,
           direction: 'pay',
@@ -255,7 +269,7 @@ async function doSave() {
       }
     } else {
       toast(
-        `Đã cất chứng từ mua hàng ${name}` +
+        `Đã ghi sổ chứng từ mua hàng ${name}` +
           (form.kiemNhap ? ' — kiêm phiếu nhập kho' : '') +
           (form.kemHD ? ' và hóa đơn đầu vào' : ''),
         'success'
@@ -299,7 +313,8 @@ async function saveDong() {
       </nav>
       <div style="flex:1"></div>
       <span style="font-size:11.5px;color:var(--faint)">Nhập 1 lần — sinh đủ công nợ NCC, phiếu nhập kho và hóa đơn đầu vào</span>
-      <span style="display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:99px;background:var(--gray-soft);color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.05em"><span style="width:6px;height:6px;border-radius:99px;background:currentColor"></span>NHÁP</span>
+      <span v-if="serverResult && serverResult.posted" style="display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:99px;background:var(--success-soft);color:var(--success);font-size:11px;font-weight:700;letter-spacing:.05em"><span style="width:6px;height:6px;border-radius:99px;background:currentColor"></span>ĐÃ GHI SỔ</span>
+      <span v-else style="display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:99px;background:var(--gray-soft);color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.05em"><span style="width:6px;height:6px;border-radius:99px;background:currentColor"></span>NHÁP</span>
     </div>
 
     <div style="flex:1;overflow:auto;min-height:0">

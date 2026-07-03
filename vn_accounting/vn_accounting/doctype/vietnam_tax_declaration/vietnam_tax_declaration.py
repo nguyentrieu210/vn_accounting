@@ -392,7 +392,11 @@ class VietnamTaxDeclaration(Document):
 		self.ct25 = flt(self.ct24)
 
 		# II. Bán ra: nhóm theo thuế suất trên bảng kê
+		# Thuế suất 8% (giảm thuế theo Nghị quyết) TÁCH riêng (ct32_8/ct33_8), KHÔNG
+		# gộp vào [32]/[33] (nhóm 10%) — đúng bản chất phụ lục giảm thuế GTGT; nhưng
+		# vẫn cộng vào tổng doanh thu/thuế chịu thuế [27]/[28] để [34]/[35]/[36] đúng.
 		ct26 = ct29 = ct30 = ct31 = ct32 = ct33 = ct32a = 0.0
+		ct32_8 = ct33_8 = 0.0
 		for d in self.sales_register or []:
 			rate = (d.vat_rate or "").strip()
 			taxable = flt(d.taxable_value)
@@ -406,9 +410,12 @@ class VietnamTaxDeclaration(Document):
 				ct31 += vat
 			elif rate == "KKT":
 				ct32a += taxable
+			elif rate == "8":
+				# Doanh thu/thuế 8% giảm theo Nghị quyết — nhóm riêng cho phụ lục
+				ct32_8 += taxable
+				ct33_8 += vat
 			else:
-				# "8", "10" và các dòng chưa phân loại: kê nhóm 10%
-				# (8% giảm thuế kê chung [32]/[33] kèm phụ lục giảm thuế — DRAFT)
+				# "10" và các dòng chưa phân loại: nhóm 10%
 				ct32 += taxable
 				ct33 += vat
 		self.ct26 = ct26
@@ -417,9 +424,11 @@ class VietnamTaxDeclaration(Document):
 		self.ct31 = ct31
 		self.ct32 = ct32
 		self.ct33 = ct33
+		self.ct32_8 = ct32_8
+		self.ct33_8 = ct33_8
 		self.ct32a = ct32a
-		self.ct27 = ct29 + ct30 + ct32 + ct32a
-		self.ct28 = ct31 + ct33
+		self.ct27 = ct29 + ct30 + ct32 + ct32_8 + ct32a
+		self.ct28 = ct31 + ct33 + ct33_8
 
 		# Tổng hợp: BA ghi nhận [34]=[26]+[27]; [35]=[28]; [36]=[35]-[25]
 		self.ct34 = flt(self.ct26) + flt(self.ct27)

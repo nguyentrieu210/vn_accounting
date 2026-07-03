@@ -338,7 +338,7 @@
    "label": "[32] HHDV bán ra chịu thuế suất 10% (giá trị)",
    "options": "Company:company:default_currency",
    "read_only": 1,
-   "description": "Gồm cả hóa đơn thuế suất giảm 8% (Nghị quyết giảm thuế GTGT) — kê tại nhóm 10% kèm phụ lục giảm thuế. DRAFT — cần kế toán trưởng xác nhận"
+   "description": "Chỉ nhóm thuế suất 10% (hóa đơn 8% giảm thuế tách riêng)."
   },
   {
    "fieldname": "ct33",
@@ -346,7 +346,23 @@
    "label": "[33] Thuế GTGT của HHDV bán ra chịu thuế suất 10%",
    "options": "Company:company:default_currency",
    "read_only": 1,
-   "description": "Gồm cả thuế của hóa đơn thuế suất giảm 8%. DRAFT — cần kế toán trưởng xác nhận"
+   "description": "Chỉ thuế của nhóm 10% (hóa đơn 8% giảm thuế tách riêng)."
+  },
+  {
+   "fieldname": "ct32_8",
+   "fieldtype": "Currency",
+   "label": "HHDV bán ra chịu thuế suất giảm 8% (giá trị)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "description": "Doanh thu chịu thuế suất giảm 8% theo Nghị quyết giảm thuế GTGT — lập phụ lục giảm thuế, không gộp vào [32]."
+  },
+  {
+   "fieldname": "ct33_8",
+   "fieldtype": "Currency",
+   "label": "Thuế GTGT của HHDV bán ra chịu thuế suất giảm 8%",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "description": "Thuế GTGT nhóm giảm 8% — không gộp vào [33]."
   },
   {
    "fieldname": "ct32a",

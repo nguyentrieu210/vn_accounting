@@ -467,3 +467,4 @@
 - **Batch 4** (commit cba9d2a): Màn "Phân bổ chi phí kỳ này" (CCDC + Chi phí trả trước) trên SPA — gọi get_pending_allocations, ghi sổ Vietnam Tool Allocation Entry → JE Nợ chi phí/Có 242 (trước chỉ chạy được ở Frappe desk/scheduler).
 - **Batch 5** (commit 72584fe): Màn "Ghi tăng Chi phí trả trước" (Vietnam Prepaid Expense — TK 242) trên SPA — trước chỉ tạo được ở Frappe desk; record tự tham gia phân bổ hàng kỳ.
 - **Batch 6** (commit f7cddb8): 4 Script Report còn thiếu — Sổ TSCĐ (S21-DN), Sổ theo dõi CCDC, Công nợ phải thu/phải trả theo tuổi nợ (aging, bucket 1-30/31-60/61-90/>90). Đăng ký trong reportCatalog. Verify chạy thật + aging render trên SPA.
+- **Batch 7** (commit 5c5b1b2): Màn Kiểm kê kho (Stock Reconciliation) — so tồn sổ vs thực tế, ghi sổ sinh bút toán điều chỉnh chênh lệch thừa/thiếu (TK 1381/632). Verify Bin cập nhật đúng.

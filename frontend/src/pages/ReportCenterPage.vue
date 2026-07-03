@@ -3,6 +3,7 @@
 // 4 tab: Tất cả / Đã lưu / Lịch gửi định kỳ / Trợ lý AI
 // Yêu thích ⭐ lưu localStorage; viewer wire runReport thật cho 6 report
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { toast } from '../api.js'
 import ReportListPanel from './reports/ReportListPanel.vue'
 import ReportViewer from './reports/ReportViewer.vue'
@@ -92,9 +93,21 @@ function onCompanyChanged() {
 function onStorage(e) {
   if (e.key === 'toka-company') onCompanyChanged()
 }
+const route = useRoute()
 onMounted(() => {
   window.addEventListener('toka:company', onCompanyChanged)
   window.addEventListener('storage', onStorage)
+  // Shortcut từ ProcessFlowPage / BankPage: /bao-cao?bcSel=<code> → chọn sẵn báo cáo đó
+  const code = route.query.bcSel
+  if (code) {
+    const it = findReport(String(code))
+    if (it && it.report) {
+      tab.value = 'all'
+      pendingFilters.value = null
+      sel.value = it.code
+      viewerEpoch.value++
+    }
+  }
 })
 onUnmounted(() => {
   window.removeEventListener('toka:company', onCompanyChanged)

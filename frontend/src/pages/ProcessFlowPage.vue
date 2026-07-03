@@ -1,31 +1,39 @@
 <script setup>
-// ProcessFlowPage — màn "13 Quy trình module Bán / Mua" (design dòng 1933-1991)
-// Nhận :module từ route /quy-trinh/:module — 'ban' (bán hàng) hoặc 'mua' (mua hàng)
+// ProcessFlowPage — màn "Quy trình" trực quan từng phân hệ (nhân bản MISA "Quy trình").
+// Route /quy-trinh/:module — :module là slug phân hệ (ban-hang, mua-hang, kho,
+// cong-cu-dung-cu, tai-san-co-dinh, tien-luong, gia-thanh, tien-mat, tien-gui);
+// chấp nhận alias cũ 'ban'/'mua'/'sales'/'purchase'... (xem flowConfig.normalizeSlug).
+//
+// Cấu hình TĨNH lấy từ pages/process/flowConfig.js (KHÔNG backend). Riêng BÁN/MUA còn
+// nạp SỐ ĐẾM THẬT (getCount SI/PI theo docstatus) đắp vào phụ đề node để giữ tính "sống".
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getCount } from '../api.js'
 import { resolveCompany } from './gl/glUtil.js'
+import { getFlow, normalizeSlug, ICONS } from './process/flowConfig.js'
 import FlowDiagram from './process-flow/FlowDiagram.vue'
 import FlowSidebar from './process-flow/FlowSidebar.vue'
 
 const route = useRoute()
 const router = useRouter()
 
-const isS = computed(() => {
-  const m = String(route.params.module || '').toLowerCase()
-  return m === 'ban' || m === 'ban-hang' || m === 'sales'
-})
+const slug = computed(() => normalizeSlug(route.params.module))
+const flow = computed(() => getFlow(route.params.module))
+const isSales = computed(() => slug.value === 'ban-hang')
+const isPurchase = computed(() => slug.value === 'mua-hang')
 
 const company = ref('')
 
-// ---------- số đếm node THẬT (getCount SI/PI theo docstatus) ----------
-// counts.doc = chứng từ nháp (docstatus 0); counts.inv = hóa đơn chưa phát hành / đầu vào chờ;
-// counts.order = đơn hàng mở; counts.pay = hóa đơn còn nợ. null = chưa tải / lỗi.
+// ---------- số đếm node THẬT (chỉ bán/mua) ----------
+// order = đơn hàng mở; doc = chứng từ nháp (docstatus 0);
+// inv = HĐĐT chưa phát hành (bán) / hóa đơn đầu vào nháp (mua); pay = hóa đơn còn nợ. null = chưa tải / lỗi.
 const counts = ref({ order: null, doc: null, inv: null, pay: null })
 
 async function loadCounts() {
+  counts.value = { order: null, doc: null, inv: null, pay: null }
   if (!company.value) return
-  const sales = isS.value
+  if (!isSales.value && !isPurchase.value) return
+  const sales = isSales.value
   const invDt = sales ? 'Sales Invoice' : 'Purchase Invoice'
   const orderDt = sales ? 'Sales Order' : 'Purchase Order'
   try {
@@ -54,94 +62,118 @@ onMounted(async () => {
   company.value = await resolveCompany()
   loadCounts()
 })
-watch(isS, loadCounts)
+watch(slug, loadCounts)
 
-// Phụ đề node từ số thật; null (lỗi/chưa tải) → dấu — không giả số
-function subCount(n, sing, plural) {
+// Phụ đề đếm: null (lỗi/chưa tải) → '—' không giả số
+function subCount(n, tpl) {
   if (n === null || n === undefined) return '—'
-  return (n === 1 ? sing : plural).replace('%n', String(n))
+  return tpl.replace('%n', String(n))
 }
 
-// icon path + màu copy nguyên từ design (tqVals)
-const icOrder = ['var(--primary-soft)', 'var(--primary)']
-const icDoc = ['var(--warning-soft)', 'var(--warning)']
-const icInv = ['var(--locked-soft)', 'var(--locked)']
-const icCash = ['var(--success-soft)', 'var(--success)']
-const dCart = 'M2.5 3.5h2l2 9.5h8l2-6.5H6M8.5 16a1 1 0 100 2 1 1 0 000-2zM13.5 16a1 1 0 100 2 1 1 0 000-2z'
-const dDoc = 'M5 2.5h10V17l-2.5-1.4L10 17l-2.5-1.4L5 17zM8 6.8h4.5M8 10h4.5'
-const dInv = 'M17 3L9 11M17 3l-5 14-3-6-6-3z'
-const dIn = 'M10 3v10M5.5 8.5L10 13l4.5-4.5M4 17h12'
-const dOut = 'M10 13V3M5.5 7.5L10 3l4.5 4.5M4 17h12'
-const dBox = 'M3 6.2L10 2.8l7 3.4v7.6l-7 3.4-7-3.4zM3 6.2l7 3.3 7-3.3M10 9.5v7.7'
+// Bảng màu icon xoay vòng cho các node (đồng bộ pattern design cũ)
+const IC_PALETTE = [
+  ['var(--primary-soft)', 'var(--primary)'],
+  ['var(--warning-soft)', 'var(--warning)'],
+  ['var(--locked-soft)', 'var(--locked)'],
+  ['var(--success-soft)', 'var(--success)'],
+  ['var(--danger-soft)', 'var(--danger)']
+]
 
-function node(d, ic, title, sub, subCl, onClick, arrow) {
-  return { d, icBg: ic[0], icCl: ic[1], title, sub, subCl, onClick, arrow }
-}
-
-// Phụ đề node = số THẬT từ getCount; màu cảnh báo chỉ bật khi thực sự có > 0
-const nodes = computed(() => {
+// Phụ đề THẬT cho node bán/mua: gắn theo THỨ TỰ node (order→doc→inv→pay).
+// Trả { sub, subCl } hoặc null nếu node không có số đếm tương ứng.
+function liveSub(i) {
   const c = counts.value
   const wc = (n) => (n ? 'var(--warning)' : 'var(--muted)')
-  return isS.value
-    ? [
-        node(dCart, icOrder, 'Đơn đặt hàng', subCount(c.order, '%n đơn đang xử lý', '%n đơn đang xử lý'), 'var(--muted)', () => router.push('/ban-hang'), true),
-        node(dDoc, icDoc, 'Chứng từ bán hàng', subCount(c.doc, '%n nháp chờ hoàn thiện', '%n nháp chờ hoàn thiện'), wc(c.doc), () => router.push('/ban-hang'), true),
-        node(dInv, icInv, 'Hóa đơn điện tử', subCount(c.inv, '%n chưa phát hành', '%n chưa phát hành'), wc(c.inv), () => router.push('/hoa-don'), true),
-        node(dIn, icCash, 'Thu tiền', subCount(c.pay, '%n hóa đơn còn phải thu', '%n hóa đơn còn phải thu'), wc(c.pay), () => router.push({ path: '/tien-mat', query: { cashTab: 'thuchi' } }), false)
-      ]
-    : [
-        node(dCart, icOrder, 'Đơn mua hàng', subCount(c.order, '%n đơn chờ hàng về', '%n đơn chờ hàng về'), 'var(--muted)', () => router.push('/mua-hang'), true),
-        node(dBox, icDoc, 'Chứng từ mua hàng', subCount(c.doc, '%n nháp · kiêm nhập kho', '%n nháp · kiêm nhập kho'), wc(c.doc), () => router.push('/mua-hang'), true),
-        node(dDoc, icInv, 'Hóa đơn đầu vào', subCount(c.inv, '%n nháp chờ hoàn thiện', '%n nháp chờ hoàn thiện'), wc(c.inv), () => router.push({ path: '/mua-hang', query: { muaTab: 'hd' } }), true),
-        node(dOut, icCash, 'Trả tiền NCC', subCount(c.pay, '%n hóa đơn còn phải trả', '%n hóa đơn còn phải trả'), c.pay ? 'var(--danger)' : 'var(--muted)', () => router.push('/tien-gui'), false)
-      ]
+  if (isSales.value) {
+    const map = [
+      { v: c.order, tpl: '%n đơn đang xử lý', cl: 'var(--muted)' },
+      { v: c.doc, tpl: '%n nháp chờ hoàn thiện', cl: wc(c.doc) },
+      { v: c.inv, tpl: '%n chưa phát hành', cl: wc(c.inv) }, // node "Chứng từ bán hàng"
+      { v: c.inv, tpl: '%n chưa phát hành', cl: wc(c.inv) }, // node "Xuất HĐĐT"
+      { v: c.pay, tpl: '%n hóa đơn còn phải thu', cl: wc(c.pay) }
+    ]
+    // 5 node bán hàng: 0 đơn,1 chứng từ,2 HĐĐT,3 thu — map lệch vì có node báo giá đầu.
+    return map[i] || null
+  }
+  if (isPurchase.value) {
+    const map = [
+      { v: c.order, tpl: '%n đơn chờ hàng về', cl: 'var(--muted)' },
+      { v: c.doc, tpl: '%n nháp · kiêm nhập kho', cl: wc(c.doc) },
+      { v: c.inv, tpl: '%n nháp chờ hoàn thiện', cl: wc(c.inv) },
+      { v: c.pay, tpl: '%n hóa đơn còn phải trả', cl: c.pay ? 'var(--danger)' : 'var(--muted)' }
+    ]
+    return map[i] || null
+  }
+  return null
+}
+
+// Node cho FlowDiagram: { d, icBg, icCl, title, sub, subCl, arrow, onClick }
+const nodes = computed(() => {
+  const f = flow.value
+  if (!f) return []
+  const list = f.nodes || []
+  const live = isSales.value || isPurchase.value
+  return list.map((n, i) => {
+    const ic = IC_PALETTE[i % IC_PALETTE.length]
+    let sub = n.sub || ''
+    let subCl = 'var(--muted)'
+    if (live) {
+      const ls = liveSub(i)
+      if (ls) {
+        sub = subCount(ls.v, ls.tpl)
+        subCl = ls.cl
+      }
+    }
+    return {
+      d: ICONS[n.icon] || ICONS.quote,
+      icBg: ic[0],
+      icCl: ic[1],
+      title: n.label,
+      sub,
+      subCl,
+      arrow: i < list.length - 1,
+      onClick: () => router.push(n.route)
+    }
+  })
 })
 
-const tabs = computed(() => [
-  { label: 'Quy trình', active: true, onClick: () => {} },
-  { label: isS.value ? 'Chứng từ bán hàng' : 'Chứng từ mua hàng', onClick: () => router.push(isS.value ? '/ban-hang' : '/mua-hang') },
-  { label: 'Báo cáo', onClick: () => router.push('/bao-cao') }
-])
-
-const note = computed(() =>
-  isS.value
-    ? 'Doanh thu theo TT 200/2014/TT-BTC · HĐĐT theo NĐ 70/2025/NĐ-CP'
-    : 'Giá gốc tồn kho theo TT 200 · khấu trừ thuế theo TT 219/2013/TT-BTC'
-)
-const ctaLabel = computed(() => (isS.value ? 'Lập chứng từ bán hàng' : 'Lập chứng từ mua hàng'))
-const legal = computed(() =>
-  isS.value
-    ? 'Căn cứ pháp lý: Quản lý hóa đơn theo NĐ 70/2025/NĐ-CP, NĐ 123/2020/NĐ-CP · Doanh thu theo Thông tư 200/2014/TT-BTC'
-    : 'Căn cứ pháp lý: Thông tư 200/2014/TT-BTC · Khấu trừ thuế GTGT đầu vào theo Thông tư 219/2013/TT-BTC'
-)
-const cats = computed(() =>
-  isS.value
-    ? ['Khách hàng', 'Hàng hóa, dịch vụ', 'Chính sách giá', 'Nhân viên kinh doanh']
-    : ['Nhà cung cấp', 'Hàng hóa, dịch vụ', 'Kho', 'Khoản mục chi phí']
-)
+// Danh mục (object { label, route }) + Báo cáo ({ code, name })
+const cats = computed(() => (flow.value ? flow.value.masters || [] : []))
 const reps = computed(() =>
-  isS.value
-    ? [
-        { code: 'BKHD', name: 'Bảng kê hóa đơn bán ra' },
-        { code: 'S31-DN', name: 'Sổ chi tiết công nợ phải thu' },
-        { code: 'B02-DN', name: 'Báo cáo kết quả kinh doanh' }
-      ]
-    : [
-        { code: 'S32-DN', name: 'Sổ chi tiết công nợ phải trả' },
-        { code: 'S12-DN', name: 'Thẻ kho' },
-        { code: '01/GTGT', name: 'Tờ khai thuế GTGT' }
-      ]
+  (flow.value ? flow.value.reports || [] : []).map((r) => ({ code: r.code, name: r.name }))
 )
+
+const title = computed(() => (flow.value ? flow.value.title : 'Quy trình'))
+const note = computed(() => (flow.value ? flow.value.note : ''))
+const legal = computed(() => (flow.value ? flow.value.legal : ''))
+const ctaLabel = computed(() => (flow.value ? flow.value.ctaLabel : 'Lập chứng từ'))
+
+// Thanh tab trên đầu (giữ idiom cũ): Quy trình (active) · Chứng từ · Báo cáo
+const docTab = computed(() => {
+  if (isSales.value) return { label: 'Chứng từ bán hàng', route: { path: '/ban-hang' } }
+  if (isPurchase.value) return { label: 'Chứng từ mua hàng', route: { path: '/mua-hang' } }
+  const f = flow.value
+  return f ? { label: 'Chứng từ', route: f.ctaRoute } : null
+})
+const tabs = computed(() => {
+  const t = [{ label: 'Quy trình', active: true, onClick: () => {} }]
+  if (docTab.value) t.push({ label: docTab.value.label, onClick: () => router.push(docTab.value.route) })
+  t.push({ label: 'Báo cáo', onClick: () => router.push('/bao-cao') })
+  return t
+})
 
 function onCta() {
-  router.push(isS.value ? '/ban-hang' : '/mua-hang')
+  if (flow.value) router.push(flow.value.ctaRoute)
 }
 function onImport() {
   router.push('/nhap-excel')
 }
-function onCat() {
-  router.push('/danh-muc')
+// Danh mục: object có route → điều hướng thật; fallback /danh-muc
+function onCat(c) {
+  const path = c && typeof c === 'object' ? c.route : null
+  router.push(path || '/danh-muc')
 }
+// Báo cáo: mở /bao-cao?bcSel=<code> (ReportCenterPage đọc query bcSel để chọn sẵn báo cáo)
 function onRep(r) {
   router.push({ path: '/bao-cao', query: { bcSel: r.code } })
 }
@@ -152,24 +184,44 @@ function onAllReps() {
 
 <template>
   <div style="height:100%;display:flex;flex-direction:column">
-    <div style="display:flex;align-items:center;gap:2px;padding:0 24px;border-bottom:1px solid var(--border);background:var(--surface);flex:none">
-      <button
-        v-for="t in tabs"
-        :key="t.label"
-        class="tab-btn"
-        :style="{ borderBottom: '2px solid ' + (t.active ? 'var(--primary)' : 'transparent'), color: t.active ? 'var(--primary)' : 'var(--muted)', fontWeight: t.active ? 600 : 500 }"
-        style="height:42px;padding:0 13px;border:none;background:transparent;font-size:13px;cursor:pointer;white-space:nowrap"
-        @click="t.onClick()"
-      >{{ t.label }}</button>
-      <div style="flex:1"></div>
-      <span style="font-size:11.5px;color:var(--faint)">{{ note }}</span>
-    </div>
-    <div style="flex:1;overflow:auto">
-      <div style="display:flex;gap:18px;padding:22px 24px 30px;max-width:1440px;margin:0 auto;align-items:stretch">
-        <FlowDiagram :nodes="nodes" :cta-label="ctaLabel" :legal="legal" @cta="onCta" @import="onImport" />
-        <FlowSidebar :cats="cats" :reps="reps" @cat="onCat" @rep="onRep" @all-reps="onAllReps" />
+    <!-- Phân hệ không có cấu hình quy trình → hướng dẫn (empty-state) -->
+    <div v-if="!flow" style="display:grid;place-items:center;height:100%">
+      <div style="text-align:center;max-width:440px;padding:40px 20px">
+        <div style="width:52px;height:52px;border-radius:14px;background:var(--surface);border:1px solid var(--border);display:grid;place-items:center;margin:0 auto 16px;color:var(--faint)">
+          <svg viewBox="0 0 20 20" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h12M4 10h12M4 15h7"></path></svg>
+        </div>
+        <div style="font-size:15px;font-weight:600">Chưa có sơ đồ quy trình cho phân hệ này</div>
+        <div style="font-size:12.5px;color:var(--muted);line-height:1.6;margin-top:6px">Chọn một phân hệ đã hỗ trợ (Bán hàng, Mua hàng, Kho, Công cụ dụng cụ, Tài sản cố định, Tiền lương, Giá thành, Tiền mặt, Tiền gửi) để xem sơ đồ nghiệp vụ và shortcut báo cáo.</div>
+        <div style="display:flex;gap:8px;justify-content:center;margin-top:16px">
+          <button class="tab-btn" style="height:34px;padding:0 14px;border:none;border-radius:8px;background:var(--primary);color:#fff;font-size:13px;font-weight:600;cursor:pointer" @click="router.push('/quy-trinh/ban-hang')">Xem quy trình Bán hàng</button>
+          <button class="tab-btn" style="height:34px;padding:0 14px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-size:13px;font-weight:500;cursor:pointer" @click="router.push('/')">Về Tổng quan</button>
+        </div>
       </div>
     </div>
+
+    <template v-else>
+      <div style="display:flex;align-items:center;gap:2px;padding:0 24px;border-bottom:1px solid var(--border);background:var(--surface);flex:none">
+        <button
+          v-for="t in tabs"
+          :key="t.label"
+          class="tab-btn"
+          :style="{ borderBottom: '2px solid ' + (t.active ? 'var(--primary)' : 'transparent'), color: t.active ? 'var(--primary)' : 'var(--muted)', fontWeight: t.active ? 600 : 500 }"
+          style="height:42px;padding:0 13px;border:none;background:transparent;font-size:13px;cursor:pointer;white-space:nowrap"
+          @click="t.onClick()"
+        >{{ t.label }}</button>
+        <div style="flex:1"></div>
+        <span style="font-size:11.5px;color:var(--faint)">{{ note }}</span>
+      </div>
+      <div style="flex:1;overflow:auto">
+        <div style="max-width:1440px;margin:0 auto;padding:22px 24px 0">
+          <div style="font-size:15px;font-weight:600;margin-bottom:14px">{{ title }}</div>
+        </div>
+        <div style="display:flex;gap:18px;padding:0 24px 30px;max-width:1440px;margin:0 auto;align-items:stretch">
+          <FlowDiagram :nodes="nodes" :cta-label="ctaLabel" :legal="legal" @cta="onCta" @import="onImport" />
+          <FlowSidebar :cats="cats" :reps="reps" @cat="onCat" @rep="onRep" @all-reps="onAllReps" />
+        </div>
+      </div>
+    </template>
   </div>
 </template>
 

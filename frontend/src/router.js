@@ -23,6 +23,9 @@ const routes = [
   { path: '/module/phan-tich-tai-chinh', name: 'analysis', component: () => import('./pages/AnalysisPage.vue') },
   { path: '/module/:name', name: 'module-placeholder', component: () => import('./pages/ModulePlaceholderPage.vue') },
   { path: '/quan-tri', name: 'admin', component: () => import('./pages/AdminPage.vue') },
+  { path: '/bieu-do', name: 'module-charts', component: () => import('./pages/ModuleChartsPage.vue') },
+  { path: '/cong-cu-cong-no', name: 'debt-tools', component: () => import('./pages/DebtToolsPage.vue') },
+  { path: '/chinh-sach-gia', name: 'pricing', component: () => import('./pages/pricing/PricingPage.vue') },
   { path: '/:pathMatch(.*)*', redirect: '/' }
 ]
 

@@ -216,7 +216,7 @@ const tabs = computed(() => {
       {
         label: 'Quy trình',
         active: false,
-        onClick: () => toast('Quy trình ' + modName.value + ' — sơ đồ node sống cùng pattern Tiền mặt / Mua / Bán', 'info')
+        onClick: goProcess
       },
       { label: cfg.value.tab, active: khoTab.value === 'stock', onClick: () => { khoTab.value = 'stock' } },
       { label: 'Nhập / Xuất kho', active: khoTab.value === 'entries', onClick: goEntriesTab },
@@ -228,7 +228,7 @@ const tabs = computed(() => {
       {
         label: 'Quy trình',
         active: false,
-        onClick: () => toast('Quy trình ' + modName.value + ' — sơ đồ node sống cùng pattern Tiền mặt / Mua / Bán', 'info')
+        onClick: goProcess
       },
       { label: cfg.value.tab, active: subTab.value === 'summary', onClick: () => { subTab.value = 'summary' } },
       { label: 'Chứng từ ghi tăng', active: subTab.value === 'list', onClick: goCcdcTab },
@@ -240,7 +240,7 @@ const tabs = computed(() => {
       {
         label: 'Quy trình',
         active: false,
-        onClick: () => toast('Quy trình ' + modName.value + ' — sơ đồ node sống cùng pattern Tiền mặt / Mua / Bán', 'info')
+        onClick: goProcess
       },
       { label: cfg.value.tab, active: subTab.value === 'summary', onClick: () => { subTab.value = 'summary' } },
       { label: 'Chứng từ ghi tăng', active: subTab.value === 'list', onClick: goAssetsTab },
@@ -251,7 +251,7 @@ const tabs = computed(() => {
     {
       label: 'Quy trình',
       active: false,
-      onClick: () => toast('Quy trình ' + modName.value + ' — sơ đồ node sống cùng pattern Tiền mặt / Mua / Bán', 'info')
+      onClick: goProcess
     },
     { label: cfg.value.tab, active: true, onClick: () => {} },
     { label: 'Báo cáo', active: false, onClick: () => router.push('/bao-cao') }
@@ -320,6 +320,13 @@ function onCta() {
     return
   }
   toast(cfg.value.ctaMsg, 'info')
+}
+// Tab "Quy trình" → mở sơ đồ quy trình trực quan của phân hệ (ProcessFlowPage /quy-trinh/:module).
+function goProcess() {
+  const navItem = NAV.find((n) => n.key === props.modKey)
+  const slug = navItem && navItem.path ? navItem.path.replace('/module/', '') : ''
+  if (slug) router.push('/quy-trinh/' + slug)
+  else toast('Chưa có sơ đồ quy trình cho phân hệ này', 'info')
 }
 function onImport() {
   router.push('/nhap-excel')

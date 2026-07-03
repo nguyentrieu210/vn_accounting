@@ -194,6 +194,22 @@ export function getValuationRate(item_code, warehouse) {
   )
 }
 
+/**
+ * Đơn giá bán GỢI Ý theo Chính sách giá (api/pricing.get_item_selling_rate):
+ * tra Item Price theo Selling Price List của khách/công ty rồi áp Pricing Rule
+ * (chiết khấu/đặt giá theo KH/nhóm/số lượng). Trả về
+ * {price_list, price_list_rate, rate, discount_percentage, pricing_rule}.
+ * rate = đơn giá gợi ý đã áp quy tắc (đưa vào ô Đơn giá của form bán).
+ */
+export function fetchSuggestedRate(company, item_code, customer, qty) {
+  return callMethod('vn_accounting.api.pricing.get_item_selling_rate', {
+    company,
+    item_code,
+    customer: customer || '',
+    qty: qty || 1
+  })
+}
+
 // ---------------- Thu/Chi tiền ngay: Payment Entry thật ----------------
 async function resolvePaymentAccount(company, method) {
   const type = method === 'ck' ? 'Bank' : 'Cash'

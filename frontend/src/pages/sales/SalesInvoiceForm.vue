@@ -12,7 +12,7 @@ import SalesEInvoiceTab from './SalesEInvoiceTab.vue'
 import {
   fmt, toISO, todayDMY, addDaysDMY, resolveCompany,
   loadWarehouses, loadTaxTemplates, loadItemTaxTemplates, templateForRate, taxesFromTemplate,
-  createInstantPayment
+  createInstantPayment, fetchSuggestedRate
 } from './salesUtils.js'
 
 const props = defineProps({
@@ -75,6 +75,8 @@ const taxTemplates = ref([])
 const itemTaxTemplates = ref([]) // đa thuế suất: Item Tax Template theo từng dòng
 // Kết quả server sau khi Cất (grand_total thật có thuế + Phiếu thu nếu có)
 const serverResult = ref(null)
+// Đang lấy giá theo chính sách (khóa nút để tránh bấm chồng)
+const applyingPrice = ref(false)
 
 async function init() {
   boot.state = 'loading'
@@ -184,6 +186,50 @@ function goQuyTrinh() {
 }
 function huy() {
   emit('close')
+}
+
+// ---------- Lấy đơn giá theo Chính sách giá (Item Price + Pricing Rule) ----------
+// Với mỗi dòng có mã hàng: tra get_item_selling_rate theo KH + số lượng dòng,
+// điền đơn giá gợi ý (đã áp quy tắc chiết khấu/đặt giá). Không có bảng giá/không
+// có giá → giữ nguyên đơn giá đang nhập.
+async function applyPolicyPrices() {
+  if (boot.state !== 'ready') {
+    toast('Đang tải danh mục — chờ trong giây lát rồi thử lại', 'info')
+    return
+  }
+  const rows = form.rows.filter((r) => r.ma && r.ma.trim())
+  if (!rows.length) {
+    toast('Chưa có dòng hàng nào để lấy giá', 'warning')
+    return
+  }
+  applyingPrice.value = true
+  let applied = 0
+  let ruleHit = 0
+  try {
+    for (const r of rows) {
+      try {
+        const s = await fetchSuggestedRate(form.company, r.ma.trim(), form.kh.trim(), r.sl || 1)
+        if (s && Number(s.rate) > 0) {
+          r.gia = Math.round(Number(s.rate))
+          applied += 1
+          if (s.pricing_rule) ruleHit += 1
+        }
+      } catch (e) {
+        // Bỏ qua dòng lỗi, tiếp tục các dòng còn lại
+      }
+    }
+    if (applied) {
+      toast(
+        `Đã lấy giá theo chính sách cho ${applied} dòng` +
+          (ruleHit ? ` — ${ruleHit} dòng áp quy tắc giá/chiết khấu` : ''),
+        'success'
+      )
+    } else {
+      toast('Chưa có bảng giá/quy tắc giá phù hợp — kiểm tra Chính sách giá', 'warning')
+    }
+  } finally {
+    applyingPrice.value = false
+  }
 }
 
 // ---------- Cất: insertDoc Sales Invoice + taxes thật (+ Payment Entry khi thu ngay) ----------
@@ -432,6 +478,11 @@ async function saveDong() {
           <button @click="toggleHD" style="display:flex;align-items:center;gap:8px;border:none;background:transparent;cursor:pointer;padding:0;font-family:inherit;font-size:13px;color:var(--text)">
             <span :style="{ borderColor: form.kemHD ? 'var(--primary)' : 'var(--border2)', background: form.kemHD ? 'var(--primary)' : 'transparent' }" style="width:16px;height:16px;border-radius:4.5px;border:1.5px solid var(--border2);display:grid;place-items:center;color:#fff"><svg viewBox="0 0 20 20" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"></path></svg></span>
             Lập kèm hóa đơn
+          </button>
+          <div style="flex:1"></div>
+          <button @click="applyPolicyPrices" :disabled="applyingPrice" class="bh-outline" title="Tra Item Price theo bảng giá của khách + áp Pricing Rule" style="display:flex;align-items:center;gap:7px;height:32px;padding:0 12px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--primary);font-size:12.5px;font-weight:600;font-family:inherit;cursor:pointer">
+            <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5v15M6 5.5h6a2 2 0 010 4H8a2 2 0 000 4h6"></path></svg>
+            {{ applyingPrice ? 'Đang lấy giá…' : 'Lấy giá theo chính sách' }}
           </button>
         </div>
 

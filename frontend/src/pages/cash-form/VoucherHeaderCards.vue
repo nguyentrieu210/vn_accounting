@@ -2,7 +2,7 @@
 // VoucherHeaderCards.vue — 2 card đầu form: đối tượng + ngày/số (port design dòng 623-709)
 import { computed } from 'vue'
 import {
-  state, meta, loaiOpts, lkItems, fillParty, resolveNcc, pickLoai, openQuickAdd, mark
+  state, meta, loaiOpts, lkItems, hasEmpRow, fillParty, resolveNcc, pickLoai, openQuickAdd, mark
 } from './voucherFormStore'
 
 // Label theo mode — pc giữ NGUYÊN VĂN design; pt cùng pattern (design ghi chú "Phiếu thu cùng pattern")
@@ -96,6 +96,23 @@ function onKemTheo(e) {
         <div>
           <label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">Địa chỉ <span style="color:var(--faint);font-weight:400">— tự điền</span></label>
           <input :value="state.diachi" readonly style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 9px;font-size:13px;font-family:inherit;background:var(--surface2);color:var(--text);outline:none">
+        </div>
+      </div>
+      <!-- Ô Nhân viên: chỉ hiện khi có dòng hạch toán TK 141 (tạm ứng) / 334 (phải trả NLĐ).
+           JE bắt buộc party cho TK Receivable/Payable → chọn đối tượng Nhân viên cho các dòng đó. -->
+      <div v-if="hasEmpRow" style="display:grid;grid-template-columns:280px 1fr;gap:12px;margin-top:12px">
+        <div>
+          <label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">Nhân viên <span style="color:var(--faint);font-weight:400">— cho TK 141 / 334</span></label>
+          <select
+            :value="state.employee"
+            class="inp-focus"
+            style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 9px;font-size:13px;font-family:inherit;background:var(--surface);color:var(--text);outline:none"
+            @change="state.employee = $event.target.value; mark()"
+          >
+            <option value="">— Chọn nhân viên —</option>
+            <option v-for="e in state.employees" :key="e.name" :value="e.name">{{ e.employee_name || e.name }}</option>
+          </select>
+          <div v-if="!state.employees.length" style="font-size:11px;color:var(--faint);margin-top:5px">Chưa có nhân viên — thêm ở Nhân sự › Nhân viên</div>
         </div>
       </div>
       <!-- Khối UNC của design (dòng 660-666) thuộc màn Tiền gửi (Payment Entry) — route này chỉ pc/pt nên không render -->

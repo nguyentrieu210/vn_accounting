@@ -63,4 +63,15 @@ def ensure_customizations():
 	else:
 		ensure_vat_templates()
 
+	# Gắn account_type cho TK 141 (Receivable) / 334 (Payable) để bút toán gắn được
+	# đối tượng Nhân viên (tạm ứng / phải trả người lao động) + seed Employee demo.
+	# Idempotent; import guarded.
+	try:
+		from vn_accounting.setup.coa_party_types import ensure_party_account_types, ensure_demo_employees
+	except ImportError:
+		pass
+	else:
+		ensure_party_account_types()
+		ensure_demo_employees()
+
 	frappe.clear_cache()

@@ -92,6 +92,8 @@ export const state = reactive({
   bangChu: 'Không đồng', // từ api/utils.money_in_words (fallback client khi offline)
   accounts: [], // getList Account (company, is_group:0)
   parties: [], // getList Supplier/Customer cho lookup mã đối tượng
+  employee: '', // đối tượng Nhân viên cho dòng TK 141 (tạm ứng) / 334 (phải trả NLĐ)
+  employees: [], // getList Employee (status Active) — [{name, employee_name}]
   expenseItems: [], // getList Vietnam Expense Item — picker cột Khoản mục CP
   thuOpts: THU_TYPES.slice(), // options thật từ docfield vn_voucher_purpose
   chiOpts: CHI_TYPES.slice(),
@@ -110,6 +112,15 @@ export const lockedByClosing = computed(
 )
 export const locked = computed(() => lockedByClosing.value || state.docstatus > 0)
 export const loaiOpts = computed(() => (state.mode === 'pt' ? state.thuOpts : state.chiOpts))
+// Có dòng nào hạch toán TK 141 (tạm ứng) / 334 (phải trả NLĐ) không → hiện ô Nhân viên.
+// JE bắt buộc party cho các TK này (Receivable/Payable) nên cần chọn Nhân viên.
+export const hasEmpRow = computed(() =>
+  state.rows.some((r) => {
+    const no = String(r.no || '')
+    const co = String(r.co || '')
+    return no.indexOf('141') === 0 || no.indexOf('334') === 0 || co.indexOf('141') === 0 || co.indexOf('334') === 0
+  })
+)
 export const tong = computed(() => state.rows.reduce((a, r) => a + (r.tien || 0), 0))
 export const bangChu = computed(() => state.bangChu)
 export const closingDMY = computed(() => fromISODate(state.closingDate || ''))
@@ -365,6 +376,17 @@ async function loadExpenseItems() {
   }
 }
 
+// Danh sách Nhân viên cho ô đối tượng TK 141/334 (JE bắt buộc party cho account
+// Receivable/Payable — 141→Receivable, 334→Payable do setup.coa_party_types).
+async function loadEmployees() {
+  try {
+    const rows = await getList('Employee', { status: 'Active' }, ['name', 'employee_name'], 200)
+    state.employees = Array.isArray(rows) ? rows : []
+  } catch (e) {
+    state.employees = []
+  }
+}
+
 // ---------------- Đính kèm — upload_file + getList File thật ----------------
 async function loadFiles(name) {
   state.filesState = 'loading'
@@ -491,6 +513,7 @@ function resetNew(mode) {
   state.ngayHT = todayDMY()
   state.ngayCT = todayDMY()
   state.rows = [newRow(mode)]
+  state.employee = ''
   state.menuOpen = null
   state.picker = null
   state.leaveModal = false
@@ -590,15 +613,19 @@ export async function init(routeName, query) {
       state.loai = doc.vn_voucher_purpose || (state.mode === 'pt' ? state.thuOpts[0] : state.chiOpts[0])
       state.docInfo = { owner: doc.owner, creation: doc.creation }
       // accounts phải có trước để đổi tên TK đầy đủ → số hiệu
-      await Promise.all([loadAccounts(), loadParties(), loadExpenseItems()])
+      await Promise.all([loadAccounts(), loadParties(), loadExpenseItems(), loadEmployees()])
       state.rows = rowsFromDoc(doc)
       if (!state.rows.length) state.rows = [newRow(state.mode)]
-      const withParty = (doc.accounts || []).find((a) => a.party)
+      // Điền lại đối tượng đã lưu: party Employee (141/334) → ô Nhân viên;
+      // party Supplier/Customer → ô mã đối tượng (fillParty).
+      const empRow = (doc.accounts || []).find((a) => a.party && a.party_type === 'Employee')
+      if (empRow) state.employee = empRow.party
+      const withParty = (doc.accounts || []).find((a) => a.party && a.party_type !== 'Employee')
       if (withParty) await fillParty(withParty.party, true)
       loadFiles(doc.name)
       state.dirty = false
     } else {
-      await Promise.all([loadAccounts(), loadParties(), loadExpenseItems()])
+      await Promise.all([loadAccounts(), loadParties(), loadExpenseItems(), loadEmployees()])
       loadSeriesPreview()
       applyPrefill(q)
     }
@@ -690,13 +717,17 @@ function buildDoc() {
     }
     // Khoản mục CP — Accounting Dimension vietnam_expense_item trên dòng Nợ
     if ((r.km || '').trim()) row.vietnam_expense_item = r.km.trim()
-    // Đối tượng công nợ: 331x → Supplier, 131x → Customer (JE bắt buộc party cho TK công nợ)
+    // Đối tượng công nợ: 331x → Supplier, 131x → Customer, 141x/334x → Employee
+    // (JE bắt buộc party cho TK Receivable/Payable — 141/334 set qua setup.coa_party_types)
     if (String(r.no).indexOf('331') === 0 && (r.dt || state.ncc)) {
       row.party_type = 'Supplier'
       row.party = r.dt || state.ncc
     } else if (String(r.no).indexOf('131') === 0 && (r.dt || state.ncc)) {
       row.party_type = 'Customer'
       row.party = r.dt || state.ncc
+    } else if ((String(r.no).indexOf('141') === 0 || String(r.no).indexOf('334') === 0) && (r.dt || state.employee)) {
+      row.party_type = 'Employee'
+      row.party = r.dt || state.employee
     }
     jeRows.push(row)
     creditAgg[coName] = creditAgg[coName] || { sum: 0, no: r.co, dt: r.dt }
@@ -715,6 +746,9 @@ function buildDoc() {
     } else if (String(agg.no).indexOf('131') === 0 && (agg.dt || state.ncc)) {
       row.party_type = 'Customer'
       row.party = agg.dt || state.ncc
+    } else if ((String(agg.no).indexOf('141') === 0 || String(agg.no).indexOf('334') === 0) && (agg.dt || state.employee)) {
+      row.party_type = 'Employee'
+      row.party = agg.dt || state.employee
     }
     jeRows.push(row)
   }

@@ -1,0 +1,156 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam E-Invoice Error Notification",
+ "module": "VN Accounting",
+ "description": "Thông báo hóa đơn điện tử có sai sót — Mẫu 04/SS-HĐĐT (Phụ lục IA, NĐ 123/2020/NĐ-CP; NĐ 70/2025/NĐ-CP): người nộp thuế thông báo với cơ quan thuế các hóa đơn đã lập có sai sót kèm hình thức xử lý (Hủy/Điều chỉnh/Thay thế/Giải trình) và lý do. In bản thể hiện qua print format 'Thong Bao Hoa Don Sai Sot 04 SS'. Việc gửi CQT thực hiện qua nhà cung cấp HĐĐT/Cổng CQT — trạng thái ở đây theo dõi nội bộ.",
+ "custom": 0,
+ "istable": 0,
+ "is_submittable": 0,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "autoname": "TBSS-.YYYY.-.#####",
+ "naming_rule": "Expression (old style)",
+ "title_field": "tax_authority",
+ "search_fields": "company,notification_date,status",
+ "field_order": [
+  "section_break_main",
+  "company",
+  "notification_date",
+  "column_break_main",
+  "tax_authority",
+  "status",
+  "section_break_invoices",
+  "invoices",
+  "section_break_other",
+  "cqt_notice_no",
+  "remarks"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_break_main",
+   "fieldtype": "Section Break",
+   "label": "Thông tin chung"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Công ty (người nộp thuế)",
+   "options": "Company",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "remember_last_selected_value": 1
+  },
+  {
+   "fieldname": "notification_date",
+   "fieldtype": "Date",
+   "label": "Ngày thông báo",
+   "reqd": 1,
+   "default": "Today",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "tax_authority",
+   "fieldtype": "Data",
+   "label": "Cơ quan thuế tiếp nhận",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "Ví dụ: Cục Thuế Thành phố Hà Nội — dòng \"Kính gửi\" trên Mẫu 04/SS-HĐĐT"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Trạng thái",
+   "options": "Nháp\nĐã gửi CQT\nCQT đã tiếp nhận",
+   "default": "Nháp",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Theo dõi nội bộ — việc gửi/tiếp nhận pháp lý thực hiện qua nhà cung cấp HĐĐT hoặc Cổng CQT"
+  },
+  {
+   "fieldname": "section_break_invoices",
+   "fieldtype": "Section Break",
+   "label": "Danh sách hóa đơn sai sót"
+  },
+  {
+   "fieldname": "invoices",
+   "fieldtype": "Table",
+   "label": "Hóa đơn liên quan",
+   "options": "Vietnam E-Invoice Error Notification Line",
+   "reqd": 1
+  },
+  {
+   "fieldname": "section_break_other",
+   "fieldtype": "Section Break",
+   "label": "Khác"
+  },
+  {
+   "fieldname": "cqt_notice_no",
+   "fieldtype": "Data",
+   "label": "Số thông báo tiếp nhận của CQT (nếu có)",
+   "description": "Số Thông báo tiếp nhận Mẫu 01/TB-SSĐT do cơ quan thuế trả về — nhập tay để đối chiếu"
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Ghi chú"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam Chief Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam General Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1
+  },
+  {
+   "role": "Vietnam Sales Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "report": 1
+  }
+ ],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-07-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

@@ -157,14 +157,18 @@ const asOf = ref('') // giờ chốt = giờ tải THẬT
 const tabs = [
   { k: 'ra', label: 'Hóa đơn bán ra', active: true },
   { k: 'vao', label: 'Hóa đơn mua vào' },
-  { k: 'ss', label: 'Xử lý sai sót' }
+  { k: 'ss', label: 'Xử lý sai sót' },
+  { k: 'mau', label: 'Mẫu số / Ký hiệu' }
 ]
 function onTab(t) {
   if (t.k === 'vao') {
     router.push({ path: '/mua-hang', query: { muaTab: 'hd' } })
     return
   }
-  if (t.k === 'ss') toast('Xử lý sai sót (lập biên bản, HĐ điều chỉnh/thay thế) — giai đoạn sau', 'info')
+  // Xử lý sai sót: màn thật — Thông báo 04/SS-HĐĐT + danh sách hóa đơn đã hủy
+  if (t.k === 'ss') router.push('/hoa-don/sai-sot')
+  // Khởi tạo mẫu số / ký hiệu hóa đơn được cấp (Vietnam E-Invoice Template)
+  if (t.k === 'mau') router.push('/hoa-don/mau-so')
 }
 
 const filtered = computed(() => {

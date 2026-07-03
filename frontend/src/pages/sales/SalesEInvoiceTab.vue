@@ -2,11 +2,16 @@
 // Tab "Hóa đơn" — port pixel-faithful từ design dòng 990-1026
 // Khối trái: HĐĐT (badge CHƯA PHÁT HÀNH) · Khối phải: Thông tin TMĐT
 // WIRE THẬT: Sàn TMĐT đọc options từ meta Custom Field Sales Invoice.vn_marketplace;
+//            Mẫu số / Ký hiệu = SELECT từ danh mục Vietnam E-Invoice Template
+//            (api/einvoice.get_templates — chỉ mẫu Đang sử dụng), không nhập tự do;
 //            "Ký số & phát hành" DISABLED + tooltip "Chưa kết nối..." (không toast giả).
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { callMethod } from '../../api.js'
 import { loadMarketplaceOptions } from './salesUtils.js'
 
 const props = defineProps({ form: { type: Object, required: true } })
+const router = useRouter()
 
 // Sàn TMĐT — options THẬT từ meta field vn_marketplace (không hardcode)
 const sanState = ref('loading') // loading | ready | error
@@ -31,6 +36,56 @@ function chonSan(l) {
   props.form.san = l
   menuSan.value = false
 }
+
+// ---------- Mẫu số / Ký hiệu từ danh mục Vietnam E-Invoice Template ----------
+const tplState = ref('loading') // loading | ready | error
+const tplErr = ref('')
+const templates = ref([])
+
+async function loadTemplates() {
+  if (!props.form.company) return // đợi form boot xong (watch bên dưới)
+  tplState.value = 'loading'
+  tplErr.value = ''
+  try {
+    templates.value = await callMethod('vn_accounting.api.einvoice.get_templates', {
+      company: props.form.company
+    }) || []
+    tplState.value = 'ready'
+    // Mặc định: chưa chọn gì (hoặc giá trị cũ không còn trong danh mục) → chọn mẫu đầu
+    const hasCurrent = templates.value.some(
+      (t) => t.form_no === props.form.mauSo && t.serial === props.form.kyHieu
+    )
+    if (!hasCurrent && !props.form.kyHieu && templates.value.length) {
+      props.form.mauSo = templates.value[0].form_no
+      props.form.kyHieu = templates.value[0].serial
+    }
+  } catch (e) {
+    tplState.value = 'error'
+    tplErr.value = e && e.message ? e.message : 'lỗi tải danh mục mẫu hóa đơn'
+  }
+}
+onMounted(loadTemplates)
+watch(() => props.form.company, loadTemplates)
+
+// Mẫu số: các form_no duy nhất trong danh mục (+ giá trị cũ của chứng từ nhân bản nếu lệch)
+const formNos = computed(() => {
+  const s = [...new Set(templates.value.map((t) => t.form_no))]
+  if (props.form.mauSo && !s.includes(props.form.mauSo)) s.push(props.form.mauSo)
+  return s.sort()
+})
+// Ký hiệu: lọc theo mẫu số đang chọn (+ giá trị cũ nếu lệch danh mục)
+const serials = computed(() => {
+  const s = templates.value.filter((t) => t.form_no === props.form.mauSo).map((t) => t.serial)
+  if (props.form.kyHieu && !s.includes(props.form.kyHieu)) s.push(props.form.kyHieu)
+  return s
+})
+function onFormNoChange() {
+  const first = templates.value.find((t) => t.form_no === props.form.mauSo)
+  props.form.kyHieu = first ? first.serial : ''
+}
+function goTemplates() {
+  router.push('/hoa-don/mau-so')
+}
 </script>
 
 <template>
@@ -40,10 +95,24 @@ function chonSan(l) {
         <span style="font-size:13px;font-weight:600">Hóa đơn điện tử</span>
         <span style="display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:99px;background:var(--gray-soft);color:var(--muted);font-size:10.5px;font-weight:700;letter-spacing:.05em"><span style="width:6px;height:6px;border-radius:99px;background:currentColor"></span>CHƯA PHÁT HÀNH</span>
       </div>
+      <!-- Mẫu số / Ký hiệu: SELECT từ danh mục mẫu hóa đơn đã khai báo (không nhập tự do) -->
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-        <div><label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">Mẫu số</label><input v-model="form.mauSo" class="bh-input" style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 9px;font-size:13px;font-family:inherit;background:var(--surface);color:var(--text);outline:none;font-variant-numeric:tabular-nums"></div>
-        <div><label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">Ký hiệu</label><input v-model="form.kyHieu" class="bh-input" style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 9px;font-size:13px;font-family:inherit;background:var(--surface);color:var(--text);outline:none;font-variant-numeric:tabular-nums"></div>
+        <div>
+          <label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">Mẫu số</label>
+          <select v-model="form.mauSo" :disabled="tplState !== 'ready' || !templates.length" class="bh-input" style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 6px;font-size:13px;font-family:inherit;background:var(--surface);color:var(--text);outline:none;font-variant-numeric:tabular-nums" @change="onFormNoChange">
+            <option v-for="n in formNos" :key="n" :value="n">{{ n }}</option>
+          </select>
+        </div>
+        <div>
+          <label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">Ký hiệu</label>
+          <select v-model="form.kyHieu" :disabled="tplState !== 'ready' || !templates.length" class="bh-input" style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 6px;font-size:13px;font-family:inherit;background:var(--surface);color:var(--text);outline:none;font-variant-numeric:tabular-nums">
+            <option v-for="s in serials" :key="s" :value="s">{{ s }}</option>
+          </select>
+        </div>
       </div>
+      <div v-if="tplState === 'loading'" style="margin-top:6px;font-size:11px;color:var(--faint)">Đang tải danh mục mẫu số / ký hiệu…</div>
+      <div v-else-if="tplState === 'error'" style="margin-top:6px;font-size:11px;color:var(--danger)">Lỗi tải danh mục mẫu hóa đơn — <button style="border:none;background:transparent;color:var(--danger);font-size:11px;font-weight:600;cursor:pointer;padding:0;text-decoration:underline" :title="tplErr" @click="loadTemplates">thử lại</button></div>
+      <div v-else-if="!templates.length" style="margin-top:6px;font-size:11px;color:var(--warning)">Chưa khai báo mẫu số / ký hiệu hóa đơn — <button style="border:none;background:transparent;color:var(--primary);font-size:11px;font-weight:600;cursor:pointer;padding:0;text-decoration:underline" @click="goTemplates">khai báo tại Quản lý hóa đơn › Mẫu số / Ký hiệu</button></div>
       <!-- Đối chiếu HĐĐT: nhập tay số/ngày/mã tra cứu sau khi phát hành qua provider ngoài -->
       <div style="margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:12px">
         <div><label style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px">Số hóa đơn</label><input v-model="form.hdSo" placeholder="Nhập sau khi phát hành" class="bh-input" style="width:100%;height:32px;border:1px solid var(--border);border-radius:7px;padding:0 9px;font-size:13px;font-family:inherit;background:var(--surface);color:var(--text);outline:none;font-variant-numeric:tabular-nums"></div>

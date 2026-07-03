@@ -1,0 +1,182 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam E-Invoice Template",
+ "module": "VN Accounting",
+ "description": "Khởi tạo mẫu số / ký hiệu hóa đơn điện tử được sử dụng (NĐ 123/2020/NĐ-CP, NĐ 70/2025/NĐ-CP, TT 78/2021/TT-BTC): mỗi bản ghi là 1 dải hóa đơn (mẫu số + ký hiệu) của 1 công ty, theo dõi số bắt đầu và số hiện tại (số đã cấp gần nhất). Khi phát hành hóa đơn (api/einvoice.set_einvoice_status action phat_hanh) hệ thống tự tăng current_number và cấp số hóa đơn nếu chưa có.",
+ "custom": 0,
+ "istable": 0,
+ "is_submittable": 0,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "autoname": "MSHD-.#####",
+ "naming_rule": "Expression (old style)",
+ "title_field": "serial",
+ "search_fields": "company,form_no,serial,invoice_type",
+ "field_order": [
+  "section_break_main",
+  "company",
+  "invoice_type",
+  "column_break_main",
+  "form_no",
+  "serial",
+  "section_break_numbers",
+  "from_number",
+  "column_break_numbers_1",
+  "current_number",
+  "column_break_numbers_2",
+  "status",
+  "section_break_other",
+  "remarks"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_break_main",
+   "fieldtype": "Section Break",
+   "label": "Thông tin mẫu hóa đơn"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Công ty",
+   "options": "Company",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "remember_last_selected_value": 1
+  },
+  {
+   "fieldname": "invoice_type",
+   "fieldtype": "Select",
+   "label": "Loại hóa đơn",
+   "options": "Hóa đơn GTGT\nHóa đơn bán hàng\nHóa đơn bán tài sản công\nHóa đơn bán hàng dự trữ quốc gia\nTem, vé, thẻ điện tử\nPhiếu xuất kho kiêm vận chuyển nội bộ",
+   "default": "Hóa đơn GTGT",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Loại hóa đơn theo NĐ 123/2020/NĐ-CP — quyết định ký hiệu mẫu số (1-6)"
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "form_no",
+   "fieldtype": "Select",
+   "label": "Ký hiệu mẫu số",
+   "options": "1\n2\n3\n4\n5\n6",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "1 chữ số theo TT 78/2021/TT-BTC: 1=GTGT, 2=Bán hàng, 3=Bán tài sản công, 4=Dự trữ quốc gia, 5=Tem/vé/thẻ, 6=Phiếu xuất kho kiêm vận chuyển. Bỏ trống hệ thống tự suy từ Loại hóa đơn."
+  },
+  {
+   "fieldname": "serial",
+   "fieldtype": "Data",
+   "label": "Ký hiệu hóa đơn",
+   "reqd": 1,
+   "in_list_view": 1,
+   "bold": 1,
+   "description": "6 ký tự theo TT 78/2021/TT-BTC, ví dụ C26TTK: C=có mã CQT/K=không mã, 26=năm lập, T=doanh nghiệp, 2 ký tự cuối do đơn vị tự đặt"
+  },
+  {
+   "fieldname": "section_break_numbers",
+   "fieldtype": "Section Break",
+   "label": "Dải số hóa đơn"
+  },
+  {
+   "fieldname": "from_number",
+   "fieldtype": "Int",
+   "label": "Số bắt đầu",
+   "default": "1",
+   "reqd": 1,
+   "non_negative": 1,
+   "description": "Số hóa đơn đầu tiên của dải (thường là 1, tối đa 8 chữ số)"
+  },
+  {
+   "fieldname": "column_break_numbers_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "current_number",
+   "fieldtype": "Int",
+   "label": "Số hiện tại (đã cấp gần nhất)",
+   "read_only": 1,
+   "no_copy": 1,
+   "in_list_view": 1,
+   "non_negative": 1,
+   "description": "Số hóa đơn đã cấp gần nhất — hệ thống tự tăng khi phát hành. Bằng Số bắt đầu - 1 khi chưa cấp số nào."
+  },
+  {
+   "fieldname": "column_break_numbers_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Trạng thái",
+   "options": "Đang sử dụng\nNgừng sử dụng",
+   "default": "Đang sử dụng",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Chỉ mẫu Đang sử dụng mới được chọn khi lập hóa đơn / cấp số khi phát hành"
+  },
+  {
+   "fieldname": "section_break_other",
+   "fieldtype": "Section Break",
+   "label": "Khác"
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Ghi chú"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam Chief Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam General Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1
+  },
+  {
+   "role": "Vietnam Sales Accountant",
+   "read": 1,
+   "report": 1
+  }
+ ],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-07-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

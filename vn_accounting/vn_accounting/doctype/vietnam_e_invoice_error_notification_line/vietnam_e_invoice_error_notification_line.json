@@ -1,0 +1,102 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam E-Invoice Error Notification Line",
+ "module": "VN Accounting",
+ "description": "Dòng hóa đơn có sai sót trong Thông báo hóa đơn điện tử có sai sót (Mẫu 04/SS-HĐĐT): hóa đơn liên quan + hình thức xử lý (Hủy/Điều chỉnh/Thay thế/Giải trình) + lý do.",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "invoice",
+  "form_no",
+  "serial",
+  "invoice_number",
+  "invoice_date",
+  "cqt_code",
+  "hinh_thuc_xu_ly",
+  "ly_do"
+ ],
+ "fields": [
+  {
+   "fieldname": "invoice",
+   "fieldtype": "Link",
+   "label": "Hóa đơn (chứng từ)",
+   "options": "Sales Invoice",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Sales Invoice có HĐĐT sai sót cần thông báo với cơ quan thuế"
+  },
+  {
+   "fieldname": "form_no",
+   "fieldtype": "Data",
+   "label": "Ký hiệu mẫu số",
+   "fetch_from": "invoice.vn_einvoice_form_no",
+   "fetch_if_empty": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "serial",
+   "fieldtype": "Data",
+   "label": "Ký hiệu hóa đơn",
+   "fetch_from": "invoice.vn_einvoice_serial",
+   "fetch_if_empty": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "invoice_number",
+   "fieldtype": "Data",
+   "label": "Số hóa đơn",
+   "fetch_from": "invoice.vn_einvoice_number",
+   "fetch_if_empty": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "invoice_date",
+   "fieldtype": "Date",
+   "label": "Ngày lập hóa đơn",
+   "fetch_from": "invoice.vn_einvoice_date",
+   "fetch_if_empty": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "cqt_code",
+   "fieldtype": "Data",
+   "label": "Mã CQT cấp",
+   "fetch_from": "invoice.vn_einvoice_lookup_code",
+   "fetch_if_empty": 1,
+   "columns": 1,
+   "description": "Mã cơ quan thuế cấp trên hóa đơn (nếu là hóa đơn có mã)"
+  },
+  {
+   "fieldname": "hinh_thuc_xu_ly",
+   "fieldtype": "Select",
+   "label": "Hình thức xử lý",
+   "options": "Hủy\nĐiều chỉnh\nThay thế\nGiải trình",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Tính chất thông báo theo Mẫu 04/SS-HĐĐT (Phụ lục IA, NĐ 123/2020/NĐ-CP)"
+  },
+  {
+   "fieldname": "ly_do",
+   "fieldtype": "Small Text",
+   "label": "Lý do",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 3
+  }
+ ],
+ "permissions": [],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-07-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

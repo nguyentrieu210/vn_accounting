@@ -45,7 +45,9 @@ const form = reactive({
   soPhieuXuat: '',
   khoXuat: '',
   ngayXuat: todayDMY(),
-  mauSo: '1',
+  // Mẫu số / ký hiệu: chọn từ danh mục Vietnam E-Invoice Template (SalesEInvoiceTab
+  // tự chọn mẫu Đang sử dụng đầu tiên khi tải) — không còn hardcode '1'.
+  mauSo: '',
   kyHieu: '',
   hdSo: '', // số HĐ do provider cấp — nhập tay để đối chiếu sau khi phát hành ngoài
   hdNgay: '', // ngày phát hành HĐ (dd/mm/yyyy)
@@ -281,9 +283,10 @@ async function doSave() {
     doc.discount_amount = chietKhau
   }
   if (form.kemHD) {
-    // Custom fields từ vn_accounting/setup/fields_buy_sell.py
-    doc.vn_einvoice_form_no = form.mauSo
-    doc.vn_einvoice_serial = form.kyHieu
+    // Custom fields từ vn_accounting/setup/fields_buy_sell.py — mẫu số/ký hiệu
+    // lấy từ danh mục Vietnam E-Invoice Template (select ở SalesEInvoiceTab)
+    if (form.mauSo) doc.vn_einvoice_form_no = form.mauSo
+    if (form.kyHieu) doc.vn_einvoice_serial = form.kyHieu
     // Đối chiếu HĐĐT: nhập số HĐ/ngày/mã tra cứu sau khi phát hành qua provider ngoài.
     // Có số HĐ ⇒ coi như đã phát hành (để đối chiếu); chưa có ⇒ vẫn nháp.
     if (form.hdSo && form.hdSo.trim()) doc.vn_einvoice_number = form.hdSo.trim()

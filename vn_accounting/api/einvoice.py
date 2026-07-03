@@ -88,7 +88,88 @@ def set_einvoice_status(invoice, action, doctype="Sales Invoice"):
 			old_status or _("(trống)"), target, _ACTION_LABEL[action]
 		),
 	)
-	return {"name": invoice, "old_status": old_status, "new_status": target}
+
+	# Phát hành: cấp số hóa đơn kế tiếp từ danh mục mẫu số/ký hiệu (nếu khai báo)
+	allocated = None
+	if action == "phat_hanh":
+		allocated = _allocate_number_from_template(doc)
+
+	return {
+		"name": invoice,
+		"old_status": old_status,
+		"new_status": target,
+		"allocated_number": allocated,
+	}
+
+
+def _allocate_number_from_template(doc):
+	"""Cấp số hóa đơn kế tiếp từ Vietnam E-Invoice Template khớp với hóa đơn.
+
+	Khớp theo (company, form_no, serial) đang "Đang sử dụng". Khóa dòng FOR UPDATE
+	để 2 phiên phát hành đồng thời không cấp trùng số. Tăng current_number; nếu
+	hóa đơn CHƯA có số (vn_einvoice_number trống — số nhập tay từ provider được
+	giữ nguyên) thì gán số vừa cấp. Trả số đã cấp (int) hoặc None nếu không có
+	mẫu khớp / hóa đơn đã có số.
+	"""
+	form_no = doc.get("vn_einvoice_form_no")
+	serial = doc.get("vn_einvoice_serial")
+	if not form_no or not serial:
+		return None
+
+	tpl_name = frappe.db.get_value(
+		"Vietnam E-Invoice Template",
+		{
+			"company": doc.company,
+			"form_no": form_no,
+			"serial": serial,
+			"status": "Đang sử dụng",
+		},
+		"name",
+	)
+	if not tpl_name:
+		return None
+
+	# Khóa dòng mẫu để cấp số tuần tự, không trùng khi phát hành đồng thời
+	row = frappe.db.sql(
+		"""select from_number, current_number from `tabVietnam E-Invoice Template`
+		where name = %s for update""",
+		tpl_name,
+		as_dict=True,
+	)
+	if not row:
+		return None
+	from_number = int(row[0].from_number or 1)
+	current = int(row[0].current_number or 0)
+	next_number = max(current + 1, from_number)
+	frappe.db.set_value(
+		"Vietnam E-Invoice Template", tpl_name, "current_number", next_number
+	)
+
+	if not doc.get("vn_einvoice_number"):
+		doc.db_set("vn_einvoice_number", str(next_number), update_modified=True)
+		doc.add_comment(
+			"Info",
+			_("Cấp số hóa đơn {0} từ mẫu {1} (mẫu số {2} — ký hiệu {3}).").format(
+				next_number, tpl_name, form_no, serial
+			),
+		)
+	return next_number
+
+
+@frappe.whitelist()
+def get_templates(company):
+	"""Danh mục mẫu số/ký hiệu hóa đơn ĐANG SỬ DỤNG của 1 công ty — cho select
+	"Mẫu số"/"Ký hiệu" trên form lập hóa đơn (SalesEInvoiceTab).
+
+	Trả list {name, form_no, serial, invoice_type, from_number, current_number}.
+	"""
+	require_accounting_read(company)
+	return frappe.get_all(
+		"Vietnam E-Invoice Template",
+		filters={"company": company, "status": "Đang sử dụng"},
+		fields=["name", "form_no", "serial", "invoice_type", "from_number", "current_number"],
+		order_by="form_no asc, serial asc",
+	)
 
 
 # Loại HĐ điều chỉnh/thay thế được phép lập, và trạng thái ĐÍCH của hóa đơn gốc

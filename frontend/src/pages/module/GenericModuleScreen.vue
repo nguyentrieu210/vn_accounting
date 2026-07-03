@@ -31,6 +31,8 @@ import BudgetFormModal from './BudgetFormModal.vue'
 import { openBudget } from './budgetStore.js'
 import SalarySheetModal from './SalarySheetModal.vue'
 import { openSalarySheet } from './payrollStore.js'
+import PaySalaryModal from './PaySalaryModal.vue'
+import { openPaySalary } from './payrollStore.js'
 import CostingPeriodModal from './CostingPeriodModal.vue'
 import { openCosting } from './costingStore.js'
 
@@ -672,6 +674,9 @@ function closeDetail() {
               <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"></path></svg>{{ cfg.cta }}
             </button>
             <button class="gm-ghost" @click="onImport">Nhập từ Excel</button>
+            <button v-if="isPayroll" class="gm-cta" @click="openPaySalary" style="background:var(--muted)">
+              <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h14v9H3zM3 9h14"></path></svg>Chi trả / nộp
+            </button>
             <div style="display:flex;align-items:center;gap:7px;height:32px;padding:0 10px;border:1px solid var(--border);border-radius:7px;background:var(--surface);width:250px">
               <svg viewBox="0 0 20 20" width="13" height="13" style="flex:none;color:var(--faint)" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M9 14.5a5.5 5.5 0 100-11 5.5 5.5 0 000 11zM13 13l4 4"></path></svg>
               <input v-model="q" placeholder="Tìm kiếm trong danh sách… (F3)" style="flex:1;border:none;outline:none;background:transparent;color:var(--text);font-size:12.5px;font-family:inherit;min-width:0">
@@ -775,6 +780,7 @@ function closeDetail() {
     <!-- Modal lập ngân sách / bảng lương / kỳ tính giá thành (mỗi modal chỉ render đúng module) -->
     <BudgetFormModal v-if="isBudget" @saved="load" />
     <SalarySheetModal v-if="isPayroll" @saved="load" />
+    <PaySalaryModal v-if="isPayroll" @saved="load" />
     <CostingPeriodModal v-if="isCosting" @saved="load" />
 
     <!-- Modal ghi giảm / thanh lý TSCĐ -->

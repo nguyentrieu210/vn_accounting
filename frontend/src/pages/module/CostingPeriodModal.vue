@@ -6,18 +6,44 @@
 // Empty-state hướng dẫn gắn dimension đối tượng THCP khi 154 không phát sinh.
 import { computed } from 'vue'
 import { fmt } from '../../lib/format.js'
-import { gt, closeCosting, previewCosts, saveCosting } from './costingStore.js'
+import {
+  gt,
+  closeCosting,
+  previewCosts,
+  saveCosting,
+  reallocateOverhead,
+  unitCost,
+  MODE_COGS,
+  MODE_FG
+} from './costingStore.js'
 
 const emit = defineEmits(['saved'])
 
 const accLabel = (a) =>
   a.account_number ? a.account_number + ' — ' + (a.account_name || a.name) : a.name
+const itemLabel = (it) => (it.item_name ? it.item_name + ' (' + it.item_code + ')' : it.item_code)
 const totalOpening = computed(() => gt.rows.reduce((t, r) => t + (Number(r.opening) || 0), 0))
 const totalPeriod = computed(() => gt.rows.reduce((t, r) => t + (Number(r.period) || 0), 0))
+const totalOverhead = computed(() => gt.rows.reduce((t, r) => t + (Number(r.overhead) || 0), 0))
+const totalWipNew = computed(() =>
+  gt.rows.reduce(
+    (t, r) => t + (Number(r.opening) || 0) + (Number(r.period) || 0) + (Number(r.overhead) || 0),
+    0
+  )
+)
 const totalAcceptance = computed(() => gt.rows.reduce((t, r) => t + (Number(r.acceptance) || 0), 0))
 const canSave = computed(
   () => !gt.saving && !gt.defLoading && !gt.defError && gt.previewed && gt.rows.length > 0
 )
+
+// Dở dang mới của 1 dòng = dở dang đầu kỳ + tập hợp + CP chung phân bổ
+const wipNew = (r) => (Number(r.opening) || 0) + (Number(r.period) || 0) + (Number(r.overhead) || 0)
+
+// User sửa tỷ lệ % → đánh dấu đã chạm rồi phân bổ lại toàn bảng
+function onRatioInput(r) {
+  r._ratioTouched = true
+  reallocateOverhead()
+}
 
 async function onSave(alsoSubmit) {
   const name = await saveCosting(alsoSubmit)
@@ -31,15 +57,15 @@ async function onSave(alsoSubmit) {
     style="position:fixed;inset:0;z-index:120;background:rgba(16,24,40,.5);display:grid;place-items:center;animation:fadeIn .12s ease"
     @click.self="closeCosting"
   >
-    <div style="width:920px;max-width:calc(100vw - 40px);max-height:calc(100vh - 60px);background:var(--surface);border:1px solid var(--border);border-radius:13px;box-shadow:var(--shadow-lg);display:flex;flex-direction:column;animation:popIn .15s ease">
+    <div style="width:1140px;max-width:calc(100vw - 40px);max-height:calc(100vh - 60px);background:var(--surface);border:1px solid var(--border);border-radius:13px;box-shadow:var(--shadow-lg);display:flex;flex-direction:column;animation:popIn .15s ease">
       <!-- Header -->
       <div style="display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--border)">
         <div style="width:32px;height:32px;border-radius:9px;background:var(--primary-soft, var(--surface2));color:var(--primary);display:grid;place-items:center;flex:none">
           <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5L17.5 6 10 9.5 2.5 6zM2.5 10L10 13.5 17.5 10M2.5 14L10 17.5 17.5 14"></path></svg>
         </div>
         <div style="flex:1">
-          <div style="font-size:15px;font-weight:600">Kỳ tính giá thành — tập hợp chi phí TK 154 theo đối tượng</div>
-          <div style="font-size:11.5px;color:var(--faint);margin-top:1px">Tập hợp trực tiếp theo Đối tượng tập hợp chi phí · nghiệm thu Nợ 632 / Có 154</div>
+          <div style="font-size:15px;font-weight:600">Kỳ tính giá thành — tập hợp 154 + phân bổ CP chung 627 theo đối tượng</div>
+          <div style="font-size:11.5px;color:var(--faint);margin-top:1px">Phân bổ 627 → 154 · kết chuyển Nghiệm thu 632 hoặc Nhập kho thành phẩm 155</div>
         </div>
         <button class="h-grayt" @click="closeCosting" title="Đóng (Esc)" style="display:grid;place-items:center;width:28px;height:28px;border:none;border-radius:7px;background:transparent;color:var(--faint);cursor:pointer"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"></path></svg></button>
       </div>
@@ -82,6 +108,10 @@ async function onSave(alsoSubmit) {
               </select>
             </label>
             <button class="h-prim" @click="previewCosts" :disabled="gt.previewLoading || gt.defLoading" style="height:32px;padding:0 14px;border:none;border-radius:7px;background:var(--primary);color:#fff;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap">{{ gt.previewLoading ? 'Đang tập hợp…' : 'Tập hợp chi phí' }}</button>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;white-space:nowrap" title="Bật để gom CP SX chung TK 627 chưa gắn đối tượng trong kỳ và phân bổ về các đối tượng (Nợ 154 / Có 627)">
+              <input type="checkbox" v-model="gt.applyOverhead" @change="gt.previewed && previewCosts()" style="cursor:pointer">
+              Phân bổ CP chung 627
+            </label>
           </div>
 
           <!-- Lỗi tập hợp -->
@@ -109,48 +139,101 @@ async function onSave(alsoSubmit) {
               <span>Trong kỳ còn <b>{{ fmt(gt.unassignedPeriod) }}</b> phát sinh TK 154 <b>chưa gắn đối tượng tập hợp chi phí</b> — số này KHÔNG nằm trong bảng dưới. Bổ sung dimension trên chứng từ gốc rồi bấm "Tập hợp chi phí" lại.</span>
             </div>
 
-            <div style="border:1px solid var(--border);border-radius:9px;overflow:hidden">
-              <table style="width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px">
+            <!-- CP chung 627 chưa phân bổ -->
+            <div v-if="gt.applyOverhead" style="display:flex;align-items:center;gap:8px;padding:8px 12px;margin-bottom:10px;border:1px solid var(--border2);border-radius:8px;background:var(--surface2);font-size:12px;color:var(--text)">
+              <svg viewBox="0 0 20 20" width="14" height="14" style="flex:none;color:var(--primary)" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5L17.5 6 10 9.5 2.5 6zM2.5 10L10 13.5 17.5 10"></path></svg>
+              <span>Chi phí SX chung <b>TK 627</b> chưa gắn đối tượng trong kỳ: <b>{{ fmt(gt.totalOverhead) }}</b> — đang phân bổ về các đối tượng theo tỷ lệ CP trực tiếp. Sửa cột <b>Tỷ lệ %</b> để phân bổ tay (tổng nên = 100%). Ghi sổ sinh JE <b>Nợ 154 / Có 627</b>.</span>
+            </div>
+
+            <div style="border:1px solid var(--border);border-radius:9px;overflow-x:auto">
+              <table style="width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;min-width:1040px">
                 <thead>
                   <tr>
                     <th style="background:var(--surface2);padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;font-size:11px;font-weight:600;color:var(--muted)">Đối tượng THCP</th>
-                    <th style="background:var(--surface2);padding:8px 10px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:130px">Dở dang đầu kỳ</th>
-                    <th style="background:var(--surface2);padding:8px 10px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:130px">Phát sinh trong kỳ</th>
-                    <th style="background:var(--surface2);padding:8px 10px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:140px">Nghiệm thu kỳ này</th>
-                    <th style="background:var(--surface2);padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;font-size:11px;font-weight:600;color:var(--muted);width:190px">TK giá vốn (632)</th>
+                    <th style="background:var(--surface2);padding:8px 8px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:110px">Dở dang đầu kỳ</th>
+                    <th style="background:var(--surface2);padding:8px 8px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:110px">Tập hợp trong kỳ</th>
+                    <th v-if="gt.applyOverhead" style="background:var(--surface2);padding:8px 6px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:78px">Tỷ lệ %</th>
+                    <th v-if="gt.applyOverhead" style="background:var(--surface2);padding:8px 8px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:110px">CP chung phân bổ</th>
+                    <th style="background:var(--surface2);padding:8px 8px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:120px">Dở dang mới</th>
+                    <th style="background:var(--surface2);padding:8px 8px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:130px">Kết chuyển kỳ này</th>
+                    <th style="background:var(--surface2);padding:8px 8px;border-bottom:1px solid var(--border);text-align:left;font-size:11px;font-weight:600;color:var(--muted);width:170px">Chế độ / TK - Kho</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="r in gt.rows" :key="r.cost_object">
-                    <td style="padding:6px 10px;border-bottom:1px solid var(--border)">
-                      <div style="font-weight:600;color:var(--primary);white-space:nowrap">{{ r.cost_object }}</div>
-                      <div style="font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px">{{ r.cost_object_name }}</div>
-                    </td>
-                    <td style="padding:6px 10px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)">{{ fmt(r.opening) }}</td>
-                    <td style="padding:6px 10px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;font-weight:600">{{ fmt(r.period) }}</td>
-                    <td style="padding:6px 10px;border-bottom:1px solid var(--border);text-align:right">
-                      <input v-model.number="r.acceptance" type="number" min="0" step="any" style="width:120px;height:30px;padding:0 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;font-family:inherit;outline:none;text-align:right" :style="r.acceptance > r.opening + r.period + 0.005 ? 'border-color:var(--danger)' : ''">
-                    </td>
-                    <td style="padding:6px 10px;border-bottom:1px solid var(--border)">
-                      <select v-model="r.cogs_account" style="width:100%;height:30px;padding:0 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;font-family:inherit;outline:none">
-                        <option v-if="!gt.cogsAccounts.length" value="">Không có TK 632</option>
-                        <option v-for="a in gt.cogsAccounts" :key="a.name" :value="a.name">{{ accLabel(a) }}</option>
-                      </select>
-                    </td>
-                  </tr>
+                  <template v-for="r in gt.rows" :key="r.cost_object">
+                    <tr>
+                      <td style="padding:6px 10px;border-bottom:1px solid var(--border)">
+                        <div style="font-weight:600;color:var(--primary);white-space:nowrap">{{ r.cost_object }}</div>
+                        <div style="font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px">{{ r.cost_object_name }}</div>
+                      </td>
+                      <td style="padding:6px 8px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)">{{ fmt(r.opening) }}</td>
+                      <td style="padding:6px 8px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;font-weight:600">{{ fmt(r.period) }}</td>
+                      <td v-if="gt.applyOverhead" style="padding:6px 6px;border-bottom:1px solid var(--border);text-align:right">
+                        <input v-model.number="r.ratio" @input="onRatioInput(r)" type="number" min="0" step="any" style="width:60px;height:28px;padding:0 4px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;font-family:inherit;outline:none;text-align:right">
+                      </td>
+                      <td v-if="gt.applyOverhead" style="padding:6px 8px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;color:var(--primary)">{{ fmt(r.overhead) }}</td>
+                      <td style="padding:6px 8px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;font-weight:600">{{ fmt(wipNew(r)) }}</td>
+                      <td style="padding:6px 8px;border-bottom:1px solid var(--border);text-align:right">
+                        <input v-model.number="r.acceptance" type="number" min="0" step="any" style="width:110px;height:30px;padding:0 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;font-family:inherit;outline:none;text-align:right" :style="r.acceptance > wipNew(r) + 0.005 ? 'border-color:var(--danger)' : ''">
+                      </td>
+                      <td style="padding:6px 8px;border-bottom:1px solid var(--border)">
+                        <select v-model="r.mode" style="width:100%;height:30px;padding:0 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;font-family:inherit;outline:none">
+                          <option :value="MODE_COGS">Nghiệm thu 632</option>
+                          <option :value="MODE_FG">Nhập kho TP 155</option>
+                        </select>
+                        <select v-if="r.mode === MODE_COGS" v-model="r.cogs_account" style="width:100%;height:28px;margin-top:4px;padding:0 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:11.5px;font-family:inherit;outline:none">
+                          <option v-if="!gt.cogsAccounts.length" value="">Không có TK 632</option>
+                          <option v-for="a in gt.cogsAccounts" :key="a.name" :value="a.name">{{ accLabel(a) }}</option>
+                        </select>
+                      </td>
+                    </tr>
+                    <!-- Dòng phụ nhập kho thành phẩm 155: Item + Kho + Số lượng + giá thành đơn vị -->
+                    <tr v-if="r.mode === MODE_FG">
+                      <td :colspan="gt.applyOverhead ? 8 : 6" style="padding:0 10px 8px 10px;border-bottom:1px solid var(--border)">
+                        <div style="display:flex;flex-wrap:wrap;align-items:end;gap:8px;padding:8px 10px;background:var(--surface2);border-radius:7px">
+                          <label style="display:block">
+                            <span style="font-size:10.5px;color:var(--muted);display:block;margin-bottom:3px">Thành phẩm</span>
+                            <select v-model="r.fg_item" style="width:220px;height:28px;padding:0 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:11.5px;font-family:inherit;outline:none" :style="!r.fg_item ? 'border-color:var(--danger)' : ''">
+                              <option value="">— chọn Item —</option>
+                              <option v-for="it in gt.fgItems" :key="it.item_code" :value="it.item_code">{{ itemLabel(it) }}</option>
+                            </select>
+                          </label>
+                          <label style="display:block">
+                            <span style="font-size:10.5px;color:var(--muted);display:block;margin-bottom:3px">Kho nhập</span>
+                            <select v-model="r.fg_warehouse" style="width:180px;height:28px;padding:0 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:11.5px;font-family:inherit;outline:none" :style="!r.fg_warehouse ? 'border-color:var(--danger)' : ''">
+                              <option value="">— chọn kho —</option>
+                              <option v-for="w in gt.warehouses" :key="w.name" :value="w.name">{{ w.name }}</option>
+                            </select>
+                          </label>
+                          <label style="display:block">
+                            <span style="font-size:10.5px;color:var(--muted);display:block;margin-bottom:3px">Số lượng nhập</span>
+                            <input v-model.number="r.so_luong" type="number" min="0" step="any" style="width:100px;height:28px;padding:0 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:11.5px;font-family:inherit;outline:none;text-align:right" :style="(Number(r.so_luong) || 0) <= 0 ? 'border-color:var(--danger)' : ''">
+                          </label>
+                          <div style="display:block">
+                            <span style="font-size:10.5px;color:var(--muted);display:block;margin-bottom:3px">Giá thành đơn vị</span>
+                            <div style="height:28px;min-width:120px;display:flex;align-items:center;justify-content:flex-end;padding:0 8px;background:var(--surface);border:1px solid var(--border);border-radius:6px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--primary)">{{ fmt(unitCost(r)) }}</div>
+                          </div>
+                          <div style="font-size:11px;color:var(--faint);line-height:1.5;flex:1;min-width:180px">Nhập kho sinh <b>Stock Entry</b> (Material Receipt) — Nợ 155 / Có 154, giá nhập = giá thành đơn vị.</div>
+                        </div>
+                      </td>
+                    </tr>
+                  </template>
                 </tbody>
                 <tfoot>
                   <tr>
                     <td style="padding:8px 10px;text-align:right;font-size:12px;font-weight:600;color:var(--muted)">Tổng cộng</td>
-                    <td style="padding:8px 10px;text-align:right;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--muted)">{{ fmt(totalOpening) }}</td>
-                    <td style="padding:8px 10px;text-align:right;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums">{{ fmt(totalPeriod) }}</td>
-                    <td style="padding:8px 10px;text-align:right;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--primary)">{{ fmt(totalAcceptance) }}</td>
+                    <td style="padding:8px 8px;text-align:right;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--muted)">{{ fmt(totalOpening) }}</td>
+                    <td style="padding:8px 8px;text-align:right;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums">{{ fmt(totalPeriod) }}</td>
+                    <td v-if="gt.applyOverhead"></td>
+                    <td v-if="gt.applyOverhead" style="padding:8px 8px;text-align:right;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--primary)">{{ fmt(totalOverhead) }}</td>
+                    <td style="padding:8px 8px;text-align:right;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums">{{ fmt(totalWipNew) }}</td>
+                    <td style="padding:8px 8px;text-align:right;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--primary)">{{ fmt(totalAcceptance) }}</td>
                     <td></td>
                   </tr>
                 </tfoot>
               </table>
             </div>
-            <div style="font-size:11.5px;color:var(--faint);line-height:1.6;margin-top:10px">Nghiệm thu sinh 1 bút toán gộp: mỗi đối tượng <b>Nợ TK giá vốn / Có TK 154</b> theo số nghiệm thu, gắn dimension đối tượng trên cả 2 dòng — dở dang kỳ sau tự trừ đúng đối tượng.</div>
+            <div style="font-size:11.5px;color:var(--faint);line-height:1.6;margin-top:10px">Ghi sổ (Cất &amp; Kết chuyển): (1) phân bổ CP chung <b>Nợ 154 / Có 627</b> theo tỷ lệ; (2) mỗi đối tượng — <b>Nghiệm thu 632</b> sinh JE gộp Nợ 632 / Có 154, hoặc <b>Nhập kho TP 155</b> sinh Stock Entry Nợ 155 / Có 154. Dimension đối tượng gắn trên mọi bút toán 154.</div>
           </template>
 
           <!-- Chưa bấm tập hợp lần nào -->
@@ -168,7 +251,7 @@ async function onSave(alsoSubmit) {
         <div style="flex:1"></div>
         <button class="h-bd" @click="closeCosting" :disabled="gt.saving" style="height:34px;padding:0 14px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-weight:500;cursor:pointer">Đóng</button>
         <button class="h-bd" @click="onSave(false)" :disabled="!canSave" style="height:34px;padding:0 14px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer">{{ gt.saving ? 'Đang cất…' : 'Cất nháp' }}</button>
-        <button class="h-prim" @click="onSave(true)" :disabled="!canSave" style="height:34px;padding:0 16px;border:none;border-radius:7px;background:var(--primary);color:#fff;font-size:12.5px;font-weight:600;cursor:pointer">{{ gt.saving ? 'Đang xử lý…' : 'Cất & Nghiệm thu' }}</button>
+        <button class="h-prim" @click="onSave(true)" :disabled="!canSave" style="height:34px;padding:0 16px;border:none;border-radius:7px;background:var(--primary);color:#fff;font-size:12.5px;font-weight:600;cursor:pointer">{{ gt.saving ? 'Đang xử lý…' : 'Cất & Kết chuyển' }}</button>
       </div>
     </div>
   </div>

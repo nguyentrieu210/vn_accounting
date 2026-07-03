@@ -3,20 +3,26 @@
 
 """Kỳ tính giá thành theo Đối tượng tập hợp chi phí (GT-.YYYY.-.####).
 
-Quy tắc quan sát từ MISA AMIS (giá thành công trình/đơn hàng, scope v1 tối giản):
+Quy tắc quan sát từ MISA AMIS (giá thành công trình/đơn hàng/sản xuất):
 - Chi phí công trình/sản phẩm treo TK 154* và gắn dimension "Đối tượng tập hợp
   chi phí" (Vietnam Cost Object) ngay trên chứng từ chi phí.
+- PHÂN BỔ CHI PHÍ CHUNG (627*): chi phí SX chung phát sinh KHÔNG gắn 1 đối tượng
+  (treo 627* không có dimension) → phân bổ về từng đối tượng theo tiêu thức (mặc
+  định = tỷ lệ CP trực tiếp 154 đã tập hợp; cho phép nhập tay % ty_le_phan_bo).
+  Ghi sổ: mỗi đối tượng 1 cặp Nợ 154 (gắn dimension) / Có 627 (nguồn) — dở dang
+  đối tượng tăng, kết chuyển tính trên tổng mới.
 - Kỳ tính giá thành TẬP HỢP: mỗi đối tượng 1 dòng — dở dang đầu kỳ (lũy kế
   Nợ − Có 154* trước from_date) + chi phí tập hợp trong kỳ (Nợ − Có 154* trong
-  [from_date, to_date]). Hai cột readonly — luôn đổ lại từ sổ cái khi Cất.
-- NGHIỆM THU (ghi sổ): 1 Journal Entry gộp, mỗi dòng nghiệm thu > 0 là 1 cặp
-  Nợ TK giá vốn (632) / Có TK 154 (wip_account), số tiền = giá trị nghiệm thu,
-  gắn dimension đối tượng trên CẢ 2 dòng. Không được nghiệm thu vượt quá
-  dở dang đầu kỳ + tập hợp trong kỳ của từng đối tượng.
-- Hủy chứng từ → hủy Journal Entry nghiệm thu.
-
-Scope v1: tập hợp TRỰC TIẾP + nghiệm thu — CHƯA phân bổ chi phí chung
-(627/642 → 154) và chưa tính giá thành đơn vị sản phẩm nhập kho.
+  [from_date, to_date]) + CP chung phân bổ. Ba cột readonly — đổ lại khi Cất.
+- KẾT CHUYỂN (ghi sổ) theo chế độ từng dòng (che_do_ket_chuyen):
+  * "Nghiệm thu 632": Nợ TK giá vốn (632) / Có TK 154 (gộp 1 Journal Entry, gắn
+    dimension đối tượng trên cả 2 dòng) — dịch vụ/công trình.
+  * "Nhập kho thành phẩm 155": gộp vào JE kết chuyển — Nợ 155 (TK kho thành phẩm)
+    / Có 154, tính giá thành đơn vị (= giá trị / số lượng) để tham chiếu. Không
+    được kết chuyển vượt dở dang đầu kỳ + tập hợp + CP chung phân bổ. (Tồn kho
+    perpetual của thành phẩm để v2 — ERPNext v16 chặn TK 154 stock-type làm
+    Difference Account của Stock Entry nên dùng JE thuần Nợ 155 / Có 154.)
+- Hủy chứng từ → hủy JE phân bổ CP chung + JE kết chuyển.
 """
 
 import frappe
@@ -27,6 +33,8 @@ from frappe.utils import flt, getdate
 from vn_accounting.api.costing import (
 	COST_OBJECT_FIELD,
 	collect_costs_by_object,
+	collect_overhead,
+	compute_overhead_allocation,
 	get_default_cogs_account,
 	get_default_wip_account,
 	has_cost_object_dimension,
@@ -38,6 +46,9 @@ STATUS_DRAFT = "Nháp"
 STATUS_ACCEPTED = "Đã nghiệm thu"
 STATUS_CANCELLED = "Đã hủy"
 
+MODE_COGS = "Nghiệm thu 632"
+MODE_FG = "Nhập kho thành phẩm 155"
+
 
 class VietnamCostingPeriod(Document):
 	# ------------------------------------------------------------------
@@ -48,25 +59,49 @@ class VietnamCostingPeriod(Document):
 		self._set_default_accounts()
 		self._validate_lines()
 		if self.docstatus == 0:
-			# Cất nháp → luôn đổ lại số tập hợp từ sổ cái (chống số liệu cũ khi
-			# người dùng sửa kỳ hoặc có chứng từ chi phí mới sau khi preview)
+			# Cất nháp → luôn đổ lại số tập hợp + CP chung từ sổ cái (chống số liệu
+			# cũ khi người dùng sửa kỳ hoặc có chứng từ chi phí mới sau khi preview)
 			self._refresh_costs_from_gl()
 		self._compute_totals()
 		self._validate_acceptance()
+		self._validate_fg_lines()
 		if not self.status:
 			self.status = STATUS_DRAFT
 
 	def on_submit(self):
 		if not self.lines:
 			frappe.throw(
-				_("Chưa có dòng đối tượng nào. Bấm \"Tập hợp chi phí\" trước khi nghiệm thu."),
+				_("Chưa có dòng đối tượng nào. Bấm \"Tập hợp chi phí\" trước khi kết chuyển."),
 				title=_("Thiếu dữ liệu tập hợp"),
 			)
-		je = self._make_acceptance_journal_entry()
-		self.db_set({"journal_entry": je.name, "status": STATUS_ACCEPTED})
+		if not has_cost_object_dimension():
+			frappe.throw(
+				_(
+					"Chưa cài dimension \"Đối tượng tập hợp chi phí\" trên sổ cái —"
+					" chạy vn_accounting.setup.dimensions.create_accounting_dimensions"
+					" trước khi kết chuyển."
+				),
+				title=_("Thiếu Accounting Dimension"),
+			)
+		# [1] Phân bổ chi phí chung 627* → Nợ 154 / Có 627 (nếu có)
+		oh_je = self._make_overhead_journal_entry()
+		# [2] Kết chuyển gộp 1 JE: mode "Nghiệm thu 632" → Nợ 632 / Có 154;
+		#     mode "Nhập kho thành phẩm 155" → Nợ 155 (TK kho thành phẩm) / Có 154.
+		#     Cùng gắn dimension đối tượng cả 2 vế. (Không dùng Stock Entry vì ERPNext
+		#     v16 chặn TK 154 stock-type làm Difference Account của phiếu nhập; tồn kho
+		#     perpetual của thành phẩm để v2.)
+		accept_je = self._make_acceptance_journal_entry()
+		updates = {"status": STATUS_ACCEPTED}
+		if accept_je:
+			updates["journal_entry"] = accept_je.name
+		if oh_je:
+			updates["journal_entry_overhead"] = oh_je.name
+		self.db_set(updates)
 
 	def on_cancel(self):
-		self._cancel_journal_entry()
+		self._cancel_journal_entry(self.journal_entry)
+		self._cancel_journal_entry(self.journal_entry_overhead)
+		self._cancel_finished_goods_entries()
 		self.db_set("status", STATUS_CANCELLED)
 
 	# ------------------------------------------------------------------
@@ -81,7 +116,7 @@ class VietnamCostingPeriod(Document):
 			self.posting_date = self.to_date
 
 	def _set_default_accounts(self):
-		"""Điền TK mặc định: header 154 (Có khi nghiệm thu), từng dòng 632 (Nợ)."""
+		"""Điền TK mặc định: header 154 (Có khi kết chuyển), dòng chế độ 632 → TK 632."""
 		if not self.wip_account:
 			self.wip_account = get_default_wip_account(self.company)
 		if not self.wip_account:
@@ -92,6 +127,9 @@ class VietnamCostingPeriod(Document):
 
 		default_cogs = None
 		for line in self.lines:
+			# Chỉ dòng chế độ Nghiệm thu 632 mới cần TK giá vốn
+			if (line.che_do_ket_chuyen or MODE_COGS) != MODE_COGS:
+				continue
 			if not line.cogs_account:
 				if default_cogs is None:
 					default_cogs = get_default_cogs_account(self.company)
@@ -132,14 +170,58 @@ class VietnamCostingPeriod(Document):
 			seen.add(line.cost_object)
 			if flt(line.acceptance_value) < 0:
 				frappe.throw(
-					_("Dòng {0}: Giá trị nghiệm thu không được âm.").format(line.idx)
+					_("Dòng {0}: Giá trị kết chuyển không được âm.").format(line.idx)
 				)
+			if not line.che_do_ket_chuyen:
+				line.che_do_ket_chuyen = MODE_COGS
+
+	def _validate_fg_lines(self):
+		"""Dòng chế độ Nhập kho thành phẩm 155 phải có Item + Kho + Số lượng > 0.
+
+		Cũng tính giá thành đơn vị (unit_cost) = giá trị kết chuyển / số lượng để
+		hiển thị + làm basic_rate khi nhập kho.
+		"""
+		for line in self.lines:
+			mode = line.che_do_ket_chuyen or MODE_COGS
+			if mode != MODE_FG:
+				# Dòng 632: xóa số liệu nhập kho (nếu người dùng đổi chế độ)
+				line.unit_cost = 0.0
+				continue
+			amount = flt(line.acceptance_value)
+			if amount <= TOLERANCE:
+				# Không kết chuyển dòng này → bỏ qua (kể cả thiếu Item/kho)
+				line.unit_cost = 0.0
+				continue
+			if not line.fg_item:
+				frappe.throw(
+					_("Dòng {0}: Chế độ nhập kho thành phẩm 155 phải chọn Thành phẩm (Item).").format(
+						line.idx
+					)
+				)
+			if not line.fg_warehouse:
+				frappe.throw(
+					_("Dòng {0}: Chế độ nhập kho thành phẩm 155 phải chọn Kho nhập.").format(line.idx)
+				)
+			if flt(line.so_luong_nhap) <= 0:
+				frappe.throw(
+					_("Dòng {0}: Số lượng nhập kho thành phẩm phải lớn hơn 0.").format(line.idx)
+				)
+			# Kiểm kho thuộc company
+			wh_company = frappe.db.get_value("Warehouse", line.fg_warehouse, "company")
+			if wh_company and wh_company != self.company:
+				frappe.throw(
+					_("Dòng {0}: Kho {1} không thuộc công ty {2}.").format(
+						line.idx, line.fg_warehouse, self.company
+					)
+				)
+			line.unit_cost = flt(amount / flt(line.so_luong_nhap))
 
 	def _refresh_costs_from_gl(self):
-		"""Đổ lại dở dang đầu kỳ + chi phí tập hợp trong kỳ của từng dòng từ GL Entry.
+		"""Đổ lại dở dang đầu kỳ + tập hợp trong kỳ + CP chung phân bổ của từng dòng.
 
-		Chỉ cập nhật 2 cột readonly; giá trị nghiệm thu người dùng nhập giữ nguyên
-		(dòng chưa nhập/None → mặc định = dở dang + tập hợp).
+		Chỉ cập nhật cột readonly (opening_wip, period_cost, cp_chung_phan_bo,
+		ty_le_phan_bo); giá trị kết chuyển (acceptance_value) người dùng nhập giữ
+		nguyên (None → mặc định = dở dang + tập hợp + CP chung phân bổ).
 		"""
 		if not self.lines:
 			return
@@ -148,84 +230,186 @@ class VietnamCostingPeriod(Document):
 			# kèm hướng dẫn (tránh lỗi SQL khó hiểu khi cất nháp).
 			return
 		objects, _unassigned = collect_costs_by_object(self.company, self.from_date, self.to_date)
+
+		# CP chung 627* CHỈ tính khi người dùng BẬT apply_overhead — tránh tự quét mọi
+		# phát sinh 627 chưa gắn đối tượng của công ty vào MỌI kỳ giá thành (phá dịch
+		# vụ/công trình + backward-compat). Tắt → chỉ kết chuyển CP trực tiếp trên 154.
+		active = {}
+		overrides = {}
 		for line in self.lines:
 			agg = objects.get(line.cost_object) or {"opening": 0.0, "period": 0.0}
+			active[line.cost_object] = agg
+			if flt(line.ty_le_phan_bo):
+				overrides[line.cost_object] = flt(line.ty_le_phan_bo)
+		if self.apply_overhead:
+			total_overhead, _by_account = collect_overhead(self.company, self.from_date, self.to_date)
+			allocation = compute_overhead_allocation(active, total_overhead, overrides)
+		else:
+			total_overhead = 0.0
+			allocation = {}
+
+		self.total_overhead_period = flt(total_overhead)
+		for line in self.lines:
+			agg = active.get(line.cost_object) or {"opening": 0.0, "period": 0.0}
 			line.opening_wip = flt(agg["opening"])
 			line.period_cost = flt(agg["period"])
+			alloc = allocation.get(line.cost_object) or {"ty_le": 0.0, "cp_chung": 0.0}
+			line.cp_chung_phan_bo = flt(alloc["cp_chung"])
+			line.ty_le_phan_bo = flt(alloc["ty_le"])
+			available = flt(line.opening_wip) + flt(line.period_cost) + flt(line.cp_chung_phan_bo)
 			if line.acceptance_value is None:
-				line.acceptance_value = max(flt(line.opening_wip) + flt(line.period_cost), 0.0)
+				line.acceptance_value = max(available, 0.0)
 
 	def _compute_totals(self):
 		self.total_period_cost = sum(flt(line.period_cost) for line in self.lines)
+		self.total_overhead_allocated = sum(flt(line.cp_chung_phan_bo) for line in self.lines)
 		self.total_acceptance = sum(flt(line.acceptance_value) for line in self.lines)
 
 	def _validate_acceptance(self):
-		"""Chặn nghiệm thu vượt quá dở dang đầu kỳ + tập hợp trong kỳ của từng đối tượng."""
+		"""Chặn kết chuyển vượt dở dang đầu kỳ + tập hợp trong kỳ + CP chung phân bổ."""
 		for line in self.lines:
 			acceptance = flt(line.acceptance_value)
 			if acceptance <= TOLERANCE:
-				# Không nghiệm thu dòng này — luôn hợp lệ (kể cả đối tượng dư Có)
+				# Không kết chuyển dòng này — luôn hợp lệ (kể cả đối tượng dư Có)
 				continue
-			available = flt(line.opening_wip) + flt(line.period_cost)
+			available = (
+				flt(line.opening_wip) + flt(line.period_cost) + flt(line.cp_chung_phan_bo)
+			)
 			if acceptance > available + TOLERANCE:
 				frappe.throw(
 					_(
-						"Dòng {0}: Giá trị nghiệm thu {1} của đối tượng {2} vượt quá"
-						" dở dang đầu kỳ + chi phí tập hợp trong kỳ ({3})."
+						"Dòng {0}: Giá trị kết chuyển {1} của đối tượng {2} vượt quá"
+						" dở dang đầu kỳ + chi phí tập hợp + CP chung phân bổ ({3})."
 					).format(
 						line.idx,
 						frappe.format_value(line.acceptance_value, {"fieldtype": "Currency"}),
 						line.cost_object,
 						frappe.format_value(available, {"fieldtype": "Currency"}),
 					),
-					title=_("Nghiệm thu vượt chi phí tập hợp"),
+					title=_("Kết chuyển vượt chi phí tập hợp"),
 				)
 
 	# ------------------------------------------------------------------
-	# Journal Entry nghiệm thu
+	# Journal Entry phân bổ chi phí chung 627* → Nợ 154 / Có 627
 	# ------------------------------------------------------------------
-	def _make_acceptance_journal_entry(self):
-		if not has_cost_object_dimension():
+	def _default_cost_center(self):
+		cc = frappe.get_cached_value("Company", self.company, "cost_center")
+		if cc:
+			return cc
+		rows = frappe.get_all(
+			"Cost Center",
+			filters={"company": self.company, "is_group": 0, "disabled": 0},
+			pluck="name",
+			limit=1,
+		)
+		return rows[0] if rows else None
+
+	def _make_overhead_journal_entry(self):
+		"""Phân bổ CP chung 627* về các đối tượng: mỗi đối tượng Nợ 154 / Có 627 (nguồn).
+
+		Đọc lại tổng + phân bổ theo TK nguồn từ collect_overhead để ghi Có đúng từng
+		TK 627 leaf. Có nhiều đối tượng nhận phân bổ + nhiều TK nguồn → JE gộp cân đối
+		bằng cách: mỗi đối tượng ghi Nợ 154 = phần được phân bổ (gắn dimension); phần
+		Có 627 chia theo tỷ trọng số dư từng TK nguồn (tổng Có = tổng Nợ). None nếu
+		không có CP chung để phân bổ.
+		"""
+		total_overhead = flt(self.total_overhead_period)
+		total_allocated = sum(flt(line.cp_chung_phan_bo) for line in self.lines)
+		if total_allocated <= TOLERANCE:
+			return None
+
+		_total, by_account = collect_overhead(self.company, self.from_date, self.to_date)
+		# Chuẩn hóa TK nguồn có số dư Nợ dương (chi phí phát sinh) để ghi Có phân bổ.
+		sources = [(acc, flt(amt)) for acc, amt in by_account.items() if flt(amt) > TOLERANCE]
+		src_sum = sum(amt for _acc, amt in sources)
+		if not sources or src_sum <= TOLERANCE:
 			frappe.throw(
 				_(
-					"Chưa cài dimension \"Đối tượng tập hợp chi phí\" trên sổ cái —"
-					" chạy vn_accounting.setup.dimensions.create_accounting_dimensions"
-					" trước khi nghiệm thu."
+					"Không tìm thấy chi phí sản xuất chung 627* dương chưa phân bổ trong kỳ"
+					" để phân bổ ({0}). Kiểm tra lại phát sinh 627 không gắn đối tượng."
+				).format(
+					frappe.format_value(total_allocated, {"fieldtype": "Currency"})
 				),
-				title=_("Thiếu Accounting Dimension"),
+				title=_("Không có nguồn CP chung"),
 			)
 
-		accept_lines = [line for line in self.lines if flt(line.acceptance_value) > TOLERANCE]
-		if not accept_lines:
-			frappe.throw(
-				_("Không có dòng nào có giá trị nghiệm thu lớn hơn 0 — không thể ghi sổ."),
-				title=_("Chưa có giá trị nghiệm thu"),
-			)
-
-		default_cost_center = frappe.get_cached_value("Company", self.company, "cost_center")
-		if not default_cost_center:
-			cc = frappe.get_all(
-				"Cost Center",
-				filters={"company": self.company, "is_group": 0, "disabled": 0},
-				pluck="name",
-				limit=1,
-			)
-			default_cost_center = cc[0] if cc else None
-
+		default_cc = self._default_cost_center()
 		je = frappe.new_doc("Journal Entry")
 		je.voucher_type = "Journal Entry"
 		je.company = self.company
 		je.posting_date = self.posting_date
 		je.user_remark = _(
-			"Nghiệm thu giá thành kỳ {0} – {1} — chứng từ {2}"
+			"Phân bổ chi phí SX chung 627 kỳ {0} – {1} — chứng từ {2}"
 		).format(self.from_date, self.to_date, self.name)
-		for line in accept_lines:
-			amount = flt(line.acceptance_value)
-			# Nợ 632 (giá vốn) — gắn dimension đối tượng để soi lại theo đối tượng
+
+		# Nợ 154 từng đối tượng (gắn dimension) = phần được phân bổ
+		for line in self.lines:
+			amount = flt(line.cp_chung_phan_bo)
+			if amount <= TOLERANCE:
+				continue
 			je.append(
 				"accounts",
 				{
-					"account": line.cogs_account,
+					"account": self.wip_account,
+					"debit_in_account_currency": amount,
+					"cost_center": default_cc,
+					COST_OBJECT_FIELD: line.cost_object,
+				},
+			)
+		# Có 627 chia theo tỷ trọng số dư từng TK nguồn (tổng Có = total_allocated)
+		credited = 0.0
+		for idx, (acc, amt) in enumerate(sources):
+			if idx == len(sources) - 1:
+				credit = flt(total_allocated - credited, 2)  # dồn chênh lệch làm tròn
+			else:
+				credit = flt(total_allocated * amt / src_sum, 2)
+			credited += credit
+			if credit <= TOLERANCE:
+				continue
+			je.append(
+				"accounts",
+				{
+					"account": acc,
+					"credit_in_account_currency": credit,
+					"cost_center": default_cc,
+				},
+			)
+		je.flags.ignore_permissions = True
+		je.flags.ignore_vn_books_closing = True
+		je.insert(ignore_permissions=True)
+		je.submit()
+		return je
+
+	# ------------------------------------------------------------------
+	# Journal Entry nghiệm thu (chế độ 632) — Nợ 632 / Có 154
+	# ------------------------------------------------------------------
+	def _make_acceptance_journal_entry(self):
+		accept_lines = [
+			line for line in self.lines if flt(line.acceptance_value) > TOLERANCE
+		]
+		if not accept_lines:
+			return None
+
+		default_cost_center = self._default_cost_center()
+		je = frappe.new_doc("Journal Entry")
+		je.voucher_type = "Journal Entry"
+		je.company = self.company
+		je.posting_date = self.posting_date
+		je.user_remark = _(
+			"Kết chuyển giá thành kỳ {0} – {1} — chứng từ {2}"
+		).format(self.from_date, self.to_date, self.name)
+		for line in accept_lines:
+			amount = flt(line.acceptance_value)
+			mode = line.che_do_ket_chuyen or MODE_COGS
+			# Nợ TK kết chuyển: 632 (nghiệm thu dịch vụ/công trình) hoặc 155 (nhập kho
+			# thành phẩm) — gắn dimension đối tượng để soi lại theo đối tượng.
+			debit_account = (
+				line.cogs_account if mode == MODE_COGS else self._fg_inventory_account(line)
+			)
+			je.append(
+				"accounts",
+				{
+					"account": debit_account,
 					"debit_in_account_currency": amount,
 					"cost_center": default_cost_center,
 					COST_OBJECT_FIELD: line.cost_object,
@@ -242,17 +426,120 @@ class VietnamCostingPeriod(Document):
 				},
 			)
 		je.flags.ignore_permissions = True
+		je.flags.ignore_vn_books_closing = True
 		je.insert(ignore_permissions=True)
 		je.submit()
 		return je
 
-	def _cancel_journal_entry(self):
-		if not self.journal_entry:
+	def _fg_inventory_account(self, line):
+		"""TK kho thành phẩm (155) cho dòng nhập kho: ưu tiên Item Default
+		default_inventory_account của thành phẩm, else TK 155 chi tiết đầu tiên."""
+		acc = None
+		if line.fg_item:
+			acc = frappe.db.get_value(
+				"Item Default",
+				{"parent": line.fg_item, "company": self.company},
+				"default_inventory_account",
+			)
+		if not acc:
+			rows = frappe.get_all(
+				"Account",
+				filters={
+					"company": self.company,
+					"is_group": 0,
+					"disabled": 0,
+					"account_number": ("like", "155%"),
+				},
+				pluck="name",
+				order_by="account_number, name",
+				limit=1,
+			)
+			acc = rows[0] if rows else None
+		if not acc:
+			frappe.throw(
+				_(
+					"Dòng {0}: Không tìm thấy TK kho thành phẩm (155) — cấu hình TK kho"
+					" cho thành phẩm hoặc bổ sung TK 155 vào COA."
+				).format(line.idx)
+			)
+		return acc
+
+	# ------------------------------------------------------------------
+	# Nhập kho thành phẩm (chế độ 155) — Stock Entry Material Receipt, Có 154
+	# ------------------------------------------------------------------
+	def _make_finished_goods_entries(self):
+		"""Mỗi dòng chế độ Nhập kho thành phẩm 155: 1 Stock Entry (Material Receipt).
+
+		Item nhập vào kho với basic_rate = giá thành đơn vị (unit_cost). Đặt
+		expense_account của dòng = TK 154 (wip_account) → phần Có của phiếu nhập
+		ghi vào 154 thay vì TK chênh lệch mặc định → GL Nợ 155 (TK kho của Item/
+		Warehouse) / Có 154. Gắn dimension đối tượng lên dòng nếu Stock Entry Detail
+		có field dimension (để trừ đúng đối tượng ở kỳ sau).
+		"""
+		fg_lines = [
+			line
+			for line in self.lines
+			if (line.che_do_ket_chuyen or MODE_COGS) == MODE_FG
+			and flt(line.acceptance_value) > TOLERANCE
+		]
+		if not fg_lines:
 			return
-		je = frappe.get_doc("Journal Entry", self.journal_entry)
+
+		default_cc = self._default_cost_center()
+		has_dim_on_sed = frappe.get_meta("Stock Entry Detail").has_field(COST_OBJECT_FIELD)
+		for line in fg_lines:
+			qty = flt(line.so_luong_nhap)
+			amount = flt(line.acceptance_value)
+			basic_rate = flt(line.unit_cost) or (flt(amount / qty) if qty else 0.0)
+			item_row = {
+				"item_code": line.fg_item,
+				"qty": qty,
+				"t_warehouse": line.fg_warehouse,
+				# TK đối ứng Có của phiếu nhập = 154 (thay vì TK chênh lệch mặc định)
+				"expense_account": self.wip_account,
+				"basic_rate": basic_rate,
+				"allow_zero_valuation_rate": 0,
+			}
+			if default_cc:
+				item_row["cost_center"] = default_cc
+			if has_dim_on_sed:
+				item_row[COST_OBJECT_FIELD] = line.cost_object
+
+			se = frappe.new_doc("Stock Entry")
+			se.stock_entry_type = "Material Receipt"
+			se.purpose = "Material Receipt"
+			se.company = self.company
+			se.posting_date = self.posting_date
+			se.set_posting_time = 1
+			if frappe.get_meta("Stock Entry").has_field("vn_stock_voucher_type"):
+				se.vn_stock_voucher_type = "Nhập kho thành phẩm sản xuất"
+			se.append("items", item_row)
+			se.flags.ignore_permissions = True
+			se.flags.ignore_vn_books_closing = True
+			se.insert(ignore_permissions=True)
+			se.submit()
+			line.db_set("stock_entry", se.name)
+
+	def _cancel_journal_entry(self, je_name):
+		if not je_name:
+			return
+		je = frappe.get_doc("Journal Entry", je_name)
 		if je.docstatus == 1:
 			je.flags.ignore_permissions = True
+			je.flags.ignore_vn_books_closing = True
 			je.cancel()
+
+	def _cancel_finished_goods_entries(self):
+		for line in self.lines:
+			if not line.stock_entry:
+				continue
+			if not frappe.db.exists("Stock Entry", line.stock_entry):
+				continue
+			se = frappe.get_doc("Stock Entry", line.stock_entry)
+			if se.docstatus == 1:
+				se.flags.ignore_permissions = True
+				se.flags.ignore_vn_books_closing = True
+				se.cancel()
 
 	# ------------------------------------------------------------------
 	# Tập hợp chi phí (gọi từ client — run_doc_method)
@@ -261,9 +548,10 @@ class VietnamCostingPeriod(Document):
 	def collect_costs(self):
 		"""Dựng lại toàn bộ dòng đối tượng từ GL Entry TK 154* theo dimension.
 
-		Mỗi đối tượng còn dở dang đầu kỳ / có phát sinh trong kỳ = 1 dòng; đề xuất
-		nghiệm thu = dở dang + tập hợp (không âm). Chỉ chạy trên bản nháp — lưu
-		luôn doc rồi trả {lines, total_period_cost, unassigned_period} cho FE.
+		Mỗi đối tượng còn dở dang đầu kỳ / có phát sinh trong kỳ = 1 dòng; phân bổ
+		CP chung 627* theo tiêu thức CP trực tiếp; đề xuất kết chuyển = dở dang +
+		tập hợp + CP chung phân bổ (không âm). Chỉ chạy trên bản nháp — lưu luôn
+		doc rồi trả {lines, total_period_cost, total_overhead, unassigned_period}.
 		"""
 		if self.docstatus != 0:
 			frappe.throw(_("Chỉ tập hợp lại chi phí trên chứng từ nháp."))
@@ -280,23 +568,42 @@ class VietnamCostingPeriod(Document):
 		objects, unassigned = collect_costs_by_object(self.company, self.from_date, self.to_date)
 		default_cogs = get_default_cogs_account(self.company)
 
+		# Chỉ giữ đối tượng còn số dư/phát sinh làm tiêu thức phân bổ CP chung.
+		active = {
+			c: objects[c]
+			for c in objects
+			if abs(flt(objects[c]["opening"])) >= TOLERANCE
+			or abs(flt(objects[c]["period"])) >= TOLERANCE
+		}
+		# CP chung chỉ tính khi BẬT apply_overhead (mặc định tắt — chỉ CP trực tiếp).
+		if self.apply_overhead:
+			total_overhead, _by_account = collect_overhead(self.company, self.from_date, self.to_date)
+			allocation = compute_overhead_allocation(active, total_overhead)
+		else:
+			total_overhead = 0.0
+			allocation = {}
+
 		self.set("lines", [])
-		for cost_object in sorted(objects.keys()):
-			agg = objects[cost_object]
+		for cost_object in sorted(active.keys()):
+			agg = active[cost_object]
 			opening = flt(agg["opening"])
 			period = flt(agg["period"])
-			if abs(opening) < TOLERANCE and abs(period) < TOLERANCE:
-				continue
+			alloc = allocation.get(cost_object) or {"ty_le": 0.0, "cp_chung": 0.0}
+			overhead_alloc = flt(alloc["cp_chung"])
 			self.append(
 				"lines",
 				{
 					"cost_object": cost_object,
 					"opening_wip": opening,
 					"period_cost": period,
-					"acceptance_value": max(opening + period, 0.0),
+					"cp_chung_phan_bo": overhead_alloc,
+					"ty_le_phan_bo": flt(alloc["ty_le"]),
+					"acceptance_value": max(opening + period + overhead_alloc, 0.0),
+					"che_do_ket_chuyen": MODE_COGS,
 					"cogs_account": default_cogs,
 				},
 			)
+		self.total_overhead_period = flt(total_overhead)
 		self.save()
 
 		return {
@@ -306,11 +613,15 @@ class VietnamCostingPeriod(Document):
 					"cost_object_name": line.cost_object_name,
 					"opening_wip": flt(line.opening_wip),
 					"period_cost": flt(line.period_cost),
+					"cp_chung_phan_bo": flt(line.cp_chung_phan_bo),
+					"ty_le_phan_bo": flt(line.ty_le_phan_bo),
 					"acceptance_value": flt(line.acceptance_value),
+					"che_do_ket_chuyen": line.che_do_ket_chuyen or MODE_COGS,
 					"cogs_account": line.cogs_account,
 				}
 				for line in self.lines
 			],
 			"total_period_cost": flt(self.total_period_cost),
+			"total_overhead": flt(total_overhead),
 			"unassigned_period": flt(unassigned["period"]),
 		}

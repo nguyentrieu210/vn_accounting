@@ -12,8 +12,16 @@
   "cost_object_name",
   "opening_wip",
   "period_cost",
+  "ty_le_phan_bo",
+  "cp_chung_phan_bo",
   "acceptance_value",
-  "cogs_account"
+  "che_do_ket_chuyen",
+  "cogs_account",
+  "fg_item",
+  "fg_warehouse",
+  "so_luong_nhap",
+  "unit_cost",
+  "stock_entry"
  ],
  "fields": [
   {
@@ -53,12 +61,37 @@
    "description": "Nợ − Có TK 154* của đối tượng trong kỳ — hệ thống tự đổ."
   },
   {
+   "fieldname": "ty_le_phan_bo",
+   "fieldtype": "Percent",
+   "label": "Tỷ lệ phân bổ CP chung (%)",
+   "columns": 1,
+   "description": "Tỷ lệ phân bổ chi phí SX chung 627* về đối tượng này. Bỏ trống hết → hệ thống tự chia theo tỷ lệ CP trực tiếp. Nếu nhập tay ≥ 1 dòng, tổng nên = 100%."
+  },
+  {
+   "fieldname": "cp_chung_phan_bo",
+   "fieldtype": "Currency",
+   "label": "CP chung phân bổ",
+   "read_only": 1,
+   "columns": 2,
+   "description": "Chi phí SX chung 627* phân bổ về đối tượng — hệ thống tính. Ghi sổ Nợ 154 / Có 627 (gắn dimension đối tượng)."
+  },
+  {
    "fieldname": "acceptance_value",
    "fieldtype": "Currency",
-   "label": "Nghiệm thu kỳ này",
+   "label": "Kết chuyển kỳ này",
    "in_list_view": 1,
    "columns": 2,
-   "description": "Giá trị nghiệm thu vào giá vốn — mặc định = dở dang + tập hợp, không được vượt quá tổng này."
+   "description": "Giá trị kết chuyển ra khỏi 154 (nghiệm thu 632 hoặc nhập kho 155) — mặc định = dở dang + tập hợp + CP chung phân bổ, không được vượt quá tổng này."
+  },
+  {
+   "fieldname": "che_do_ket_chuyen",
+   "fieldtype": "Select",
+   "label": "Chế độ kết chuyển",
+   "options": "Nghiệm thu 632\nNhập kho thành phẩm 155",
+   "default": "Nghiệm thu 632",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Nghiệm thu 632: JE Nợ 632 / Có 154 (dịch vụ/công trình). Nhập kho thành phẩm 155: Stock Entry nhập Item vào kho, Nợ 155 / Có 154 + giá thành đơn vị."
   },
   {
    "fieldname": "cogs_account",
@@ -66,7 +99,47 @@
    "label": "TK giá vốn (632)",
    "options": "Account",
    "columns": 2,
-   "description": "Bỏ trống → tự lấy TK 632 chi tiết đầu tiên của công ty."
+   "description": "Chỉ dùng khi chế độ Nghiệm thu 632. Bỏ trống → tự lấy TK 632 chi tiết đầu tiên của công ty."
+  },
+  {
+   "fieldname": "fg_item",
+   "fieldtype": "Link",
+   "label": "Thành phẩm (nhập kho)",
+   "options": "Item",
+   "columns": 2,
+   "description": "Chỉ dùng khi chế độ Nhập kho thành phẩm 155. Item thành phẩm nhập vào kho."
+  },
+  {
+   "fieldname": "fg_warehouse",
+   "fieldtype": "Link",
+   "label": "Kho nhập",
+   "options": "Warehouse",
+   "columns": 2,
+   "description": "Chỉ dùng khi chế độ Nhập kho thành phẩm 155. Kho nhận thành phẩm."
+  },
+  {
+   "fieldname": "so_luong_nhap",
+   "fieldtype": "Float",
+   "label": "Số lượng nhập",
+   "columns": 1,
+   "description": "Chỉ dùng khi chế độ Nhập kho thành phẩm 155. Số lượng thành phẩm nhập kho (> 0)."
+  },
+  {
+   "fieldname": "unit_cost",
+   "fieldtype": "Currency",
+   "label": "Giá thành đơn vị",
+   "read_only": 1,
+   "columns": 1,
+   "description": "Giá thành đơn vị = giá trị kết chuyển / số lượng nhập — hệ thống tính, dùng làm basic_rate khi nhập kho."
+  },
+  {
+   "fieldname": "stock_entry",
+   "fieldtype": "Link",
+   "label": "Phiếu nhập kho (Stock Entry)",
+   "options": "Stock Entry",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Phiếu nhập kho thành phẩm sinh khi ghi sổ (chế độ Nhập kho 155)."
   }
  ],
  "permissions": [],

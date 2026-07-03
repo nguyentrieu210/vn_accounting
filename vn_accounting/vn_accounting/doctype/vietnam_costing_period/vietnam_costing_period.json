@@ -2,7 +2,7 @@
  "doctype": "DocType",
  "name": "Vietnam Costing Period",
  "module": "VN Accounting",
- "description": "Kỳ tính giá thành theo Đối tượng tập hợp chi phí (Vietnam Cost Object — Accounting Dimension trên GL). Tập hợp Nợ − Có TK 154* trong kỳ theo từng đối tượng + lũy kế dở dang đầu kỳ; ghi sổ (submit) sinh Journal Entry nghiệm thu Nợ 632 / Có 154 từng đối tượng, gắn dimension trên cả 2 dòng. Scope v1: tập hợp trực tiếp + nghiệm thu — CHƯA phân bổ chi phí chung (627/642).",
+ "description": "Kỳ tính giá thành theo Đối tượng tập hợp chi phí (Vietnam Cost Object — Accounting Dimension trên GL). Tập hợp Nợ − Có TK 154* trong kỳ theo từng đối tượng + lũy kế dở dang đầu kỳ; phân bổ CP chung 627* chưa gắn đối tượng theo tiêu thức (JE Nợ 154 / Có 627); kết chuyển ra 154 theo 2 chế độ mỗi dòng: Nghiệm thu 632 (JE Nợ 632 / Có 154) hoặc Nhập kho thành phẩm 155 (Stock Entry Nợ 155 / Có 154, tính giá thành đơn vị). Ghi sổ (submit) sinh các chứng từ tương ứng, gắn dimension đối tượng.",
  "custom": 0,
  "istable": 0,
  "is_submittable": 1,
@@ -20,15 +20,19 @@
   "column_break_main",
   "posting_date",
   "wip_account",
+  "apply_overhead",
   "section_break_lines",
   "lines",
   "section_break_totals",
   "total_period_cost",
+  "total_overhead_period",
+  "total_overhead_allocated",
   "column_break_totals",
   "total_acceptance",
   "section_break_status",
   "status",
   "journal_entry",
+  "journal_entry_overhead",
   "amended_from"
  ],
  "fields": [
@@ -81,6 +85,13 @@
    "description": "TK ghi Có khi nghiệm thu. Bỏ trống → tự lấy TK 154 chi tiết đầu tiên của công ty. Lưu ý: tập hợp chi phí luôn quét MỌI TK 154 chi tiết."
   },
   {
+   "fieldname": "apply_overhead",
+   "fieldtype": "Check",
+   "label": "Phân bổ chi phí chung 627 kỳ này",
+   "default": "0",
+   "description": "BẬT để tự gom CP SX chung TK 627* chưa gắn đối tượng trong kỳ và phân bổ về các đối tượng (Nợ 154 / Có 627) theo tiêu thức. TẮT (mặc định) = chỉ kết chuyển chi phí trực tiếp đã tập hợp trên 154."
+  },
+  {
    "fieldname": "section_break_lines",
    "fieldtype": "Section Break",
    "label": "Đối tượng tập hợp chi phí"
@@ -106,13 +117,31 @@
    "no_copy": 1
   },
   {
+   "fieldname": "total_overhead_period",
+   "fieldtype": "Currency",
+   "label": "Tổng CP chung 627 chưa phân bổ",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Tổng Nợ − Có TK 627* trong kỳ KHÔNG gắn đối tượng THCP — hệ thống tự đổ khi Cất."
+  },
+  {
+   "fieldname": "total_overhead_allocated",
+   "fieldtype": "Currency",
+   "label": "Tổng CP chung đã phân bổ",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Tổng CP chung phân bổ về các đối tượng (bằng tổng CP chung nếu có tiêu thức) — ghi sổ Nợ 154 / Có 627."
+  },
+  {
    "fieldname": "column_break_totals",
    "fieldtype": "Column Break"
   },
   {
    "fieldname": "total_acceptance",
    "fieldtype": "Currency",
-   "label": "Tổng giá trị nghiệm thu",
+   "label": "Tổng giá trị kết chuyển",
    "options": "Company:company:default_currency",
    "read_only": 1,
    "no_copy": 1
@@ -137,11 +166,22 @@
   {
    "fieldname": "journal_entry",
    "fieldtype": "Link",
-   "label": "Chứng từ nghiệm thu (Journal Entry)",
+   "label": "Chứng từ nghiệm thu/kết chuyển (Journal Entry)",
    "options": "Journal Entry",
    "read_only": 1,
    "no_copy": 1,
-   "allow_on_submit": 1
+   "allow_on_submit": 1,
+   "description": "JE nghiệm thu Nợ 632 / Có 154 các dòng chế độ Nghiệm thu 632."
+  },
+  {
+   "fieldname": "journal_entry_overhead",
+   "fieldtype": "Link",
+   "label": "Chứng từ phân bổ CP chung (Journal Entry)",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1,
+   "description": "JE phân bổ chi phí SX chung Nợ 154 / Có 627 các đối tượng."
   },
   {
    "fieldname": "amended_from",

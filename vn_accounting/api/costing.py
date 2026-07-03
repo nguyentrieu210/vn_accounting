@@ -11,12 +11,23 @@ Nghiệp vụ v1 (tối giản, nhân bản MISA "Kỳ tính giá thành công t
   lũy kế dở dang đầu kỳ (trước from_date), rồi NGHIỆM THU: Nợ 632 / Có 154
   (số nghiệm thu từng đối tượng, gắn dimension trên cả 2 dòng JE).
 
-Ba endpoint cho FE (màn /module/gia-thanh):
-- get_costing_defaults(company): danh mục Vietnam Cost Object + leaf 154/632 +
-  cost center để dựng form kỳ tính giá thành.
+Nghiệp vụ v2 (bổ sung, nhân bản MISA "Phân bổ chi phí" + "Nhập kho thành phẩm"):
+- PHÂN BỔ CHI PHÍ CHUNG: chi phí SX chung TK 627* phát sinh KHÔNG gắn đối tượng
+  THCP (chi phí chung chưa phân bổ) → phân bổ về từng đối tượng theo tiêu thức
+  (mặc định = tỷ lệ CP trực tiếp 154 đã tập hợp; cho phép override % từng đối
+  tượng). Ghi sổ: mỗi đối tượng 1 cặp Nợ 154 (gắn dimension) / Có 627 (nguồn).
+- NHẬP KHO THÀNH PHẨM: ngoài nghiệm thu vào 632 (dịch vụ/công trình), dòng có
+  chế độ "Nhập kho thành phẩm 155" → tạo Stock Entry (Material Receipt) nhập Item
+  thành phẩm vào kho với basic_rate = giá thành đơn vị (= giá trị / số lượng),
+  TK đối ứng Có = 154 (expense_account của dòng) → GL Nợ 155 / Có 154. (Controller
+  Vietnam Costing Period sinh cả JE phân bổ + JE/Stock kết chuyển ở on_submit.)
+
+Endpoint cho FE (màn /module/gia-thanh):
+- get_costing_defaults(company): danh mục Vietnam Cost Object + leaf 154/632/155 +
+  Item thành phẩm + Warehouse + cost center để dựng form kỳ tính giá thành.
 - list_costing_periods(company, limit): danh sách Vietnam Costing Period cho tab.
 - preview_costs(company, from_date, to_date): bảng tập hợp chi phí theo đối tượng
-  (chưa tạo chứng từ) — nút "Tập hợp chi phí" trên modal.
+  + CP chung 627* phân bổ theo tiêu thức — nút "Tập hợp chi phí" trên modal.
 
 Mọi endpoint guard require_accounting_read; đọc GL Entry bằng frappe.get_all
 server-side rồi TỰ CỘNG python-side (v16 chặn aggregate trong fields — cùng lý do
@@ -59,6 +70,111 @@ def get_default_cogs_account(company):
 	"""TK 632 (giá vốn hàng bán) leaf đầu tiên của company — None nếu chưa có."""
 	rows = _leaf_accounts(company, "632")
 	return rows[0]["name"] if rows else None
+
+
+def get_default_fg_account(company):
+	"""TK 155 (thành phẩm) leaf đầu tiên của company — None nếu chưa có.
+
+	Chỉ dùng để gợi ý / thông tin; khi nhập kho thành phẩm bằng Stock Entry,
+	TK kho thực tế lấy theo cấu hình Item Default / Warehouse của ERPNext.
+	"""
+	rows = _leaf_accounts(company, "155")
+	return rows[0]["name"] if rows else None
+
+
+def collect_overhead(company, from_date, to_date):
+	"""Chi phí sản xuất chung TK 627* CHƯA phân bổ trong kỳ (không gắn đối tượng THCP).
+
+	Chi phí SX chung phát sinh không gắn trực tiếp 1 đối tượng → treo TK 627* KHÔNG
+	mang dimension đối tượng THCP. Hàm gom Nợ − Có các TK 627* leaf trong
+	[from_date, to_date] mà GL Entry KHÔNG có vietnam_cost_object → tổng CP chung
+	cần phân bổ về các đối tượng.
+
+	Trả (total, by_account): total = tổng Nợ − Có 627* chưa phân bổ (thường > 0);
+	by_account = {account: Nợ − Có} để sinh JE ghi Có đúng từng TK 627 nguồn.
+
+	Đọc server-side bằng frappe.get_all (né field-permission v16) rồi cộng
+	python-side — cùng phong cách collect_costs_by_object.
+	"""
+	oh_accounts = [row["name"] for row in _leaf_accounts(company, "627")]
+	by_account = {}
+	if not oh_accounts:
+		return 0.0, by_account
+
+	# Khoảng ngày dùng "between" (một key posting_date, list 2 mốc) để không bị
+	# trùng key làm mất điều kiện — khác collect_costs_by_object (đọc tới hết to_date).
+	entries = frappe.get_all(
+		"GL Entry",
+		filters={
+			"company": company,
+			"is_cancelled": 0,
+			"account": ("in", oh_accounts),
+			"posting_date": ("between", [getdate(from_date), getdate(to_date)]),
+		},
+		fields=[COST_OBJECT_FIELD, "account", "debit", "credit"],
+		limit_page_length=0,
+	)
+	total = 0.0
+	for e in entries:
+		if (e.get(COST_OBJECT_FIELD) or "").strip():
+			continue  # đã gắn đối tượng → đây là chi phí trực tiếp, không phân bổ lại
+		amount = flt(e.get("debit")) - flt(e.get("credit"))
+		total += amount
+		by_account[e["account"]] = by_account.get(e["account"], 0.0) + amount
+	return flt(total), by_account
+
+
+def compute_overhead_allocation(objects, total_overhead, overrides=None):
+	"""Phân bổ ``total_overhead`` về các đối tượng theo tiêu thức tỷ lệ CP trực tiếp.
+
+	Args:
+		objects: {cost_object: {"opening", "period"}} — kết quả collect_costs_by_object.
+			Tiêu thức mặc định = CP trực tiếp đã tập hợp trên đối tượng = opening + period
+			(chỉ tính phần dương; đối tượng dư Có / ≤ 0 không nhận phân bổ).
+		total_overhead: tổng CP chung cần phân bổ (đọc từ collect_overhead).
+		overrides: {cost_object: ty_le_phan_bo(%)} người dùng nhập tay (tổng nên = 100).
+			Nếu có override cho >= 1 đối tượng → dùng % override; đối tượng không có
+			override coi như 0%.
+
+	Trả {cost_object: {"ty_le": <%>, "cp_chung": <số tiền phân bổ>}}. Tổng cp_chung
+	khớp total_overhead (chênh lệch làm tròn dồn vào đối tượng cuối để cân đối JE).
+	"""
+	overrides = overrides or {}
+	codes = list(objects.keys())
+	result = {c: {"ty_le": 0.0, "cp_chung": 0.0} for c in codes}
+	total_overhead = flt(total_overhead)
+	if not codes or abs(total_overhead) < 0.005:
+		return result
+
+	use_override = any(flt(v) for v in overrides.values())
+	if use_override:
+		ratios = {c: flt(overrides.get(c)) for c in codes}
+	else:
+		# Tiêu thức: CP trực tiếp dương của đối tượng
+		bases = {c: max(flt(objects[c]["opening"]) + flt(objects[c]["period"]), 0.0) for c in codes}
+		base_sum = sum(bases.values())
+		if base_sum < 0.005:
+			return result  # không có CP trực tiếp làm tiêu thức → không phân bổ
+		ratios = {c: bases[c] / base_sum * 100.0 for c in codes}
+
+	ratio_sum = sum(ratios.values())
+	if ratio_sum < 0.005:
+		return result
+
+	allocated = 0.0
+	last_code = None
+	for c in codes:
+		if ratios[c] <= 0:
+			continue
+		amount = flt(total_overhead * ratios[c] / ratio_sum, 2)
+		result[c]["ty_le"] = flt(ratios[c], 4)
+		result[c]["cp_chung"] = amount
+		allocated += amount
+		last_code = c
+	# Dồn chênh lệch làm tròn vào đối tượng cuối có phân bổ để tổng khớp tuyệt đối
+	if last_code is not None:
+		result[last_code]["cp_chung"] += flt(total_overhead - allocated, 2)
+	return result
 
 
 def collect_costs_by_object(company, from_date, to_date):
@@ -148,6 +264,7 @@ def get_costing_defaults(company):
 
 	wip_accounts = _leaf_accounts(company, "154")
 	cogs_accounts = _leaf_accounts(company, "632")
+	fg_accounts = _leaf_accounts(company, "155")  # TK thành phẩm (chỉ để tham chiếu)
 	cost_centers = _cost_centers(company)
 
 	default_cc = frappe.get_cached_value("Company", company, "cost_center")
@@ -155,13 +272,38 @@ def get_costing_defaults(company):
 	if default_cc not in cc_names:
 		default_cc = cc_names[0] if cc_names else None
 
+	# Danh mục nhập kho thành phẩm: Item tồn kho + Warehouse của company (chế độ
+	# kết chuyển "Nhập kho thành phẩm 155"). Ưu tiên Item Thành phẩm (vn_item_nature)
+	# nhưng vẫn trả mọi item tồn kho để không chặn cứng.
+	fg_items = frappe.get_all(
+		"Item",
+		filters={"is_stock_item": 1, "disabled": 0},
+		fields=["item_code", "item_name", "stock_uom"],
+		order_by="item_name, item_code",
+	)
+	warehouses = frappe.get_all(
+		"Warehouse",
+		filters={"company": company, "is_group": 0, "disabled": 0},
+		fields=["name"],
+		order_by="name",
+	)
+	default_wh = None
+	if warehouses:
+		cfg_wh = frappe.get_cached_value("Company", company, "default_warehouse")
+		wh_names = [w["name"] for w in warehouses]
+		default_wh = cfg_wh if cfg_wh in wh_names else wh_names[0]
+
 	return {
 		"cost_objects": cost_objects,
 		"wip_accounts": wip_accounts,
 		"cogs_accounts": cogs_accounts,
+		"fg_accounts": fg_accounts,
 		"cost_centers": cost_centers,
+		"fg_items": fg_items,
+		"warehouses": warehouses,
 		"default_wip_account": wip_accounts[0]["name"] if wip_accounts else None,
 		"default_cogs_account": cogs_accounts[0]["name"] if cogs_accounts else None,
+		"default_warehouse": default_wh,
 		"default_cost_center": default_cc,
 		"has_dimension": has_cost_object_dimension(),
 	}
@@ -220,7 +362,7 @@ def list_costing_periods(company=None, limit=50):
 
 
 @frappe.whitelist()
-def preview_costs(company, from_date, to_date):
+def preview_costs(company, from_date, to_date, apply_overhead=0):
 	"""Bảng tập hợp chi phí 154 theo đối tượng THCP trong kỳ — nút "Tập hợp chi phí".
 
 	Returns:
@@ -245,26 +387,42 @@ def preview_costs(company, from_date, to_date):
 			"rows": [],
 			"unassigned_opening": 0.0,
 			"unassigned_period": 0.0,
+			"total_overhead": 0.0,
 		}
 
 	objects, unassigned = collect_costs_by_object(company, from_date, to_date)
 	names = _cost_object_names(objects.keys())
 
+	# Chỉ giữ đối tượng còn số dư/phát sinh để làm tiêu thức phân bổ CP chung.
+	active = {
+		c: objects[c]
+		for c in objects
+		if abs(flt(objects[c]["opening"])) >= 0.005 or abs(flt(objects[c]["period"])) >= 0.005
+	}
+	# Luôn tính total_overhead để FE hiển thị "CP chung khả dụng"; chỉ PHÂN BỔ vào
+	# đề xuất kết chuyển khi người dùng BẬT apply_overhead (mặc định tắt).
+	total_overhead, _by_account = collect_overhead(company, from_date, to_date)
+	allocation = compute_overhead_allocation(active, total_overhead) if cint(apply_overhead) else {}
+
 	rows = []
-	for cost_object in sorted(objects.keys()):
-		agg = objects[cost_object]
+	for cost_object in sorted(active.keys()):
+		agg = active[cost_object]
 		opening = flt(agg["opening"])
 		period = flt(agg["period"])
-		if abs(opening) < 0.005 and abs(period) < 0.005:
-			continue  # đối tượng không còn số dư/phát sinh — bỏ qua
+		alloc = allocation.get(cost_object) or {"ty_le": 0.0, "cp_chung": 0.0}
+		overhead_alloc = flt(alloc["cp_chung"])
 		rows.append(
 			{
 				"cost_object": cost_object,
 				"cost_object_name": names.get(cost_object) or cost_object,
 				"opening_wip": opening,
 				"period_cost": period,
-				# Đề xuất nghiệm thu toàn bộ dở dang + tập hợp (không âm)
-				"suggested_acceptance": max(flt(opening + period), 0.0),
+				# CP chung phân bổ (mặc định theo tỷ lệ CP trực tiếp) + tỷ lệ %
+				"overhead_alloc": overhead_alloc,
+				"allocation_ratio": flt(alloc["ty_le"]),
+				# Dở dang mới = dở dang đầu kỳ + tập hợp + CP chung phân bổ
+				# Đề xuất nghiệm thu toàn bộ dở dang mới (không âm)
+				"suggested_acceptance": max(flt(opening + period + overhead_alloc), 0.0),
 			}
 		)
 
@@ -274,4 +432,6 @@ def preview_costs(company, from_date, to_date):
 		"rows": rows,
 		"unassigned_opening": flt(unassigned["opening"]),
 		"unassigned_period": flt(unassigned["period"]),
+		# Tổng CP chung 627* chưa phân bổ trong kỳ (đối tượng đề xuất chia theo tiêu thức)
+		"total_overhead": flt(total_overhead),
 	}

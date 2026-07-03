@@ -71,6 +71,9 @@ class VietnamSalarySheet(Document):
 		self.db_set({"journal_entry": je.name, "status": STATUS_SUBMITTED})
 
 	def on_cancel(self):
+		# Hủy các bút toán thanh toán (chi lương / nộp BH / nộp TNCN) TRƯỚC khi hủy
+		# bút toán ghi sổ — mọi JE con phải rời trạng thái submit thì mới nhất quán.
+		self._cancel_settlement_entries()
 		self._cancel_journal_entry()
 		self.db_set("status", STATUS_CANCELLED)
 
@@ -363,3 +366,20 @@ class VietnamSalarySheet(Document):
 		if je.docstatus == 1:
 			je.flags.ignore_permissions = True
 			je.cancel()
+
+	def _cancel_settlement_entries(self):
+		"""Hủy các JE thanh toán (chi lương / nộp BH / nộp TNCN) sinh qua api/payroll.py.
+
+		Hủy bảng lương phải kéo theo mọi JE con để không còn bút toán treo tham chiếu
+		bảng lương đã hủy. Đặt flag ignore_vn_books_closing như lúc tạo (thanh toán có
+		thể rơi vào kỳ đã khóa sổ). Trường vn_*_je có thể trống → bỏ qua an toàn.
+		"""
+		for field in ("vn_salary_je", "vn_insurance_je", "vn_pit_je"):
+			je_name = self.get(field)
+			if not je_name or not frappe.db.exists("Journal Entry", je_name):
+				continue
+			je = frappe.get_doc("Journal Entry", je_name)
+			if je.docstatus == 1:
+				je.flags.ignore_permissions = True
+				je.flags.ignore_vn_books_closing = True
+				je.cancel()

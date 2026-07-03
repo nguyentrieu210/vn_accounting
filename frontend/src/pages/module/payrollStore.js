@@ -13,6 +13,144 @@ import { callMethod, insertDoc, submitDoc, toast } from '../../api.js'
 import { isoDate } from '../../lib/format.js'
 import { resolveCompany } from '../gl/glUtil.js'
 
+// ============================================================================
+// THANH TOÁN bảng lương đã ghi sổ (chi trả lương + nộp BH / TNCN)
+// Nguồn: vn_accounting.api.payroll.get_salary_settlement_status / pay_salary /
+// pay_statutory. State + action riêng cho PaySalaryModal (mở từ nút phụ
+// "Chi trả / nộp" trên màn Tiền lương). Cùng khuôn defLoading/defError + toast THẬT.
+// ============================================================================
+export const pay = reactive({
+  open: false,
+  company: '',
+  // Danh sách bảng lương ĐÃ GHI SỔ để chọn (list_salary_sheets docstatus=1)
+  listLoading: false,
+  listError: '',
+  sheets: [], // [{name, month, year, total_net, employee_count}]
+  selected: '', // name bảng lương đang chọn
+  // Trạng thái thanh toán bảng lương đang chọn (get_salary_settlement_status)
+  statusLoading: false,
+  statusError: '',
+  status: null, // object trả về từ endpoint (đủ số + cờ + JE)
+  cashAccounts: [], // [{name, account_number, account_name}] — 111/112 leaf
+  paidFrom: '', // TK 111/112 chọn để chi/nộp
+  paying: '' // '' | 'salary' | 'insurance' | 'pit' — khoản đang xử lý (khóa nút)
+})
+
+// ---------------- Mở / đóng modal Chi trả / nộp ----------------
+export async function openPaySalary() {
+  pay.open = true
+  pay.selected = ''
+  pay.status = null
+  pay.statusError = ''
+  pay.paying = ''
+  await loadSubmittedSheets()
+}
+
+export function closePaySalary() {
+  if (pay.paying) return
+  pay.open = false
+}
+
+// ---------------- Danh sách bảng lương đã ghi sổ ----------------
+async function loadSubmittedSheets() {
+  pay.listLoading = true
+  pay.listError = ''
+  try {
+    if (!pay.company) pay.company = await resolveCompany()
+    const docs = await callMethod('vn_accounting.api.payroll.list_salary_sheets', {
+      company: pay.company
+    })
+    const list = Array.isArray(docs) ? docs : []
+    // Chỉ bảng ĐÃ GHI SỔ (docstatus=1) mới thanh toán được
+    pay.sheets = list.filter((d) => d.docstatus === 1)
+  } catch (e) {
+    pay.sheets = []
+    pay.listError = e.message || 'Không tải được danh sách bảng lương đã ghi sổ'
+  } finally {
+    pay.listLoading = false
+  }
+}
+
+// ---------------- Chọn 1 bảng → tải trạng thái thanh toán ----------------
+export async function selectSheet(name) {
+  pay.selected = name || ''
+  pay.status = null
+  pay.statusError = ''
+  if (!pay.selected) return
+  pay.statusLoading = true
+  try {
+    const res = await callMethod('vn_accounting.api.payroll.get_salary_settlement_status', {
+      salary_sheet: pay.selected
+    })
+    pay.status = res || null
+    pay.cashAccounts = (res && res.cash_accounts) || []
+    pay.paidFrom = (res && res.default_paid_from) || (pay.cashAccounts[0] && pay.cashAccounts[0].name) || ''
+  } catch (e) {
+    pay.status = null
+    pay.statusError = e.message || 'Không tải được trạng thái thanh toán bảng lương'
+  } finally {
+    pay.statusLoading = false
+  }
+}
+
+// Reload trạng thái bảng đang chọn (sau khi chi/nộp thành công)
+async function refreshStatus() {
+  if (pay.selected) await selectSheet(pay.selected)
+}
+
+// ---------------- Chi trả lương (Nợ 334 từng NV / Có 111|112) ----------------
+export async function doPaySalary() {
+  if (pay.paying || !pay.selected) return
+  if (!pay.paidFrom) {
+    toast('Chọn tài khoản chi tiền (111 / 112) trước khi chi lương', 'warning')
+    return
+  }
+  pay.paying = 'salary'
+  try {
+    const res = await callMethod('vn_accounting.api.payroll.pay_salary', {
+      salary_sheet: pay.selected,
+      paid_from: pay.paidFrom
+    })
+    toast(
+      'Đã chi trả lương ' + pay.selected + (res && res.journal_entry ? ' — bút toán ' + res.journal_entry : ''),
+      'success'
+    )
+    await refreshStatus()
+  } catch (e) {
+    toast('Không chi được lương: ' + (e.message || ''), 'danger')
+  } finally {
+    pay.paying = ''
+  }
+}
+
+// ---------------- Nộp nghĩa vụ (kind='insurance' | 'pit') ----------------
+export async function doPayStatutory(kind) {
+  if (pay.paying || !pay.selected) return
+  if (!pay.paidFrom) {
+    toast('Chọn tài khoản chi tiền (111 / 112) trước khi nộp', 'warning')
+    return
+  }
+  pay.paying = kind
+  const label = kind === 'insurance' ? 'bảo hiểm' : 'thuế TNCN'
+  try {
+    const res = await callMethod('vn_accounting.api.payroll.pay_statutory', {
+      salary_sheet: pay.selected,
+      paid_from: pay.paidFrom,
+      kind
+    })
+    if (res && res.journal_entry) {
+      toast('Đã nộp ' + label + ' ' + pay.selected + ' — bút toán ' + res.journal_entry, 'success')
+    } else {
+      toast('Bảng lương ' + pay.selected + ' không có ' + label + ' phải nộp — đã đánh dấu', 'info')
+    }
+    await refreshStatus()
+  } catch (e) {
+    toast('Không nộp được ' + label + ': ' + (e.message || ''), 'danger')
+  } finally {
+    pay.paying = ''
+  }
+}
+
 function blankLine() {
   return { employee: '', employeeName: '', gross: 0, allowance: 0, insuranceBase: 0, pit: 0, other: 0 }
 }

@@ -38,6 +38,13 @@
   "section_break_refs",
   "status",
   "journal_entry",
+  "column_break_settlement",
+  "vn_salary_paid",
+  "vn_salary_je",
+  "vn_insurance_paid",
+  "vn_insurance_je",
+  "vn_pit_paid",
+  "vn_pit_je",
   "amended_from"
  ],
  "fields": [
@@ -226,6 +233,70 @@
    "no_copy": 1,
    "allow_on_submit": 1,
    "description": "Journal Entry sinh tự động khi ghi sổ bảng lương (Nợ TK chi phí lương / Có 334, 338, 3335)."
+  },
+  {
+   "fieldname": "column_break_settlement",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "vn_salary_paid",
+   "fieldtype": "Check",
+   "label": "Đã chi lương",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1,
+   "default": "0",
+   "description": "Đánh dấu 1 khi đã chi trả lương thực lĩnh cho người lao động (Nợ 334 từng NV / Có 111 hoặc 112). Đặt tự động qua endpoint pay_salary — chặn chi 2 lần."
+  },
+  {
+   "fieldname": "vn_salary_je",
+   "fieldtype": "Link",
+   "label": "Bút toán chi lương",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1,
+   "description": "Journal Entry chi trả lương thực lĩnh (Nợ 334 từng NV / Có 111|112)."
+  },
+  {
+   "fieldname": "vn_insurance_paid",
+   "fieldtype": "Check",
+   "label": "Đã nộp bảo hiểm",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1,
+   "default": "0",
+   "description": "Đánh dấu 1 khi đã nộp bảo hiểm phần DN + NV cho cơ quan BHXH (Nợ 338 / Có 112). Đặt tự động qua endpoint pay_statutory kind='insurance'."
+  },
+  {
+   "fieldname": "vn_insurance_je",
+   "fieldtype": "Link",
+   "label": "Bút toán nộp bảo hiểm",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1,
+   "description": "Journal Entry nộp bảo hiểm (Nợ 338 / Có 112)."
+  },
+  {
+   "fieldname": "vn_pit_paid",
+   "fieldtype": "Check",
+   "label": "Đã nộp thuế TNCN",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1,
+   "default": "0",
+   "description": "Đánh dấu 1 khi đã nộp thuế TNCN đã khấu trừ vào NSNN (Nợ 3335 / Có 112). Đặt tự động qua endpoint pay_statutory kind='pit'."
+  },
+  {
+   "fieldname": "vn_pit_je",
+   "fieldtype": "Link",
+   "label": "Bút toán nộp TNCN",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1,
+   "description": "Journal Entry nộp thuế TNCN (Nợ 3335 / Có 112)."
   },
   {
    "fieldname": "amended_from",

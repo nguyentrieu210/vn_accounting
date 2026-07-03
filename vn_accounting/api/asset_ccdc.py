@@ -479,3 +479,167 @@ def revalue_asset(company, asset, new_value, revalue_date=None, difference_accou
 		"account_asset": asset_account,
 		"account_diff": diff_account,
 	}
+
+
+@frappe.whitelist()
+def get_transfer_defaults(company):
+	"""Danh mục để FE dựng form Điều chuyển TSCĐ (địa điểm / bộ phận / cost center đích).
+
+	Returns:
+		{
+			locations:    [{name}],  # Location (dùng chung, không lọc company)
+			departments:  [{name}],  # Department của company
+			cost_centers: [{name}],  # Cost center leaf của company
+		}
+	"""
+	require_accounting_read(company)
+	return {
+		"locations": frappe.get_all("Location", fields=["name"], order_by="name"),
+		"departments": frappe.get_all(
+			"Department",
+			filters={"company": company, "disabled": 0},
+			fields=["name"],
+			order_by="name",
+		),
+		"cost_centers": _cost_centers(company),
+	}
+
+
+@frappe.whitelist()
+def transfer_asset(
+	company,
+	asset,
+	transfer_date=None,
+	to_location=None,
+	to_department=None,
+	to_cost_center=None,
+	to_custodian=None,
+):
+	"""Điều chuyển TSCĐ (MISA "Điều chuyển tài sản") — đổi địa điểm / bộ phận sử dụng /
+	cost center / người quản lý của một tài sản. KHÔNG sinh bút toán tài chính (chỉ đổi
+	thông tin quản lý; nguyên giá/khấu hao giữ nguyên).
+
+	Cách làm (khớp ERPNext v16):
+	  - Đổi ĐỊA ĐIỂM (to_location) và/hoặc NGƯỜI QUẢN LÝ (to_custodian): tạo **Asset Movement**
+	    (doctype chuẩn ERPNext, purpose='Transfer') + submit. Movement tự cập nhật
+	    Asset.location / Asset.custodian và ghi Asset Activity (vết điều chuyển audit).
+	  - Đổi BỘ PHẬN (to_department) và/hoặc COST CENTER (to_cost_center): Asset Movement KHÔNG
+	    mô hình hóa 2 field này → db_set trực tiếp trên Asset + add_comment (ghi vết).
+
+	Chỉ điều chuyển tài sản đã ghi sổ (docstatus=1) và chưa thanh lý/bán. Giá trị đích nào
+	trùng giá trị hiện tại thì bỏ qua (không coi là thay đổi).
+
+	Trả {asset, movement, changes} — movement=None nếu không đổi địa điểm/người quản lý;
+	changes = {field: {"from":..., "to":...}} liệt kê các thay đổi thực sự đã ghi.
+	"""
+	require_accounting_read(company)
+
+	a = frappe.db.get_value(
+		"Asset",
+		asset,
+		["company", "status", "docstatus", "location", "custodian", "department", "cost_center"],
+		as_dict=True,
+	)
+	if not a:
+		frappe.throw(_("Tài sản {0} không tồn tại.").format(asset))
+	if a.company != company:
+		frappe.throw(_("Tài sản {0} không thuộc công ty {1}.").format(asset, company))
+	if a.docstatus != 1:
+		frappe.throw(_("Chỉ điều chuyển tài sản đã ghi sổ (đã submit)."))
+	if a.status in ("Scrapped", "Sold", "Cancelled", "Draft"):
+		frappe.throw(
+			_("Tài sản {0} đang ở trạng thái {1}, không thể điều chuyển.").format(asset, a.status)
+		)
+
+	# Chuẩn hóa: chuỗi rỗng coi như không truyền.
+	to_location = (to_location or "").strip() or None
+	to_department = (to_department or "").strip() or None
+	to_cost_center = (to_cost_center or "").strip() or None
+	to_custodian = (to_custodian or "").strip() or None
+
+	# Kiểm giá trị đích thuộc company (department / cost_center) — Location dùng chung.
+	if to_department:
+		dep_company = frappe.db.get_value("Department", to_department, "company")
+		if dep_company and dep_company != company:
+			frappe.throw(
+				_("Bộ phận {0} không thuộc công ty {1}.").format(to_department, company)
+			)
+	if to_cost_center:
+		cc = frappe.db.get_value(
+			"Cost Center", to_cost_center, ["company", "is_group"], as_dict=True
+		)
+		if not cc or cc.company != company:
+			frappe.throw(
+				_("Cost center {0} không thuộc công ty {1}.").format(to_cost_center, company)
+			)
+		if cc.is_group:
+			frappe.throw(_("Cost center {0} là nhóm — chọn cost center chi tiết.").format(to_cost_center))
+
+	changes = {}
+
+	# --- Địa điểm / người quản lý → Asset Movement (Transfer) ---
+	movement_name = None
+	move_location = to_location if to_location and to_location != a.location else None
+	move_custodian = to_custodian if to_custodian and to_custodian != (a.custodian or "") else None
+	if move_location or move_custodian:
+		item = {
+			"asset": asset,
+			"source_location": a.location,
+			"target_location": move_location or a.location,
+		}
+		if a.custodian:
+			item["from_employee"] = a.custodian
+		if move_custodian:
+			item["to_employee"] = move_custodian
+		mv = frappe.get_doc(
+			{
+				"doctype": "Asset Movement",
+				"company": company,
+				"purpose": "Transfer",
+				"transaction_date": transfer_date or frappe.utils.now_datetime(),
+				"assets": [item],
+			}
+		)
+		mv.insert(ignore_permissions=True)
+		mv.submit()  # on_submit tự cập nhật Asset.location / Asset.custodian + Asset Activity
+		movement_name = mv.name
+		if move_location:
+			changes["location"] = {"from": a.location, "to": move_location}
+		if move_custodian:
+			changes["custodian"] = {"from": a.custodian or None, "to": move_custodian}
+
+	# --- Bộ phận / cost center → db_set trực tiếp (Movement không mô hình hóa) ---
+	direct = {}
+	if to_department and to_department != (a.department or None):
+		direct["department"] = to_department
+		changes["department"] = {"from": a.department, "to": to_department}
+	if to_cost_center and to_cost_center != (a.cost_center or None):
+		direct["cost_center"] = to_cost_center
+		changes["cost_center"] = {"from": a.cost_center, "to": to_cost_center}
+	if direct:
+		frappe.db.set_value("Asset", asset, direct, update_modified=True)
+
+	if not changes:
+		frappe.throw(
+			_("Không có thay đổi nào để điều chuyển — giá trị đích trùng với hiện tại.")
+		)
+
+	# Ghi vết điều chuyển lên Asset (comment) — MISA "Điều chuyển tài sản".
+	lines = []
+	label = {
+		"location": _("Địa điểm"),
+		"custodian": _("Người quản lý"),
+		"department": _("Bộ phận"),
+		"cost_center": _("Cost center"),
+	}
+	for f, ch in changes.items():
+		lines.append("{0}: {1} → {2}".format(label.get(f, f), ch["from"] or "—", ch["to"] or "—"))
+	frappe.get_doc("Asset", asset).add_comment(
+		"Comment",
+		text=_("Điều chuyển TSCĐ ({0}): ").format(transfer_date or frappe.utils.nowdate())
+		+ "; ".join(lines),
+	)
+
+	frappe.db.commit()
+
+	return {"asset": asset, "movement": movement_name, "changes": changes}

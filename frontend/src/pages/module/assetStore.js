@@ -61,7 +61,21 @@ export const as = reactive({
   revalNewValue: 0, // giá trị đánh giá lại (nhập)
   revalDate: isoDate(new Date()),
   revalCalcDep: false, // tài sản có tính khấu hao không (cảnh báo không sửa Asset)
-  revalSaving: false
+  revalSaving: false,
+  // Điều chuyển TSCĐ (transfer) — đổi địa điểm / bộ phận / cost center
+  transferOpen: false,
+  transferAsset: '',
+  transferAssetName: '',
+  transferDate: isoDate(new Date()),
+  transferDefLoading: false,
+  transferDefError: '',
+  transferLocations: [], // [{name}] — Location đích
+  transferDepartments: [], // [{name}] — Department đích
+  transferCostCenters: [], // [{name}] — Cost center đích
+  transferToLocation: '',
+  transferToDepartment: '',
+  transferToCostCenter: '',
+  transferSaving: false
 })
 
 // ---------------- Ghi giảm (thanh lý) TSCĐ ----------------
@@ -151,6 +165,72 @@ export async function doRevalue() {
     toast('Không đánh giá lại được tài sản: ' + (e.message || ''), 'danger')
   } finally {
     as.revalSaving = false
+  }
+}
+
+// ---------------- Điều chuyển TSCĐ (transfer) ----------------
+export async function openTransfer(row) {
+  as.transferOpen = true
+  as.transferAsset = row.name
+  as.transferAssetName = row.asset_name || row.name
+  as.transferDate = isoDate(new Date())
+  as.transferToLocation = ''
+  as.transferToDepartment = ''
+  as.transferToCostCenter = ''
+  as.transferSaving = false
+  as.transferDefError = ''
+  as.transferDefLoading = true
+  try {
+    if (!as.company) as.company = await resolveCompany()
+    const res = await callMethod('vn_accounting.api.asset_ccdc.get_transfer_defaults', {
+      company: as.company
+    })
+    as.transferLocations = (res && res.locations) || []
+    as.transferDepartments = (res && res.departments) || []
+    as.transferCostCenters = (res && res.cost_centers) || []
+  } catch (e) {
+    as.transferLocations = []
+    as.transferDepartments = []
+    as.transferCostCenters = []
+    as.transferDefError = e.message || 'Không tải được danh mục điều chuyển'
+  } finally {
+    as.transferDefLoading = false
+  }
+}
+export function closeTransfer() {
+  if (as.transferSaving) return
+  as.transferOpen = false
+}
+export async function doTransfer() {
+  if (as.transferSaving) return
+  // Cần ít nhất 1 đích được chọn
+  if (!as.transferToLocation && !as.transferToDepartment && !as.transferToCostCenter) {
+    toast('Chọn ít nhất một đích điều chuyển (địa điểm / bộ phận / cost center)', 'warning')
+    return
+  }
+  as.transferSaving = true
+  try {
+    if (!as.company) as.company = await resolveCompany()
+    const res = await callMethod('vn_accounting.api.asset_ccdc.transfer_asset', {
+      company: as.company,
+      asset: as.transferAsset,
+      transfer_date: as.transferDate,
+      to_location: as.transferToLocation || null,
+      to_department: as.transferToDepartment || null,
+      to_cost_center: as.transferToCostCenter || null
+    })
+    const changes = (res && res.changes) || {}
+    const n = Object.keys(changes).length
+    const mv = (res && res.movement) || ''
+    let msg = 'Đã điều chuyển ' + as.transferAsset + ' — ' + n + ' thay đổi'
+    if (mv) msg += ' · phiếu điều chuyển ' + mv
+    toast(msg, 'success')
+    as.transferOpen = false
+    await loadAssets()
+  } catch (e) {
+    toast('Không điều chuyển được tài sản: ' + (e.message || ''), 'danger')
+  } finally {
+    as.transferSaving = false
   }
 }
 

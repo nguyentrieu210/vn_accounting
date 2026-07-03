@@ -47,6 +47,10 @@ const form = reactive({
   ngayXuat: todayDMY(),
   mauSo: '1',
   kyHieu: '',
+  hdSo: '', // số HĐ do provider cấp — nhập tay để đối chiếu sau khi phát hành ngoài
+  hdNgay: '', // ngày phát hành HĐ (dd/mm/yyyy)
+  hdMaTC: '', // mã tra cứu HĐĐT
+  hdTraCuu: '', // đường dẫn tra cứu HĐĐT
   san: '',
   shop: '',
   soDon: '',
@@ -254,7 +258,13 @@ async function doSave() {
     // Custom fields từ vn_accounting/setup/fields_buy_sell.py
     doc.vn_einvoice_form_no = form.mauSo
     doc.vn_einvoice_serial = form.kyHieu
-    doc.vn_einvoice_status = 'Chưa phát hành'
+    // Đối chiếu HĐĐT: nhập số HĐ/ngày/mã tra cứu sau khi phát hành qua provider ngoài.
+    // Có số HĐ ⇒ coi như đã phát hành (để đối chiếu); chưa có ⇒ vẫn nháp.
+    if (form.hdSo && form.hdSo.trim()) doc.vn_einvoice_number = form.hdSo.trim()
+    if (form.hdNgay) doc.vn_einvoice_date = toISO(form.hdNgay)
+    if (form.hdMaTC && form.hdMaTC.trim()) doc.vn_einvoice_lookup_code = form.hdMaTC.trim()
+    if (form.hdTraCuu && form.hdTraCuu.trim()) doc.vn_einvoice_lookup_url = form.hdTraCuu.trim()
+    doc.vn_einvoice_status = form.hdSo && form.hdSo.trim() ? 'Đã phát hành' : 'Chưa phát hành'
     if (form.san) doc.vn_marketplace = form.san
     if (form.shop) doc.vn_shop_name = form.shop
     if (form.soDon) doc.vn_external_order_no = form.soDon

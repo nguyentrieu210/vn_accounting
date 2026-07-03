@@ -16,6 +16,9 @@ import ModuleChartsPage from './ModuleChartsPage.vue'
 import DebtToolsPage from './DebtToolsPage.vue'
 import PurchaseInvoiceList from './purchase/PurchaseInvoiceList.vue'
 import PurchaseInvoiceForm from './purchase/PurchaseInvoiceForm.vue'
+import PurchaseOrderTab from './purchase/PurchaseOrderTab.vue'
+import PurchaseReturnTab from './purchase/PurchaseReturnTab.vue'
+import PurchaseDiscountTab from './purchase/PurchaseDiscountTab.vue'
 
 const router = useRouter()
 
@@ -134,6 +137,20 @@ async function onDuplicate(name) {
   }
 }
 
+// Từ tab Đơn mua hàng: make_invoice_from_po đã tạo PI NHÁP — mở nó trong form
+// gộp của tab "Mua hàng hóa, dịch vụ" để người dùng hoàn thiện + ghi sổ.
+async function openInvoiceFromPO(piName) {
+  if (!piName) return
+  try {
+    const doc = await getDoc('Purchase Invoice', piName)
+    prefill.value = doc
+    activeTab.value = 'muahang'
+    mode.value = 'form'
+  } catch (e) {
+    toast('Không mở được hóa đơn nháp ' + piName + ': ' + (e.message || 'lỗi không xác định'), 'danger')
+  }
+}
+
 function openNew() {
   prefill.value = null
   mode.value = 'form'
@@ -177,14 +194,10 @@ onMounted(() => {
     <!-- Biểu đồ -->
     <ModuleChartsPage v-else-if="activeTab === 'bieudo'" lock-module="purchase" embedded />
 
-    <!-- Đơn mua hàng -->
-    <WorkspacePlaceholder
+    <!-- Đơn mua hàng (Purchase Order) — WIRE THẬT -->
+    <PurchaseOrderTab
       v-else-if="activeTab === 'donmua'"
-      title="Đơn mua hàng"
-      desc="Lập đơn đặt mua gửi nhà cung cấp (Purchase Order): mặt hàng, số lượng, giá, ngày nhận. Theo dõi tiến độ hàng về rồi lập chứng từ mua hàng."
-      wip="Đang phát triển"
-      :ctas="[{ label: 'Sang Mua hàng hóa, dịch vụ', to: '' }]"
-      @go="activeTab = 'muahang'"
+      @open-invoice="openInvoiceFromPO"
     />
 
     <!-- Hợp đồng mua -->
@@ -227,25 +240,11 @@ onMounted(() => {
       @go="activeTab = 'muahang'"
     />
 
-    <!-- Trả lại hàng mua -->
-    <WorkspacePlaceholder
-      v-else-if="activeTab === 'tralaimua'"
-      title="Trả lại hàng mua"
-      desc="Lập chứng từ trả lại hàng mua cho nhà cung cấp (debit note đảo Nợ 331/Có 152,156...), giảm công nợ phải trả."
-      wip="Đang phát triển"
-      :ctas="[{ label: 'Sang Mua hàng hóa, dịch vụ', to: '' }]"
-      @go="activeTab = 'muahang'"
-    />
+    <!-- Trả lại hàng mua (debit note) — WIRE THẬT -->
+    <PurchaseReturnTab v-else-if="activeTab === 'tralaimua'" />
 
-    <!-- Giảm giá hàng mua -->
-    <WorkspacePlaceholder
-      v-else-if="activeTab === 'giamgiamua'"
-      title="Giảm giá hàng mua"
-      desc="Ghi nhận giảm giá/chiết khấu nhà cung cấp cho sau khi mua, điều chỉnh giá trị hàng & công nợ phải trả 331."
-      wip="Đang phát triển"
-      :ctas="[{ label: 'Sang Mua hàng hóa, dịch vụ', to: '' }]"
-      @go="activeTab = 'muahang'"
-    />
+    <!-- Giảm giá hàng mua (JE) — WIRE THẬT -->
+    <PurchaseDiscountTab v-else-if="activeTab === 'giamgiamua'" />
 
     <!-- Tiện ích: Đối trừ chứng từ -->
     <DebtToolsPage v-else-if="activeTab === 'ti_doitru'" key="dt-reconcile" embedded initial-tab="reconcile" />

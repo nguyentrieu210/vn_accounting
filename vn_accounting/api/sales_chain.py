@@ -482,3 +482,164 @@ def create_sales_return(invoice_name, rows, posting_date=None):
 			frappe.db.get_value("Sales Invoice", invoice_name, "outstanding_amount")
 		),
 	}
+
+
+@frappe.whitelist()
+def list_sales_returns(company, limit=50):
+	"""Danh sách phiếu Trả lại hàng bán (Sales Invoice is_return=1) của company.
+
+	Đọc server-side (get_all) cho tab "Trả lại hàng bán": tên phiếu trả, khách hàng,
+	ngày, tổng (grand_total ÂM vì là credit note), hóa đơn gốc (return_against) và
+	trạng thái ghi sổ. Guard require_accounting_read như mọi endpoint.
+	"""
+	require_accounting_read(company)
+	return frappe.get_all(
+		"Sales Invoice",
+		filters={"company": company, "is_return": 1},
+		fields=[
+			"name",
+			"customer",
+			"customer_name",
+			"posting_date",
+			"grand_total",
+			"return_against",
+			"docstatus",
+		],
+		order_by="posting_date desc, creation desc",
+		limit_page_length=cint(limit) or 50,
+	)
+
+
+# ---------------------------------------------------------------------------
+# B4. Giảm giá hàng bán (Journal Entry — TK 5213 "Giảm giá hàng bán")
+# ---------------------------------------------------------------------------
+
+
+def _leaf_account(company, *prefixes):
+	"""TK chi tiết (is_group=0) đầu tiên của company có account_number bắt đầu bằng
+	một trong các tiền tố — cùng phong cách api/advance._leaf_account. Duyệt tiền tố
+	theo THỨ TỰ ưu tiên (số hiệu cụ thể trước, số hiệu cha sau) để né TK group.
+	None nếu không company không có TK nào khớp."""
+	for p in prefixes:
+		if not p:
+			continue
+		row = frappe.get_all(
+			"Account",
+			filters={
+				"company": company,
+				"is_group": 0,
+				"disabled": 0,
+				"account_number": ("like", f"{p}%"),
+			},
+			pluck="name",
+			order_by="account_number, name",
+			limit=1,
+		)
+		if row:
+			return row[0]
+	return None
+
+
+@frappe.whitelist()
+def create_sales_discount(company, customer, amount, vat_amount=0, posting_date=None):
+	"""Giảm giá hàng bán (chiết khấu SAU bán, không trả hàng) — tạo + ghi sổ Journal Entry.
+
+	Định khoản (TT200/TT99), giảm trừ doanh thu + giảm thuế đầu ra + giảm phải thu:
+	  - Nợ 5213 "Giảm giá hàng bán" (fallback 521 / 511 leaf) = ``amount``;
+	  - Nợ 3331 "Thuế GTGT đầu ra" (33311 → 3331 leaf) = ``vat_amount`` nếu > 0;
+	  - Có 131 "Phải thu KH" (party=Customer) = amount + vat_amount.
+	Bút toán CÂN (tổng Nợ = tổng Có). TK 131 lấy từ debit_to của Customer/Company
+	(Party Account) nếu có, fallback TK 131 leaf — để gắn party Customer hợp lệ.
+
+	Chặn: amount > 0, Customer tồn tại, company có đủ TK 5213/521/511 và 131. Trả
+	{journal_entry, amount, vat_amount, total}. Guard require_accounting_read + JE
+	insert/submit (ignore_permissions), ``ignore_vn_books_closing`` như api/debt_offset.
+	KHÔNG commit — request thật do Frappe tự commit; verify tự rollback.
+	"""
+	require_accounting_read(company)
+	_require_customer(customer)
+
+	amount = flt(amount)
+	vat_amount = flt(vat_amount)
+	if amount <= 0:
+		frappe.throw(_("Số tiền giảm giá (chưa thuế) phải lớn hơn 0."))
+	if vat_amount < 0:
+		frappe.throw(_("Thuế GTGT giảm không được âm."))
+
+	# TK 5213 "Giảm giá hàng bán" — ưu tiên số hiệu cụ thể, fallback 521 rồi 511.
+	discount_account = _leaf_account(company, "5213", "521", "511")
+	if not discount_account:
+		frappe.throw(
+			_("Công ty {0} chưa có TK 5213/521/511 (giảm trừ doanh thu) — kiểm tra COA.").format(
+				company
+			)
+		)
+
+	# TK 131 phải thu (dòng Có, gắn party Customer). Ưu tiên Party Account của KH/company
+	# (Customer.accounts — TK phải thu riêng của KH nếu có), fallback TK 131 leaf theo số hiệu.
+	receivable_account = frappe.db.get_value(
+		"Party Account",
+		{"parenttype": "Customer", "parent": customer, "company": company},
+		"account",
+	)
+	if not receivable_account:
+		receivable_account = _leaf_account(company, "131")
+	if not receivable_account:
+		frappe.throw(_("Công ty {0} chưa có TK 131 (phải thu khách hàng).").format(company))
+
+	total = flt(amount + vat_amount)
+	default_cc = frappe.get_cached_value("Company", company, "cost_center")
+
+	accounts = []
+	# Nợ 5213 — giảm trừ doanh thu.
+	discount_row = {"account": discount_account, "debit_in_account_currency": amount}
+	if default_cc:
+		discount_row["cost_center"] = default_cc
+	accounts.append(discount_row)
+
+	# Nợ 3331 — giảm thuế GTGT đầu ra (nếu có thuế).
+	if vat_amount > 0:
+		vat_account = _leaf_account(company, "33311", "3331")
+		if not vat_account:
+			frappe.throw(
+				_("Công ty {0} chưa có TK 3331 (thuế GTGT đầu ra) để giảm thuế.").format(company)
+			)
+		vat_row = {"account": vat_account, "debit_in_account_currency": vat_amount}
+		if default_cc:
+			vat_row["cost_center"] = default_cc
+		accounts.append(vat_row)
+
+	# Có 131 — giảm công nợ phải thu, gắn party Customer.
+	credit_row = {
+		"account": receivable_account,
+		"credit_in_account_currency": total,
+		"party_type": "Customer",
+		"party": customer,
+	}
+	if default_cc:
+		credit_row["cost_center"] = default_cc
+	accounts.append(credit_row)
+
+	cust_name = frappe.db.get_value("Customer", customer, "customer_name") or customer
+	je = frappe.get_doc(
+		{
+			"doctype": "Journal Entry",
+			"voucher_type": "Journal Entry",
+			"company": company,
+			"posting_date": posting_date or nowdate(),
+			"user_remark": _("Giảm giá hàng bán cho khách hàng {0} ({1})").format(
+				cust_name, customer
+			),
+			"accounts": accounts,
+		}
+	)
+	je.flags.ignore_vn_books_closing = True
+	je.insert(ignore_permissions=True)
+	je.submit()
+
+	return {
+		"journal_entry": je.name,
+		"amount": amount,
+		"vat_amount": vat_amount,
+		"total": total,
+	}

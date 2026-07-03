@@ -19,6 +19,8 @@ import SalesInvoiceForm from './sales/SalesInvoiceForm.vue'
 import QuotationTab from './sales/QuotationTab.vue'
 import SalesOrderTab from './sales/SalesOrderTab.vue'
 import SalesReturnModal from './sales/SalesReturnModal.vue'
+import SalesReturnTab from './sales/SalesReturnTab.vue'
+import SalesDiscountTab from './sales/SalesDiscountTab.vue'
 
 const router = useRouter()
 
@@ -173,13 +175,18 @@ async function onPost(name) {
 }
 
 const returnInvoice = ref('')
+const returnTabRef = ref(null)
 function onReturn(name) {
   if (!name) return
   returnInvoice.value = name
 }
 function onReturnDone() {
   returnInvoice.value = ''
+  // Làm mới list ở tab đang mở: tab "Bán hàng" (hóa đơn) và/hoặc tab "Trả lại hàng bán".
   loadInvoices()
+  if (returnTabRef.value && typeof returnTabRef.value.load === 'function') {
+    returnTabRef.value.load()
+  }
 }
 
 // Chuỗi bán hàng: Báo giá → Đơn hàng → Hóa đơn nháp (nhảy tab tương ứng)
@@ -279,24 +286,15 @@ onMounted(() => {
       @go="go('/hoa-don')"
     />
 
-    <!-- Trả lại hàng bán -->
-    <WorkspacePlaceholder
+    <!-- Trả lại hàng bán — list phiếu trả + picker chọn hóa đơn gốc rồi mở modal trả -->
+    <SalesReturnTab
       v-else-if="activeTab === 'tralai'"
-      title="Trả lại hàng bán"
-      desc="Lập chứng từ trả lại hàng bán (credit note đảo Nợ 511/Có 131) từ một chứng từ bán hàng đã ghi sổ. Chọn hóa đơn gốc ở tab Bán hàng rồi bấm ‘Trả lại’."
-      :ctas="[{ label: 'Sang Bán hàng để trả lại', to: '' }]"
-      @go="activeTab = 'banhang'"
+      ref="returnTabRef"
+      @return="onReturn"
     />
 
-    <!-- Giảm giá hàng bán -->
-    <WorkspacePlaceholder
-      v-else-if="activeTab === 'giamgia'"
-      title="Giảm giá hàng bán"
-      desc="Lập chứng từ giảm giá/chiết khấu sau bán cho khách hàng (điều chỉnh doanh thu 5211/giảm công nợ 131), không kèm trả hàng."
-      wip="Đang phát triển"
-      :ctas="[{ label: 'Xem Chính sách giá', to: '' }]"
-      @go="activeTab = 'ti_gia'"
-    />
+    <!-- Giảm giá hàng bán — form JE 5213/3331/131 (chiết khấu sau bán, không trả hàng) -->
+    <SalesDiscountTab v-else-if="activeTab === 'giamgia'" />
 
     <!-- Tiện ích: Đối trừ chứng từ -->
     <DebtToolsPage v-else-if="activeTab === 'ti_doitru'" key="dt-reconcile" embedded initial-tab="reconcile" />

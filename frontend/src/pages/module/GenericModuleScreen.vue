@@ -13,6 +13,10 @@ import { GM_CONFIG } from './gmData.js'
 import { GM_LOADERS } from './gmLoaders.js'
 import StockEntryModal from './StockEntryModal.vue'
 import { st as stockState, openStock, loadEntries, printEntry, modeOfEntry } from './stockStore.js'
+import CcdcFormModal from './CcdcFormModal.vue'
+import { cc as ccdcState, openCcdc, loadCcdc } from './ccdcStore.js'
+import AssetFormModal from './AssetFormModal.vue'
+import { as as assetState, openAsset, loadAssets as loadAssetList } from './assetStore.js'
 
 const props = defineProps({ modKey: { type: String, required: true } })
 const router = useRouter()
@@ -34,6 +38,67 @@ const s = reactive({ loading: true, error: false, metrics: [], rows: [] })
 const isKho = computed(() => props.modKey === 'inventory')
 // 'stock' = tồn kho hiện thời (mặc định), 'entries' = danh sách phiếu nhập/xuất/chuyển
 const khoTab = ref('stock')
+
+// ---------------- CCDC: tab con "Danh sách CCDC" (list_ccdc) ----------------
+const isTools = computed(() => props.modKey === 'tools')
+// ---------------- TSCĐ: tab con "Danh sách tài sản" (list_assets) ----------------
+const isAssets = computed(() => props.modKey === 'assets')
+// 'summary' = metrics + list tổng quan (mặc định), 'list' = danh sách chứng từ ghi tăng
+const subTab = ref('summary')
+
+const CCDC_STATUS_BADGE = {
+  'Đang sử dụng': ['success', 'Đang phân bổ'],
+  'Đã phân bổ hết': ['gray', 'Đã phân bổ hết'],
+  'Đã ghi giảm': ['danger', 'Đã ghi giảm']
+}
+const ccdcRows = computed(() =>
+  (ccdcState.rows || []).map((r) => {
+    const badge =
+      r.docstatus === 0
+        ? ['gray', 'Nháp']
+        : CCDC_STATUS_BADGE[r.status] || ['gray', r.status || '—']
+    return {
+      name: r.name,
+      toolName: r.tool_name || r.name,
+      ngay: fmtDate(r.posting_date),
+      total: fmt(Number(r.total_value) || 0),
+      allocated: fmt(Number(r.allocated_value) || 0),
+      remaining: fmt(Number(r.remaining_value) || 0),
+      periods: Number(r.allocation_periods) || 0,
+      st: badge[1],
+      stKind: badge[0]
+    }
+  })
+)
+
+const ASSET_STATUS_BADGE = {
+  Draft: ['gray', 'Nháp'],
+  Submitted: ['success', 'Đang sử dụng'],
+  'Partially Depreciated': ['success', 'Đang khấu hao'],
+  'Fully Depreciated': ['gray', 'Đã khấu hao hết'],
+  Scrapped: ['danger', 'Đã thanh lý'],
+  Sold: ['gray', 'Đã bán'],
+  'In Maintenance': ['warning', 'Đang bảo trì'],
+  'Out of Order': ['danger', 'Hỏng']
+}
+const assetRows = computed(() =>
+  (assetState.rows || []).map((r) => {
+    const g = Number(r.purchase_amount) || 0
+    const v = Number(r.value_after_depreciation) || 0
+    const badge = ASSET_STATUS_BADGE[r.status] || ['gray', r.status || '—']
+    return {
+      name: r.name,
+      assetName: r.asset_name || r.name,
+      category: r.asset_category || '—',
+      ngay: fmtDate(r.available_for_use_date),
+      gross: fmt(g),
+      accumulated: fmt(g - v),
+      book: fmt(v),
+      st: badge[1],
+      stKind: badge[0]
+    }
+  })
+)
 
 const STOCK_STATUS = {
   0: ['gray', 'Nháp'],
@@ -102,7 +167,10 @@ watch(
   () => {
     q.value = ''
     khoTab.value = 'stock'
+    subTab.value = 'summary'
     entriesLoaded = false
+    ccdcLoaded = false
+    assetsLoaded = false
     load()
   }
 )
@@ -123,6 +191,30 @@ const tabs = computed(() => {
       },
       { label: cfg.value.tab, active: khoTab.value === 'stock', onClick: () => { khoTab.value = 'stock' } },
       { label: 'Nhập / Xuất kho', active: khoTab.value === 'entries', onClick: goEntriesTab },
+      { label: 'Báo cáo', active: false, onClick: () => router.push('/bao-cao') }
+    ]
+  }
+  if (isTools.value) {
+    return [
+      {
+        label: 'Quy trình',
+        active: false,
+        onClick: () => toast('Quy trình ' + modName.value + ' — sơ đồ node sống cùng pattern Tiền mặt / Mua / Bán', 'info')
+      },
+      { label: cfg.value.tab, active: subTab.value === 'summary', onClick: () => { subTab.value = 'summary' } },
+      { label: 'Chứng từ ghi tăng', active: subTab.value === 'list', onClick: goCcdcTab },
+      { label: 'Báo cáo', active: false, onClick: () => router.push('/bao-cao') }
+    ]
+  }
+  if (isAssets.value) {
+    return [
+      {
+        label: 'Quy trình',
+        active: false,
+        onClick: () => toast('Quy trình ' + modName.value + ' — sơ đồ node sống cùng pattern Tiền mặt / Mua / Bán', 'info')
+      },
+      { label: cfg.value.tab, active: subTab.value === 'summary', onClick: () => { subTab.value = 'summary' } },
+      { label: 'Chứng từ ghi tăng', active: subTab.value === 'list', onClick: goAssetsTab },
       { label: 'Báo cáo', active: false, onClick: () => router.push('/bao-cao') }
     ]
   }
@@ -147,10 +239,40 @@ function goEntriesTab() {
   }
 }
 
+// Lần đầu vào tab "Chứng từ ghi tăng" CCDC mới tải danh sách (list_ccdc)
+let ccdcLoaded = false
+function goCcdcTab() {
+  subTab.value = 'list'
+  if (!ccdcLoaded) {
+    ccdcLoaded = true
+    loadCcdc()
+  }
+}
+
+// Lần đầu vào tab "Chứng từ ghi tăng" TSCĐ mới tải danh sách (list_assets)
+let assetsLoaded = false
+function goAssetsTab() {
+  subTab.value = 'list'
+  if (!assetsLoaded) {
+    assetsLoaded = true
+    loadAssetList()
+  }
+}
+
 function onCta() {
   // Kho: CTA "Nhập / Xuất kho" mở modal tạo phiếu (mặc định Nhập kho) thay vì toast
   if (isKho.value) {
     openStock('receipt')
+    return
+  }
+  // CCDC: CTA "Ghi tăng CCDC" mở modal form thay vì toast
+  if (isTools.value) {
+    openCcdc()
+    return
+  }
+  // TSCĐ: CTA "Ghi tăng tài sản" mở modal form thay vì toast
+  if (isAssets.value) {
+    openAsset()
     return
   }
   toast(cfg.value.ctaMsg, 'info')
@@ -284,6 +406,166 @@ function onRow() {
         </div>
       </div>
 
+      <!-- CCDC · tab "Chứng từ ghi tăng": danh sách Vietnam Tool and Supplies + nút Ghi tăng CCDC -->
+      <div v-else-if="isTools && subTab === 'list'" style="padding:18px 24px 60px;max-width:1440px;margin:0 auto">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+          <button class="gm-cta" @click="openCcdc">
+            <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"></path></svg>Ghi tăng CCDC
+          </button>
+          <div style="flex:1"></div>
+          <button class="gm-ghost" @click="loadCcdc" :disabled="ccdcState.listLoading">{{ ccdcState.listLoading ? 'Đang tải…' : 'Tải lại' }}</button>
+        </div>
+
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);overflow:hidden">
+          <div style="overflow:auto;max-height:calc(100vh - 300px);min-height:260px">
+            <table style="width:100%;min-width:860px;border-collapse:separate;border-spacing:0;font-size:13px">
+              <thead>
+                <tr>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:left">Mã</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:left">Tên CCDC</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:left">Ngày ghi tăng</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:right">Nguyên giá</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:right">Đã phân bổ</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:right">Còn lại</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:right">Kỳ</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:left">Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template v-if="ccdcState.listLoading">
+                  <tr v-for="i in 6" :key="'cc-skel-' + i">
+                    <td v-for="c in 8" :key="c" style="padding:8px 12px;border-bottom:1px solid var(--border)"><div class="gm-skel" style="height:13px;border-radius:4px"></div></td>
+                  </tr>
+                </template>
+                <tr v-else-if="ccdcState.listError">
+                  <td colspan="8" style="padding:0;border-bottom:none">
+                    <div class="gm-block-err" style="margin:16px">
+                      <div style="font-size:13.5px;font-weight:600">Không tải được danh sách CCDC</div>
+                      <div style="font-size:12.5px;color:var(--muted);margin-top:6px">{{ ccdcState.listError }}</div>
+                      <button class="gm-retry" @click="loadCcdc">Thử lại</button>
+                    </div>
+                  </td>
+                </tr>
+                <tr v-else-if="!ccdcRows.length">
+                  <td colspan="8" style="padding:0;border-bottom:none">
+                    <div style="display:grid;place-items:center;min-height:220px;padding:32px 20px">
+                      <div style="text-align:center;max-width:360px">
+                        <div style="width:44px;height:44px;border-radius:12px;background:var(--surface2);display:grid;place-items:center;margin:0 auto 12px;color:var(--faint)">
+                          <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 9V6.5a3.5 3.5 0 117 0V9M4.5 9h11v7.5h-11z"></path></svg>
+                        </div>
+                        <div style="font-size:13.5px;font-weight:600">Chưa có chứng từ ghi tăng CCDC</div>
+                        <div style="font-size:12.5px;color:var(--muted);line-height:1.6;margin-top:5px">Bấm Ghi tăng CCDC ở trên để khai báo công cụ dụng cụ đầu tiên.</div>
+                        <div style="display:flex;gap:8px;justify-content:center;margin-top:14px">
+                          <button class="gm-cta" @click="openCcdc">Ghi tăng CCDC</button>
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+                <tr v-for="r in ccdcRows" v-else :key="r.name" class="gm-row">
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);font-weight:600;color:var(--primary);font-variant-numeric:tabular-nums;white-space:nowrap">{{ r.name }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:280px">{{ r.toolName }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap">{{ r.ngay }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;font-weight:600">{{ r.total }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)">{{ r.allocated }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums">{{ r.remaining }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)">{{ r.periods || '—' }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border)">
+                    <span style="display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap" :style="{ background: 'var(--' + r.stKind + '-soft)', color: r.stKind === 'gray' ? 'var(--muted)' : 'var(--' + r.stKind + ')' }">
+                      <span style="width:6px;height:6px;border-radius:99px;background:currentColor"></span>{{ r.st }}
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:9px 16px;border-top:1px solid var(--border);background:var(--surface2);font-size:12px;color:var(--muted)">
+            <span>Chứng từ ghi tăng CCDC — Vietnam Tool and Supplies của công ty hiện hành</span>
+            <span style="font-variant-numeric:tabular-nums">{{ ccdcRows.length }} chứng từ</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- TSCĐ · tab "Chứng từ ghi tăng": danh sách Asset + nút Ghi tăng tài sản -->
+      <div v-else-if="isAssets && subTab === 'list'" style="padding:18px 24px 60px;max-width:1440px;margin:0 auto">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+          <button class="gm-cta" @click="openAsset">
+            <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"></path></svg>Ghi tăng tài sản
+          </button>
+          <div style="flex:1"></div>
+          <button class="gm-ghost" @click="loadAssetList" :disabled="assetState.listLoading">{{ assetState.listLoading ? 'Đang tải…' : 'Tải lại' }}</button>
+        </div>
+
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);overflow:hidden">
+          <div style="overflow:auto;max-height:calc(100vh - 300px);min-height:260px">
+            <table style="width:100%;min-width:860px;border-collapse:separate;border-spacing:0;font-size:13px">
+              <thead>
+                <tr>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:left">Mã</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:left">Tên tài sản</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:left">Nhóm</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:left">Ngày sử dụng</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:right">Nguyên giá</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:right">Hao mòn lũy kế</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:right">Giá trị còn lại</th>
+                  <th style="position:sticky;top:0;z-index:3;padding:7px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);text-align:left">Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template v-if="assetState.listLoading">
+                  <tr v-for="i in 6" :key="'as-skel-' + i">
+                    <td v-for="c in 8" :key="c" style="padding:8px 12px;border-bottom:1px solid var(--border)"><div class="gm-skel" style="height:13px;border-radius:4px"></div></td>
+                  </tr>
+                </template>
+                <tr v-else-if="assetState.listError">
+                  <td colspan="8" style="padding:0;border-bottom:none">
+                    <div class="gm-block-err" style="margin:16px">
+                      <div style="font-size:13.5px;font-weight:600">Không tải được danh sách tài sản</div>
+                      <div style="font-size:12.5px;color:var(--muted);margin-top:6px">{{ assetState.listError }}</div>
+                      <button class="gm-retry" @click="loadAssetList">Thử lại</button>
+                    </div>
+                  </td>
+                </tr>
+                <tr v-else-if="!assetRows.length">
+                  <td colspan="8" style="padding:0;border-bottom:none">
+                    <div style="display:grid;place-items:center;min-height:220px;padding:32px 20px">
+                      <div style="text-align:center;max-width:360px">
+                        <div style="width:44px;height:44px;border-radius:12px;background:var(--surface2);display:grid;place-items:center;margin:0 auto 12px;color:var(--faint)">
+                          <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16.5h14M5 16.5V8l5-3.5L15 8v8.5M8.5 16.5v-4h3v4"></path></svg>
+                        </div>
+                        <div style="font-size:13.5px;font-weight:600">Chưa có chứng từ ghi tăng tài sản</div>
+                        <div style="font-size:12.5px;color:var(--muted);line-height:1.6;margin-top:5px">Bấm Ghi tăng tài sản ở trên để khai báo tài sản cố định đầu tiên.</div>
+                        <div style="display:flex;gap:8px;justify-content:center;margin-top:14px">
+                          <button class="gm-cta" @click="openAsset">Ghi tăng tài sản</button>
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+                <tr v-for="r in assetRows" v-else :key="r.name" class="gm-row">
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);font-weight:600;color:var(--primary);font-variant-numeric:tabular-nums;white-space:nowrap">{{ r.name }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:280px">{{ r.assetName }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px">{{ r.category }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap">{{ r.ngay }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;font-weight:600">{{ r.gross }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)">{{ r.accumulated }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums">{{ r.book }}</td>
+                  <td style="padding:8px 12px;border-bottom:1px solid var(--border)">
+                    <span style="display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap" :style="{ background: 'var(--' + r.stKind + '-soft)', color: r.stKind === 'gray' ? 'var(--muted)' : 'var(--' + r.stKind + ')' }">
+                      <span style="width:6px;height:6px;border-radius:99px;background:currentColor"></span>{{ r.st }}
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:9px 16px;border-top:1px solid var(--border);background:var(--surface2);font-size:12px;color:var(--muted)">
+            <span>Chứng từ ghi tăng TSCĐ — Asset của công ty hiện hành</span>
+            <span style="font-variant-numeric:tabular-nums">{{ assetRows.length }} tài sản</span>
+          </div>
+        </div>
+      </div>
+
       <div v-else style="padding:18px 24px 60px;max-width:1440px;margin:0 auto">
         <!-- Lỗi tải: chặn cả màn, có nút thử lại -->
         <div v-if="s.error" class="gm-block-err">
@@ -398,6 +680,10 @@ function onRow() {
 
     <!-- Modal tạo phiếu Nhập / Xuất / Chuyển kho (chỉ dùng cho module Kho) -->
     <StockEntryModal v-if="isKho" />
+    <!-- Modal ghi tăng CCDC (chỉ dùng cho module Công cụ dụng cụ) -->
+    <CcdcFormModal v-if="isTools" />
+    <!-- Modal ghi tăng TSCĐ (chỉ dùng cho module Tài sản cố định) -->
+    <AssetFormModal v-if="isAssets" />
   </div>
 </template>
 

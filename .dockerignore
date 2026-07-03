@@ -1,0 +1,17 @@
+# Loại khỏi build context image (giữ public/frontend + www/kt.html đã build)
+**/node_modules
+.git
+.github
+**/__pycache__
+**/*.pyc
+*.egg-info
+.claude
+design
+docs
+*.md
+!README.md
+frontend/src
+frontend/index.html
+frontend/vite.config.js
+frontend/package.json
+frontend/package-lock.json

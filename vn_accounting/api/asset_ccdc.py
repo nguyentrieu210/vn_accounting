@@ -132,6 +132,15 @@ def get_asset_defaults(company):
 	if default_cc not in cc_names:
 		default_cc = cc_names[0] if cc_names else None
 
+	# Đơn vị sử dụng (MISA): bộ phận (Department) — cùng với cost center ở trên
+	# để FE gắn vào Asset.department / Asset.cost_center khi ghi tăng.
+	departments = frappe.get_all(
+		"Department",
+		filters={"company": company, "disabled": 0},
+		fields=["name"],
+		order_by="name",
+	)
+
 	# Asset ở ERPNext bản này bắt buộc item_code (Item is_fixed_asset=1) + location.
 	# Trả danh mục fixed-asset Item và Location để FE gắn vào doc khi tạo Asset.
 	fixed_asset_items = frappe.get_all(
@@ -150,6 +159,7 @@ def get_asset_defaults(company):
 		"accumulated_depreciation_accounts": _leaf_accounts(company, "214"),
 		"depreciation_expense_accounts": _leaf_accounts(company, "6274", "627"),
 		"cost_centers": cost_centers,
+		"departments": departments,
 		"items": fixed_asset_items,
 		"locations": locations,
 		"default_item_code": fixed_asset_items[0]["name"] if fixed_asset_items else None,
@@ -643,3 +653,195 @@ def transfer_asset(
 	frappe.db.commit()
 
 	return {"asset": asset, "movement": movement_name, "changes": changes}
+
+
+def _income_711_account(company, income_account=None):
+	"""TK thu nhập khác 711 dùng cho nhượng bán TSCĐ. Ưu tiên income_account do FE
+	truyền (kiểm thuộc company + leaf), nếu không thì tự tra leaf 711 đầu tiên."""
+	if income_account:
+		acc = frappe.db.get_value(
+			"Account", income_account, ["company", "is_group"], as_dict=True
+		)
+		if not acc or acc.company != company or acc.is_group:
+			frappe.throw(
+				_("Tài khoản thu nhập {0} không hợp lệ cho công ty {1}.").format(
+					income_account, company
+				)
+			)
+		return income_account
+	leaves = _leaf_accounts(company, "711")
+	return leaves[0]["name"] if leaves else None
+
+
+@frappe.whitelist()
+def get_sell_defaults(company):
+	"""Danh mục để FE dựng form Nhượng bán TSCĐ.
+
+	Returns:
+		{
+			customers: [{name, customer_name}],
+			income_accounts: [{name, account_number, account_name}],  # TK 711
+			default_income_account: <name|None>,
+		}
+	"""
+	require_accounting_read(company)
+	customers = frappe.get_all(
+		"Customer",
+		filters={"disabled": 0},
+		fields=["name", "customer_name"],
+		order_by="name",
+		limit=500,
+	)
+	income_accounts = _leaf_accounts(company, "711")
+	return {
+		"customers": customers,
+		"income_accounts": income_accounts,
+		"default_income_account": income_accounts[0]["name"] if income_accounts else None,
+	}
+
+
+@frappe.whitelist()
+def sell_asset(company, asset, customer, selling_amount, posting_date=None, income_account=None):
+	"""Nhượng bán TSCĐ (MISA "Ghi giảm — nhượng bán") — luồng chuẩn ERPNext v16:
+	tạo Sales Invoice bán tài sản (item is_fixed_asset + items[0].asset) rồi submit.
+
+	ERPNext khi submit SI có dòng asset sẽ tự:
+	  - trích nốt khấu hao đến ngày bán (depreciate_asset_on_sale);
+	  - sinh GL ghi giảm: Nợ 131 (giá bán) / Có 211 (nguyên giá), Nợ 214 (hao mòn
+	    lũy kế), phần chênh lệch (giá bán − giá trị còn lại) vào disposal_account
+	    (Company.disposal_account = 811 — _ensure_disposal_config);
+	  - đặt Asset.status = Sold + disposal_date (hủy SI sẽ tự khôi phục).
+
+	ERPNext gộp lãi/lỗ vào MỘT tài khoản (net). Chuẩn VN (MISA) trình bày GỘP:
+	Có 711 giá bán + Nợ 811 giá trị còn lại → sau khi submit SI, sinh thêm 1 bút
+	toán kết chuyển: Nợ 811 (disposal) / Có 711 đúng bằng giá bán. Cộng dồn 2
+	chứng từ: Nợ 131 / Có 711 (giá bán) + Nợ 214, Nợ 811 (GTCL) / Có 211 (nguyên
+	giá) — đúng định khoản nhượng bán TSCĐ VN.
+
+	Lưu ý: chưa gắn thuế GTGT đầu ra trên SI (giá bán coi là chưa thuế) — xuất
+	hóa đơn GTGT bán tài sản đi luồng bán hàng/EInvoice riêng.
+
+	Trả {sales_invoice, journal_entry, asset, status, selling_amount,
+	book_value_before, income_account, disposal_account}.
+	"""
+	require_accounting_read(company)
+
+	a = frappe.db.get_value(
+		"Asset",
+		asset,
+		[
+			"company",
+			"status",
+			"docstatus",
+			"item_code",
+			"asset_quantity",
+			"cost_center",
+			"value_after_depreciation",
+		],
+		as_dict=True,
+	)
+	if not a:
+		frappe.throw(_("Tài sản {0} không tồn tại.").format(asset))
+	if a.company != company:
+		frappe.throw(_("Tài sản {0} không thuộc công ty {1}.").format(asset, company))
+	if a.docstatus != 1:
+		frappe.throw(_("Chỉ nhượng bán tài sản đã ghi sổ (đã submit)."))
+	if a.status in ("Scrapped", "Sold", "Cancelled", "Capitalized"):
+		frappe.throw(
+			_("Tài sản {0} đã {1}, không thể nhượng bán.").format(asset, a.status)
+		)
+
+	customer = (customer or "").strip()
+	if not customer or not frappe.db.exists("Customer", customer):
+		frappe.throw(_("Khách hàng {0} không tồn tại.").format(customer or "?"))
+
+	selling_amount = flt(selling_amount)
+	if selling_amount <= 0:
+		frappe.throw(_("Giá bán phải lớn hơn 0."))
+
+	_ensure_disposal_config(company)
+	disposal_account = frappe.get_cached_value("Company", company, "disposal_account")
+	if not disposal_account:
+		frappe.throw(
+			_("Chưa cấu hình TK ghi giảm tài sản (811) cho công ty {0}.").format(company)
+		)
+	income_711 = _income_711_account(company, income_account)
+	if not income_711:
+		frappe.throw(
+			_("Chưa có TK 711 (Thu nhập khác) cho công ty {0} — kiểm tra hệ thống tài khoản.").format(
+				company
+			)
+		)
+
+	post_date = posting_date or frappe.utils.nowdate()
+	book_value_before = flt(a.value_after_depreciation)
+	qty = flt(a.asset_quantity) or 1
+
+	# Sales Invoice bán tài sản — ERPNext tự ép income_account = disposal_account
+	# (set_income_account_for_fixed_assets) và sinh GL ghi giảm khi submit.
+	si = frappe.get_doc(
+		{
+			"doctype": "Sales Invoice",
+			"company": company,
+			"customer": customer,
+			"posting_date": post_date,
+			"set_posting_time": 1,
+			"update_stock": 0,
+			"items": [
+				{
+					"item_code": a.item_code,
+					"qty": qty,
+					"rate": selling_amount / qty,
+					"asset": asset,
+					"is_fixed_asset": 1,
+					"income_account": disposal_account,
+					"cost_center": a.cost_center
+					or frappe.get_cached_value("Company", company, "depreciation_cost_center"),
+				}
+			],
+		}
+	)
+	frappe.flags.ignore_vn_books_closing = True
+	si.flags.ignore_vn_books_closing = True
+	si.insert(ignore_permissions=True)
+	si.submit()
+
+	# Bút toán kết chuyển thu nhập gộp theo VN: Nợ 811 / Có 711 = giá bán (net).
+	net_selling = flt(si.base_net_total) or selling_amount
+	cost_center = a.cost_center or frappe.get_cached_value(
+		"Company", company, "depreciation_cost_center"
+	)
+	debit_line = {"account": disposal_account, "debit_in_account_currency": net_selling}
+	credit_line = {"account": income_711, "credit_in_account_currency": net_selling}
+	if cost_center:
+		debit_line["cost_center"] = cost_center
+		credit_line["cost_center"] = cost_center
+	je = frappe.get_doc(
+		{
+			"doctype": "Journal Entry",
+			"voucher_type": "Journal Entry",
+			"company": company,
+			"posting_date": post_date,
+			"user_remark": _(
+				"Nhượng bán TSCĐ {0} (HĐ {1}): kết chuyển thu nhập Nợ 811 / Có 711 = {2}"
+			).format(asset, si.name, net_selling),
+			"accounts": [debit_line, credit_line],
+		}
+	)
+	je.flags.ignore_vn_books_closing = True
+	je.insert(ignore_permissions=True)
+	je.submit()
+
+	frappe.db.commit()
+
+	status = frappe.db.get_value("Asset", asset, "status")
+	return {
+		"sales_invoice": si.name,
+		"journal_entry": je.name,
+		"asset": asset,
+		"status": status,
+		"selling_amount": selling_amount,
+		"book_value_before": book_value_before,
+		"income_account": income_711,
+		"disposal_account": disposal_account,
+	}

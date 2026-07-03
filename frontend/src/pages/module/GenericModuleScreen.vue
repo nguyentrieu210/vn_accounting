@@ -24,7 +24,8 @@ import { openPrepaid } from './prepaidStore.js'
 import AssetFormModal from './AssetFormModal.vue'
 import AssetRevalueModal from './AssetRevalueModal.vue'
 import AssetTransferModal from './AssetTransferModal.vue'
-import { as as assetState, openAsset, loadAssets as loadAssetList, openScrap, closeScrap, doScrap, openRevalue, openTransfer } from './assetStore.js'
+import AssetSellModal from './AssetSellModal.vue'
+import { as as assetState, openAsset, loadAssets as loadAssetList, openScrap, closeScrap, doScrap, openRevalue, openTransfer, openSell, printAssetCard } from './assetStore.js'
 
 const props = defineProps({ modKey: { type: String, required: true } })
 const router = useRouter()
@@ -579,7 +580,9 @@ function onRow() {
                       </span>
                       <button v-if="r.canRevalue" class="gm-ghost" @click="openRevalue({ name: r.name, asset_name: r.assetName, value_after_depreciation: r.valueAfterDep, calculate_depreciation: r.calculateDepreciation })" style="height:24px;padding:0 9px;font-size:11.5px">Đánh giá lại</button>
                       <button v-if="r.canRevalue" class="gm-ghost" @click="openTransfer({ name: r.name, asset_name: r.assetName })" style="height:24px;padding:0 9px;font-size:11.5px">Điều chuyển</button>
+                      <button v-if="r.canScrap" class="gm-ghost" @click="openSell({ name: r.name, asset_name: r.assetName, value_after_depreciation: r.valueAfterDep })" style="height:24px;padding:0 9px;font-size:11.5px">Nhượng bán</button>
                       <button v-if="r.canScrap" class="gm-ghost" @click="openScrap({ name: r.name, asset_name: r.assetName })" style="height:24px;padding:0 9px;font-size:11.5px">Ghi giảm</button>
+                      <button class="gm-ghost" @click="printAssetCard(r.name)" title="In Thẻ TSCĐ (Mẫu S23-DN)" style="height:24px;padding:0 9px;font-size:11.5px">In thẻ</button>
                     </div>
                   </td>
                 </tr>
@@ -721,6 +724,7 @@ function onRow() {
     <AssetRevalueModal v-if="isAssets" />
     <!-- Modal điều chuyển TSCĐ (đổi địa điểm / bộ phận / cost center) -->
     <AssetTransferModal v-if="isAssets" />
+    <AssetSellModal v-if="isAssets" />
 
     <!-- Modal ghi giảm / thanh lý TSCĐ -->
     <div v-if="isAssets && assetState.scrapOpen" style="position:fixed;inset:0;z-index:130;background:rgba(16,24,40,.5);display:grid;place-items:center" @click.self="closeScrap">

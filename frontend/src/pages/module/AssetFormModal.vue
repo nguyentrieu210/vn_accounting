@@ -82,6 +82,24 @@ const canSave = computed(() => !as.saving && !as.defLoading && !as.defError)
             </label>
           </div>
 
+          <!-- Đơn vị sử dụng: bộ phận (Department) · cost center -->
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px">
+            <label style="display:block">
+              <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">Bộ phận sử dụng (Department)</span>
+              <select v-model="as.department" :disabled="as.defLoading" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-family:inherit;outline:none">
+                <option value="">— Không chọn —</option>
+                <option v-for="d in as.departments" :key="d.name" :value="d.name">{{ d.name }}</option>
+              </select>
+            </label>
+            <label style="display:block">
+              <span style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px">Đơn vị sử dụng (Cost center)</span>
+              <select v-model="as.costCenter" :disabled="as.defLoading" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-family:inherit;outline:none">
+                <option value="">— Không chọn —</option>
+                <option v-for="c in as.costCenters" :key="c.name" :value="c.name">{{ c.name }}</option>
+              </select>
+            </label>
+          </div>
+
           <!-- Ngày đưa vào sử dụng -->
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
             <label style="display:block">

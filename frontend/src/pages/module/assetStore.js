@@ -27,11 +27,15 @@ export const as = reactive({
   categories: [], // [{name}] — Asset Category
   items: [], // [{name, item_name, asset_category}] — Item is_fixed_asset=1 (bắt buộc)
   locations: [], // [{name}] — Location (bắt buộc)
+  costCenters: [], // [{name}] — Cost center (đơn vị sử dụng)
+  departments: [], // [{name}] — Department (bộ phận sử dụng)
   // Giá trị nhập
   assetName: '',
   assetCategory: '',
   itemCode: '',
   location: '',
+  costCenter: '', // Đơn vị sử dụng (cost center) — Asset.cost_center
+  department: '', // Bộ phận sử dụng — Asset.department
   purchaseAmount: 0,
   availableForUseDate: isoDate(new Date()),
   // Khấu hao (Asset Finance Book) — MISA: Ghi tăng TSCĐ là bật khấu hao theo thời gian SD
@@ -53,6 +57,20 @@ export const as = reactive({
   scrapAssetName: '',
   scrapDate: isoDate(new Date()),
   scrapSaving: false,
+  // Ghi giảm — NHƯỢNG BÁN TSCĐ (sell): Sales Invoice bán tài sản + JE Nợ 811/Có 711
+  sellOpen: false,
+  sellAsset: '',
+  sellAssetName: '',
+  sellDate: isoDate(new Date()),
+  sellAmount: 0, // giá bán (chưa thuế)
+  sellBookValue: 0, // giá trị còn lại hiện tại (tham khảo)
+  sellCustomer: '',
+  sellCustomers: [], // [{name, customer_name}]
+  sellIncomeAccounts: [], // [{name, account_number, account_name}] — TK 711
+  sellIncomeAccount: '',
+  sellDefLoading: false,
+  sellDefError: '',
+  sellSaving: false,
   // Đánh giá lại TSCĐ (revalue)
   revalOpen: false,
   revalAsset: '',
@@ -112,6 +130,88 @@ export async function doScrap() {
   } finally {
     as.scrapSaving = false
   }
+}
+
+// ---------------- Ghi giảm — NHƯỢNG BÁN TSCĐ (sell) ----------------
+export async function openSell(row) {
+  as.sellOpen = true
+  as.sellAsset = row.name
+  as.sellAssetName = row.asset_name || row.name
+  as.sellDate = isoDate(new Date())
+  as.sellBookValue = Number(row.value_after_depreciation) || 0
+  as.sellAmount = as.sellBookValue || 0
+  as.sellCustomer = ''
+  as.sellIncomeAccount = ''
+  as.sellSaving = false
+  as.sellDefError = ''
+  as.sellDefLoading = true
+  try {
+    if (!as.company) as.company = await resolveCompany()
+    const res = await callMethod('vn_accounting.api.asset_ccdc.get_sell_defaults', {
+      company: as.company
+    })
+    as.sellCustomers = (res && res.customers) || []
+    as.sellIncomeAccounts = (res && res.income_accounts) || []
+    as.sellIncomeAccount = (res && res.default_income_account) || ''
+  } catch (e) {
+    as.sellCustomers = []
+    as.sellIncomeAccounts = []
+    as.sellDefError = e.message || 'Không tải được danh mục nhượng bán'
+  } finally {
+    as.sellDefLoading = false
+  }
+}
+export function closeSell() {
+  if (as.sellSaving) return
+  as.sellOpen = false
+}
+export async function doSell() {
+  if (as.sellSaving) return
+  if (!as.sellCustomer) {
+    toast('Chọn khách hàng mua tài sản', 'warning')
+    return
+  }
+  if (!(Number(as.sellAmount) > 0)) {
+    toast('Giá bán phải lớn hơn 0', 'warning')
+    return
+  }
+  as.sellSaving = true
+  try {
+    if (!as.company) as.company = await resolveCompany()
+    const res = await callMethod('vn_accounting.api.asset_ccdc.sell_asset', {
+      company: as.company,
+      asset: as.sellAsset,
+      customer: as.sellCustomer,
+      selling_amount: Number(as.sellAmount) || 0,
+      posting_date: as.sellDate,
+      income_account: as.sellIncomeAccount || null
+    })
+    const si = (res && res.sales_invoice) || ''
+    const je = (res && res.journal_entry) || ''
+    toast(
+      'Đã nhượng bán ' + as.sellAsset + (si ? ' — hóa đơn ' + si : '') +
+        (je ? ' + bút toán ' + je + ' (Nợ 131/Có 711 giá bán; Nợ 214 + Nợ 811 GTCL / Có 211)' : ''),
+      'success'
+    )
+    as.sellOpen = false
+    await loadAssets()
+  } catch (e) {
+    toast('Không nhượng bán được tài sản: ' + (e.message || ''), 'danger')
+  } finally {
+    as.sellSaving = false
+  }
+}
+
+// ---------------- In Thẻ TSCĐ (Mẫu S23-DN) ----------------
+export function printAssetCard(name) {
+  if (!name) return
+  const url =
+    '/printview?doctype=Asset&name=' +
+    encodeURIComponent(name) +
+    '&format=' +
+    encodeURIComponent('The Tai San Co Dinh S23-DN') +
+    '&no_letterhead=1&_lang=vi'
+  window.open(url, '_blank')
 }
 
 // ---------------- Đánh giá lại TSCĐ (revalue) ----------------
@@ -265,6 +365,11 @@ async function loadDefaults() {
     as.categories = (res && res.categories) || []
     as.items = (res && res.items) || []
     as.locations = (res && res.locations) || []
+    as.costCenters = (res && res.cost_centers) || []
+    as.departments = (res && res.departments) || []
+    if (!as.costCenter) {
+      as.costCenter = (res && res.default_cost_center) || ''
+    }
     if (!as.assetCategory) {
       as.assetCategory = (as.categories[0] && as.categories[0].name) || ''
     }
@@ -283,6 +388,8 @@ async function loadDefaults() {
     as.categories = []
     as.items = []
     as.locations = []
+    as.costCenters = []
+    as.departments = []
     as.defError = e.message || 'Không tải được danh mục nhóm tài sản'
   } finally {
     as.defLoading = false
@@ -297,6 +404,8 @@ export async function openAsset() {
   as.assetCategory = ''
   as.itemCode = ''
   as.location = ''
+  as.costCenter = ''
+  as.department = ''
   as.purchaseAmount = 0
   as.availableForUseDate = isoDate(new Date())
   as.calcDep = true
@@ -354,12 +463,19 @@ function buildDoc() {
     gross_purchase_amount: amount,
     net_purchase_amount: amount,
     purchase_amount: amount,
-    // Asset (ERPNext) bắt buộc purchase_date. Với tài sản hiện có (is_existing_asset),
+    // Asset (ERPNext) bắt buộc purchase_date. Với tài sản hiện có,
     // ngày mua = ngày đưa vào sử dụng (đồng nhất với demo seeder).
     purchase_date: as.availableForUseDate,
     available_for_use_date: as.availableForUseDate,
+    // v16: field chuẩn là asset_type='Existing Asset' — is_existing_asset cũ đã bị bỏ
+    // (gửi lên bị NUỐT im lặng → opening_accumulated_depreciation bị reset về 0).
+    asset_type: 'Existing Asset',
     is_existing_asset: 1
   }
+  // Đơn vị sử dụng (MISA): bộ phận (department) + cost center — khấu hao sẽ phân
+  // bổ vào cost center này (Asset.cost_center), bộ phận hiện trên Thẻ TSCĐ/S21-DN.
+  if (as.costCenter) doc.cost_center = as.costCenter
+  if (as.department) doc.department = as.department
   // Khấu hao: tạo dòng Asset Finance Book để ERPNext sinh Lịch khấu hao (Depreciation
   // Schedule) — bút toán Nợ 627/641/642 chi phí KH / Có 214 hao mòn hàng kỳ. Nếu tắt
   // (calcDep=false) thì tài sản chỉ theo dõi, không trích khấu hao.
@@ -382,11 +498,23 @@ function buildDoc() {
       depreciation_start_date: as.depStartDate,
       expected_value_after_useful_life: 0
     }
-    // TSCĐ đã dùng trước khi lên phần mềm: nhập hao mòn lũy kế + số kỳ đã trích
+    // TSCĐ đã dùng trước khi lên phần mềm (đầu kỳ): nhập hao mòn lũy kế + SỐ KỲ
+    // ĐÃ TRÍCH — v16 field cấp Asset: opening_number_of_booked_depreciations
+    // (Asset Finance Book.total_number_of_booked_depreciations là field hệ thống
+    // tự tính, set vào đó bị bỏ qua).
     const opening = Number(as.openingAccumDep) || 0
     const booked = Number(as.bookedDeps) || 0
+    if (opening > 0 && !(booked > 0)) {
+      // ERPNext v16 bắt buộc: có hao mòn lũy kế thì phải khai số kỳ đã trích
+      toast('Nhập "Số kỳ đã trích" khi có hao mòn lũy kế đầu kỳ', 'warning')
+      return null
+    }
+    if (booked > 0 && booked >= (Number(as.depMonths) || 0)) {
+      toast('Số kỳ đã trích phải nhỏ hơn tổng số kỳ khấu hao', 'warning')
+      return null
+    }
     if (opening > 0) doc.opening_accumulated_depreciation = opening
-    if (booked > 0) fb.total_number_of_booked_depreciations = booked
+    if (booked > 0) doc.opening_number_of_booked_depreciations = booked
     doc.finance_books = [fb]
   } else {
     doc.calculate_depreciation = 0

@@ -4,7 +4,7 @@ import { getList, getDoc } from '../../api.js'
 export {
   fmt, parseDigits, toISO, fromISO, todayDMY, addDaysDMY,
   resolveCompany, PERIODS, periodFilters, listDocs, countDocs,
-  loadWarehouses, loadTaxTemplates, templateForRate, taxesFromTemplate,
+  loadWarehouses, loadTaxTemplates, loadItemTaxTemplates, templateForRate, taxesFromTemplate,
   getValuationRate, createInstantPayment
 } from '../sales/salesUtils.js'
 

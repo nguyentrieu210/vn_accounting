@@ -39,6 +39,8 @@
   "ct23",
   "ct24",
   "ct25",
+  "ct25_manual_enabled",
+  "ct25_manual",
   "section_ct_sales",
   "ct26",
   "ct27",
@@ -283,7 +285,22 @@
    "label": "[25] Thuế GTGT của HHDV mua vào được khấu trừ kỳ này",
    "options": "Company:company:default_currency",
    "read_only": 1,
-   "description": "Mặc định = [24] (coi toàn bộ thuế mua vào đủ điều kiện khấu trừ). DRAFT — cần kế toán trưởng xác nhận"
+   "description": "Tự tính = thuế nhóm 'SXKD chịu thuế' (khấu trừ 100%) + thuế nhóm 'Dùng chung' × tỷ lệ phân bổ (doanh thu chịu thuế/tổng doanh thu). Nếu không có dòng 'Dùng chung' → = [24]. Có thể bật nhập tay bên dưới. DRAFT — cần kế toán trưởng xác nhận"
+  },
+  {
+   "fieldname": "ct25_manual_enabled",
+   "fieldtype": "Check",
+   "label": "[25] Nhập tay (override tự tính)",
+   "default": "0",
+   "description": "Bật để tự nhập [25] thay cho công thức phân bổ tự động (ví dụ khi có quy tắc phân bổ đặc thù)."
+  },
+  {
+   "fieldname": "ct25_manual",
+   "fieldtype": "Currency",
+   "label": "[25] Giá trị nhập tay",
+   "options": "Company:company:default_currency",
+   "depends_on": "eval:doc.ct25_manual_enabled",
+   "description": "Chỉ dùng khi bật '[25] Nhập tay'. Bỏ trống + tắt để dùng công thức phân bổ tự động."
   },
   {
    "fieldname": "section_ct_sales",

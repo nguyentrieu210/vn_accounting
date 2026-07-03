@@ -25,6 +25,97 @@ def _flt(value):
 
 
 # ----------------------------------------------------------------------
+# 01/GTGT — Chỉ tiêu [25] Thuế GTGT mua vào ĐƯỢC KHẤU TRỪ kỳ này
+# ----------------------------------------------------------------------
+# Nhãn nhóm mục đích sử dụng (khớp options field usage_purpose trên
+# Vietnam VAT Purchase Register Line). Hàng "Dự án đầu tư" KHÔNG đưa vào [25]
+# của hoạt động SXKD (kê riêng ở phụ lục dự án) — chỉ [SXKD chịu thuế] khấu trừ
+# 100% và [Dùng chung] khấu trừ theo tỷ lệ phân bổ.
+USAGE_TAXABLE = "SXKD chịu thuế"
+USAGE_SHARED = "Dùng chung"
+USAGE_PROJECT = "Dự án đầu tư"
+
+
+def compute_ct25(purchase_lines, taxable_revenue, total_revenue, fallback_ct24):
+	"""Tính chỉ tiêu [25] Thuế GTGT mua vào được khấu trừ theo mục đích sử dụng.
+
+	purchase_lines: iterable các dict/obj có .get('usage_purpose'), .get('exclude'),
+	                .get('vat_amount') (dòng ĐÃ loại các hóa đơn exclude thì bỏ qua).
+	taxable_revenue: tổng doanh thu CHỊU thuế trong kỳ (chỉ tiêu [27] SXKD chịu thuế).
+	total_revenue:   tổng doanh thu bán ra [34] = [26](không chịu thuế) + [27](chịu thuế).
+	fallback_ct24:   giá trị [24] tổng thuế mua vào — dùng khi KHÔNG có dữ liệu phân loại.
+
+	Quy tắc (TT80/2021, Điều 14 Luật thuế GTGT — phân bổ khấu trừ):
+	  [25] = Σ thuế nhóm 'SXKD chịu thuế' (khấu trừ 100%)
+	       + Σ thuế nhóm 'Dùng chung' × (doanh thu chịu thuế / tổng doanh thu)
+	  Nhóm 'Dự án đầu tư' KHÔNG cộng vào [25] SXKD.
+
+	AN TOÀN: Nếu KHÔNG có bất kỳ dòng nào được phân loại 'Dùng chung' hoặc
+	'Dự án đầu tư' (toàn bộ là mặc định 'SXKD chịu thuế' hoặc trống) → GIỮ hành vi
+	cũ [25] = [24] (khấu trừ 100%) để không làm sai khi thiếu dữ liệu phân loại.
+
+	Trả về dict {ct25, allocation_ratio, has_shared, vat_taxable, vat_shared, vat_project}.
+	"""
+	vat_taxable = 0.0  # thuế nhóm SXKD chịu thuế (kể cả dòng trống/chưa phân loại)
+	vat_shared = 0.0  # thuế nhóm dùng chung
+	vat_project = 0.0  # thuế nhóm dự án đầu tư
+	has_classified = False  # có dòng nào được phân loại 'Dùng chung'/'Dự án đầu tư' không
+
+	for line in purchase_lines:
+		if _line_get(line, "exclude"):
+			continue
+		purpose = (_line_get(line, "usage_purpose") or "").strip()
+		vat = _flt(_line_get(line, "vat_amount"))
+		if purpose == USAGE_SHARED:
+			vat_shared += vat
+			has_classified = True
+		elif purpose == USAGE_PROJECT:
+			vat_project += vat
+			has_classified = True
+		else:
+			# 'SXKD chịu thuế' hoặc trống/chưa phân loại → khấu trừ 100%
+			vat_taxable += vat
+
+	# Thiếu dữ liệu phân loại → giữ hành vi cũ (khấu trừ 100% = [24]).
+	if not has_classified:
+		return {
+			"ct25": _flt(fallback_ct24),
+			"allocation_ratio": 1.0,
+			"has_shared": False,
+			"vat_taxable": vat_taxable,
+			"vat_shared": 0.0,
+			"vat_project": 0.0,
+		}
+
+	# Tỷ lệ phân bổ = doanh thu chịu thuế / tổng doanh thu bán ra.
+	# Tổng doanh thu = 0 (chưa có bán ra) → tỷ lệ 0 để tránh chia 0 (an toàn, không
+	# khấu trừ phần dùng chung khi chưa xác định được tỷ lệ). 100% chịu thuế → 1.0.
+	total = _flt(total_revenue)
+	ratio = (_flt(taxable_revenue) / total) if total > 0 else 0.0
+	if ratio < 0:
+		ratio = 0.0
+	elif ratio > 1:
+		ratio = 1.0
+
+	ct25 = vat_taxable + vat_shared * ratio
+	return {
+		"ct25": ct25,
+		"allocation_ratio": ratio,
+		"has_shared": vat_shared > 0,
+		"vat_taxable": vat_taxable,
+		"vat_shared": vat_shared,
+		"vat_project": vat_project,
+	}
+
+
+def _line_get(line, key):
+	"""Đọc thuộc tính từ dict hoặc object (child Document) an toàn."""
+	if isinstance(line, dict):
+		return line.get(key)
+	return getattr(line, key, None)
+
+
+# ----------------------------------------------------------------------
 # 03/TNDN — Tờ khai quyết toán thuế TNDN (Phụ lục 03-1A/TNDN + tờ khai chính)
 # ----------------------------------------------------------------------
 # Thuế suất phổ thông TNDN 2025 = 20% (Luật Thuế TNDN). Doanh nghiệp ưu đãi/

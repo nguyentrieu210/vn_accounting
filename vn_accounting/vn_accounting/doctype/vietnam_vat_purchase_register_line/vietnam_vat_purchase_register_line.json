@@ -18,6 +18,8 @@
   "taxable_value",
   "vat_rate",
   "vat_amount",
+  "usage_purpose",
+  "exclude",
   "note"
  ],
  "fields": [
@@ -89,6 +91,25 @@
    "label": "Thuế GTGT",
    "in_list_view": 1,
    "columns": 1
+  },
+  {
+   "fieldname": "usage_purpose",
+   "fieldtype": "Select",
+   "label": "Mục đích sử dụng",
+   "options": "SXKD chịu thuế\nDùng chung\nDự án đầu tư",
+   "default": "SXKD chịu thuế",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Quyết định cách khấu trừ [25]: 'SXKD chịu thuế' khấu trừ 100%; 'Dùng chung' phân bổ theo tỷ lệ doanh thu chịu thuế/tổng doanh thu; 'Dự án đầu tư' không đưa vào [25] SXKD (kê riêng). DRAFT — cần kế toán trưởng xác nhận"
+  },
+  {
+   "fieldname": "exclude",
+   "fieldtype": "Check",
+   "label": "Loại khỏi tờ khai",
+   "default": "0",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Đánh dấu để LOẠI hóa đơn này khỏi tổng chỉ tiêu bảng kê (chọn chứng từ thủ công). Dòng vẫn giữ lại để tra soát nhưng không cộng vào [23]/[24]/[25]."
   },
   {
    "fieldname": "note",

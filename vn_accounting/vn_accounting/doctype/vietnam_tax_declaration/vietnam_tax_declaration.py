@@ -20,6 +20,7 @@ from frappe.model.document import Document
 from frappe.utils import cint, flt, get_last_day
 
 from vn_accounting.vn_accounting.doctype.vietnam_tax_declaration.tax_formulas import (
+	compute_ct25,
 	compute_tncn,
 	compute_tndn,
 )
@@ -128,9 +129,15 @@ class VietnamTaxDeclaration(Document):
 	# Đổ bảng kê từ hóa đơn
 	# ------------------------------------------------------------------
 	@frappe.whitelist()
-	def fetch_invoices(self):
+	def fetch_invoices(self, exclude_invoices=None):
 		"""Đổ 2 bảng kê mua vào/bán ra từ hóa đơn đã ghi sổ trong kỳ,
 		sau đó tính lại toàn bộ chỉ tiêu [23]-[43].
+
+		exclude_invoices: (tùy chọn) danh sách tên hóa đơn (Purchase/Sales Invoice)
+		cần LOẠI khỏi bảng kê — cơ chế "chọn chứng từ thủ công". Dòng bị loại VẪN
+		được đổ vào bảng kê nhưng đánh cờ exclude=1 (giữ để tra soát, không cộng tổng).
+		Ngoài ra, cờ exclude / usage_purpose người dùng đã đặt ở lần trước cũng được
+		BẢO TOÀN theo invoice_ref khi lấy lại dữ liệu.
 
 		Gọi từ client bằng nút "Lấy dữ liệu hóa đơn trong kỳ" (frm.call).
 		"""
@@ -140,13 +147,30 @@ class VietnamTaxDeclaration(Document):
 			frappe.throw(_("Chọn Công ty trước khi lấy dữ liệu."))
 		self._validate_period()
 		self._set_period_dates()
-		self._fill_purchase_register()
-		self._fill_sales_register()
+		excluded = _normalize_exclude(exclude_invoices)
+		self._fill_purchase_register(excluded)
+		self._fill_sales_register(excluded)
 		self._compute_indicators()
 		return {
 			"purchase_lines": len(self.purchase_register or []),
 			"sales_lines": len(self.sales_register or []),
+			"excluded": sorted(excluded),
 		}
+
+	def _preserved_line_flags(self, table):
+		"""Bảo toàn cờ người dùng (exclude, usage_purpose, note) theo invoice_ref
+		từ bảng kê hiện tại — để lấy lại dữ liệu không xóa lựa chọn thủ công."""
+		out = {}
+		for d in (self.get(table) or []):
+			ref = d.get("invoice_ref")
+			if not ref:
+				continue
+			out[ref] = {
+				"exclude": cint(d.get("exclude")),
+				"usage_purpose": d.get("usage_purpose"),
+				"note": d.get("note"),
+			}
+		return out
 
 	def _period_invoices(self, doctype, extra_fields):
 		"""Lấy hóa đơn docstatus=1 của company trong kỳ (query builder tham số hóa)."""
@@ -164,7 +188,9 @@ class VietnamTaxDeclaration(Document):
 		)
 		return invoices, cols
 
-	def _fill_purchase_register(self):
+	def _fill_purchase_register(self, excluded=None):
+		excluded = excluded or set()
+		preserved = self._preserved_line_flags("purchase_register")
 		invoices, cols = self._period_invoices(
 			"Purchase Invoice",
 			[
@@ -186,6 +212,7 @@ class VietnamTaxDeclaration(Document):
 				continue
 			taxable = flt(inv.base_net_total)
 			vat = flt(inv.base_total_taxes_and_charges)
+			flags = preserved.get(inv.name, {})
 			self.append(
 				"purchase_register",
 				{
@@ -199,10 +226,17 @@ class VietnamTaxDeclaration(Document):
 					"taxable_value": taxable,
 					"vat_rate": _classify_vat_rate(taxable, vat),
 					"vat_amount": vat,
+					# Mục đích sử dụng: giữ giá trị người dùng đã đặt, mặc định SXKD chịu thuế.
+					"usage_purpose": flags.get("usage_purpose") or "SXKD chịu thuế",
+					# exclude: hợp nhất tham số exclude_invoices + cờ đã đặt trước đó.
+					"exclude": 1 if (inv.name in excluded or flags.get("exclude")) else 0,
+					"note": flags.get("note"),
 				},
 			)
 
-	def _fill_sales_register(self):
+	def _fill_sales_register(self, excluded=None):
+		excluded = excluded or set()
+		preserved = self._preserved_line_flags("sales_register")
 		invoices, cols = self._period_invoices(
 			"Sales Invoice",
 			[
@@ -222,6 +256,7 @@ class VietnamTaxDeclaration(Document):
 				continue
 			taxable = flt(inv.base_net_total)
 			vat = flt(inv.base_total_taxes_and_charges)
+			flags = preserved.get(inv.name, {})
 			self.append(
 				"sales_register",
 				{
@@ -235,6 +270,8 @@ class VietnamTaxDeclaration(Document):
 					"taxable_value": taxable,
 					"vat_rate": _classify_vat_rate(taxable, vat),
 					"vat_amount": vat,
+					"exclude": 1 if (inv.name in excluded or flags.get("exclude")) else 0,
+					"note": flags.get("note"),
 				},
 			)
 
@@ -386,10 +423,13 @@ class VietnamTaxDeclaration(Document):
 	# Tính chỉ tiêu [23]-[43]
 	# ------------------------------------------------------------------
 	def _compute_indicators(self):
-		# I. Mua vào: [23]/[24] tổng từ bảng kê; [25] mặc định = [24] (DRAFT)
-		self.ct23 = sum(flt(d.taxable_value) for d in (self.purchase_register or []))
-		self.ct24 = sum(flt(d.vat_amount) for d in (self.purchase_register or []))
-		self.ct25 = flt(self.ct24)
+		# Chỉ tính tổng trên các dòng KHÔNG bị đánh cờ exclude (chọn chứng từ thủ công).
+		purchase_active = [d for d in (self.purchase_register or []) if not cint(d.get("exclude"))]
+		sales_active = [d for d in (self.sales_register or []) if not cint(d.get("exclude"))]
+
+		# I. Mua vào: [23]/[24] tổng từ bảng kê (bỏ dòng exclude)
+		self.ct23 = sum(flt(d.taxable_value) for d in purchase_active)
+		self.ct24 = sum(flt(d.vat_amount) for d in purchase_active)
 
 		# II. Bán ra: nhóm theo thuế suất trên bảng kê
 		# Thuế suất 8% (giảm thuế theo Nghị quyết) TÁCH riêng (ct32_8/ct33_8), KHÔNG
@@ -397,7 +437,7 @@ class VietnamTaxDeclaration(Document):
 		# vẫn cộng vào tổng doanh thu/thuế chịu thuế [27]/[28] để [34]/[35]/[36] đúng.
 		ct26 = ct29 = ct30 = ct31 = ct32 = ct33 = ct32a = 0.0
 		ct32_8 = ct33_8 = 0.0
-		for d in self.sales_register or []:
+		for d in sales_active:
 			rate = (d.vat_rate or "").strip()
 			taxable = flt(d.taxable_value)
 			vat = flt(d.vat_amount)
@@ -433,6 +473,20 @@ class VietnamTaxDeclaration(Document):
 		# Tổng hợp: BA ghi nhận [34]=[26]+[27]; [35]=[28]; [36]=[35]-[25]
 		self.ct34 = flt(self.ct26) + flt(self.ct27)
 		self.ct35 = flt(self.ct28)
+
+		# [25] Thuế GTGT mua vào ĐƯỢC KHẤU TRỪ — theo mục đích sử dụng + tỷ lệ phân bổ.
+		# Cần [27] (doanh thu chịu thuế) và [34] (tổng doanh thu) nên tính SAU phần bán ra.
+		if cint(self.get("ct25_manual_enabled")):
+			# Nhập tay override: dùng giá trị người dùng khai (không vượt quá [24]).
+			self.ct25 = min(flt(self.get("ct25_manual")), flt(self.ct24))
+		else:
+			ct25_res = compute_ct25(
+				purchase_active,
+				taxable_revenue=flt(self.ct27),
+				total_revenue=flt(self.ct34),
+				fallback_ct24=flt(self.ct24),
+			)
+			self.ct25 = flt(ct25_res["ct25"])
 		self.ct36 = flt(self.ct35) - flt(self.ct25)
 
 		# VI. Nghĩa vụ thuế — công thức mẫu 01/GTGT TT80/2021 (DRAFT):
@@ -469,6 +523,23 @@ class VietnamTaxDeclaration(Document):
 # ----------------------------------------------------------------------
 # Helper module-level
 # ----------------------------------------------------------------------
+def _normalize_exclude(exclude_invoices):
+	"""Chuẩn hóa tham số exclude_invoices về set tên hóa đơn.
+
+	Chấp nhận: None, list, hoặc chuỗi JSON (khi gọi qua whitelist từ client).
+	"""
+	if not exclude_invoices:
+		return set()
+	if isinstance(exclude_invoices, str):
+		try:
+			exclude_invoices = frappe.parse_json(exclude_invoices)
+		except Exception:
+			exclude_invoices = [exclude_invoices]
+	if isinstance(exclude_invoices, dict):
+		exclude_invoices = list(exclude_invoices.keys())
+	return {str(x) for x in exclude_invoices if x}
+
+
 def _existing_einvoice_columns(doctype):
 	"""Trả về {khóa: tên cột tồn tại đầu tiên hoặc None} — an toàn khi module
 	tạo custom field HĐĐT chưa được cài trên site."""

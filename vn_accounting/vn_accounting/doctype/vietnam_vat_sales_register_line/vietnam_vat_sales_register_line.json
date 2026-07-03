@@ -18,6 +18,7 @@
   "taxable_value",
   "vat_rate",
   "vat_amount",
+  "exclude",
   "note"
  ],
  "fields": [
@@ -89,6 +90,15 @@
    "label": "Thuế GTGT",
    "in_list_view": 1,
    "columns": 1
+  },
+  {
+   "fieldname": "exclude",
+   "fieldtype": "Check",
+   "label": "Loại khỏi tờ khai",
+   "default": "0",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Đánh dấu để LOẠI hóa đơn này khỏi tổng chỉ tiêu bảng kê bán ra (chọn chứng từ thủ công). Dòng vẫn giữ lại để tra soát nhưng không cộng vào [26]-[35]."
   },
   {
    "fieldname": "note",

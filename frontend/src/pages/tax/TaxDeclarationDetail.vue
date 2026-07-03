@@ -55,12 +55,25 @@
           title="Bảng kê hóa đơn HHDV mua vào (BKMV 01-2/GTGT)"
           empty-text="Chưa có hóa đơn mua vào trong kỳ — bấm “Lấy dữ liệu hóa đơn trong kỳ” để tổng hợp từ Hóa đơn mua hàng đã ghi sổ."
           :rows="doc.purchase_register || []"
+          :editable="canEdit"
+          :disabled="registerSaving"
+          kind="purchase"
+          @toggle-exclude="onToggle('purchase_register', $event)"
+          @set-purpose="onSetPurpose('purchase_register', $event)"
         />
         <RegisterTable
           title="Bảng kê hóa đơn HHDV bán ra (BKBR 01-1/GTGT)"
           empty-text="Chưa có hóa đơn bán ra trong kỳ — bấm “Lấy dữ liệu hóa đơn trong kỳ” để tổng hợp từ Hóa đơn bán hàng đã ghi sổ."
           :rows="doc.sales_register || []"
+          :editable="canEdit"
+          :disabled="registerSaving"
+          kind="sales"
+          @toggle-exclude="onToggle('sales_register', $event)"
         />
+        <div v-if="canEdit && (doc.purchase_register || []).length + (doc.sales_register || []).length" style="margin-top:8px;font-size:11.5px;color:var(--faint);text-align:right">
+          <span v-if="registerSaving">Đang lưu và tính lại chỉ tiêu…</span>
+          <span v-else>Thay đổi lựa chọn hóa đơn / mục đích sử dụng được lưu và tính lại chỉ tiêu ngay.</span>
+        </div>
       </template>
     </template>
 
@@ -81,6 +94,10 @@ const loading = ref(true)
 const error = ref('')
 const fetching = ref(false)
 const saving = ref(false)
+const registerSaving = ref(false)
+
+// Chỉ cho chọn/loại hóa đơn khi tờ khai còn Nháp (docstatus 0).
+const canEdit = computed(() => (doc.value || {}).docstatus === 0)
 
 const FIELD_LABELS = {
   company: 'Công ty',
@@ -309,6 +326,41 @@ async function fetchData() {
     fetching.value = false
     saving.value = false
   }
+}
+
+// ---- Chọn chứng từ thủ công cho bảng kê (loại / mục đích sử dụng) ----
+// Mutate dòng bảng kê tương ứng rồi lưu cả 2 register; validate() server tính
+// lại toàn bộ chỉ tiêu ([23]/[24]/[25]/[36]…) đã trừ hóa đơn bị loại.
+async function persistRegisters() {
+  const d = doc.value
+  if (!d || !d.name || d.docstatus !== 0) return
+  registerSaving.value = true
+  try {
+    await updateDoc('Vietnam Tax Declaration', d.name, {
+      purchase_register: d.purchase_register || [],
+      sales_register: d.sales_register || []
+    })
+    await load()
+  } catch (e) {
+    toast('Không lưu được lựa chọn hóa đơn: ' + e.message, 'danger')
+    await load()
+  } finally {
+    registerSaving.value = false
+  }
+}
+
+function onToggle(table, { index, exclude }) {
+  const rows = doc.value[table]
+  if (!rows || !rows[index]) return
+  rows[index].exclude = exclude
+  persistRegisters()
+}
+
+function onSetPurpose(table, { index, usage_purpose }) {
+  const rows = doc.value[table]
+  if (!rows || !rows[index]) return
+  rows[index].usage_purpose = usage_purpose
+  persistRegisters()
 }
 
 function printView() {

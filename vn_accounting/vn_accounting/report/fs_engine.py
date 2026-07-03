@@ -185,14 +185,50 @@ def _apply_sign(value, sign):
 	return -value if (sign or "+").strip() == "-" else value
 
 
-def evaluate_lines(lines, rows, mode="balance"):
+def get_manual_value(company, statement_type, fiscal_year, line_code):
+	"""Giá trị nhập tay của 1 chỉ tiêu 'Nhập tay' (Vietnam FS Manual Value).
+
+	Khớp bản ghi theo (company, statement_type, fiscal_year, line_code) — trong đó
+	fiscal_year là năm (chuỗi 'YYYY') của ngày cuối kỳ báo cáo (to_date) mà cột
+	đang tính. Trả về amount (float); trả 0.0 nếu không có bản ghi, chưa migrate
+	DocType, hoặc chạy ngoài Frappe (unit test python thuần).
+	"""
+	if frappe is None or not (company and statement_type and fiscal_year and line_code):
+		return 0.0
+	try:
+		amount = frappe.db.get_value(
+			"Vietnam FS Manual Value",
+			{
+				"company": company,
+				"statement_type": statement_type,
+				"fiscal_year": str(fiscal_year),
+				"line_code": str(line_code).strip(),
+			},
+			"amount",
+		)
+	except Exception:
+		# DocType chưa tồn tại (chưa migrate) hoặc lỗi truy vấn — coi như chưa nhập.
+		return 0.0
+	return flt(amount)
+
+
+def evaluate_lines(lines, rows, mode="balance", manual_context=None):
 	"""Tính giá trị mọi dòng chỉ tiêu → {ma_so: value}.
 
 	lines: iterable object/dict có ma_so, formula_type, expression, sign.
 	rows: dữ liệu từ get_balance_rows (mode="balance") hoặc get_period_rows
 	(mode="period"). Python thuần — mọi lỗi raise ValueError (caller trong
 	Frappe bọc lại bằng frappe.throw, xem compute_statement).
+
+	manual_context: dict tùy chọn {"company", "statement_type", "fiscal_year"}
+	để tra Vietnam FS Manual Value cho các dòng formula_type='Nhập tay'
+	(khớp thêm line_code = ma_so của dòng). Nếu None (mặc định) hoặc không đủ
+	khóa → dòng 'Nhập tay' trả 0.0 y như trước (giữ tương thích ngược).
 	"""
+	manual_context = manual_context or {}
+	m_company = manual_context.get("company")
+	m_statement = manual_context.get("statement_type")
+	m_fiscal_year = manual_context.get("fiscal_year")
 	values, refs, signs = {}, {}, {}
 	for line in lines:
 		ma_so = (_get(line, "ma_so") or "").strip()
@@ -202,7 +238,8 @@ def evaluate_lines(lines, rows, mode="balance"):
 		formula_type = _get(line, "formula_type") or "Số dư TK"
 		expression = (_get(line, "expression") or "").strip()
 		if formula_type == "Nhập tay" or not expression:
-			values[ma_so] = 0.0
+			raw = get_manual_value(m_company, m_statement, m_fiscal_year, ma_so)
+			values[ma_so] = _apply_sign(raw, signs[ma_so])
 		elif formula_type == "Tổng mã số":
 			refs[ma_so] = parse_maso_tokens(expression)
 		else:
@@ -371,6 +408,23 @@ def get_default_template(statement_type, company=None):
 	return template
 
 
+def _fiscal_year_key(to_date):
+	"""Khóa kỳ (chuỗi 'YYYY') từ ngày cuối kỳ báo cáo để khớp giá trị nhập tay.
+
+	Chấp nhận date/datetime hoặc chuỗi 'YYYY-MM-DD...'. Trả None nếu không suy ra
+	được năm (khi đó dòng 'Nhập tay' fallback về 0.0).
+	"""
+	if to_date is None:
+		return None
+	year = getattr(to_date, "year", None)
+	if year:
+		return str(year)
+	text = str(to_date).strip()
+	if len(text) >= 4 and text[:4].isdigit():
+		return text[:4]
+	return None
+
+
 def compute_statement(template_name, company, periods):
 	"""Tính toàn bộ mẫu báo cáo cho nhiều kỳ.
 
@@ -383,6 +437,7 @@ def compute_statement(template_name, company, periods):
 	Dòng tiêu đề (không có ma_so) có giá trị None ở các cột kỳ.
 	"""
 	template = frappe.get_doc("Vietnam Financial Statement Template", template_name)
+	statement_type = template.statement_type
 	period_values = {}
 	for period in periods:
 		mode = period.get("mode") or "balance"
@@ -391,7 +446,17 @@ def compute_statement(template_name, company, periods):
 				rows = get_period_rows(company, period["from_date"], period["to_date"])
 			else:
 				rows = get_balance_rows(company, period["to_date"])
-			period_values[period["key"]] = evaluate_lines(template.lines, rows, mode)
+			# Khóa kỳ cho giá trị nhập tay = năm của ngày cuối kỳ (to_date) của cột.
+			# Mỗi cột (vd số cuối kỳ vs số đầu năm) có to_date khác năm → tra được
+			# giá trị nhập tay riêng cho từng cột.
+			manual_context = {
+				"company": company,
+				"statement_type": statement_type,
+				"fiscal_year": _fiscal_year_key(period.get("to_date")),
+			}
+			period_values[period["key"]] = evaluate_lines(
+				template.lines, rows, mode, manual_context=manual_context
+			)
 		except ValueError as exc:
 			frappe.throw(
 				_("Mẫu {0} có biểu thức không hợp lệ: {1}").format(template_name, str(exc))

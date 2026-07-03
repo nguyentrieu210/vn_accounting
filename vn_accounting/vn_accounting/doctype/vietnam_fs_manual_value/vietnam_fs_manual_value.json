@@ -1,0 +1,132 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam FS Manual Value",
+ "module": "VN Accounting",
+ "custom": 0,
+ "istable": 0,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "autoname": "format:{company}-{statement_type}-{fiscal_year}-{line_code}",
+ "description": "Giá trị nhập tay cho các chỉ tiêu BCTC có formula_type='Nhập tay' (B01-DN/B02-DN/B03-DN). fs_engine đọc bản ghi khớp company + statement_type + fiscal_year (năm của ngày cuối kỳ báo cáo) + line_code (mã số chỉ tiêu) và trả về amount; nếu không có bản ghi thì trả 0. DRAFT — cần kế toán trưởng xác nhận.",
+ "field_order": [
+  "section_break_key",
+  "company",
+  "statement_type",
+  "fiscal_year",
+  "column_break_key",
+  "line_code",
+  "amount",
+  "section_break_note",
+  "description"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_break_key",
+   "fieldtype": "Section Break",
+   "label": "Khóa xác định"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Công ty",
+   "options": "Company",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "remember_last_selected_value": 1
+  },
+  {
+   "fieldname": "statement_type",
+   "fieldtype": "Select",
+   "label": "Loại báo cáo",
+   "options": "B01-DN\nB02-DN\nB03-DN",
+   "description": "B01-DN: Bảng cân đối kế toán; B02-DN: Báo cáo kết quả kinh doanh; B03-DN: Báo cáo lưu chuyển tiền tệ",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "fiscal_year",
+   "fieldtype": "Data",
+   "label": "Kỳ (năm)",
+   "description": "Khóa kỳ báo cáo — năm của ngày cuối kỳ (to_date) mà cột báo cáo tương ứng, dạng chuỗi 'YYYY' (vd '2026'). fs_engine dùng năm của to_date từng kỳ để khớp.",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "column_break_key",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "line_code",
+   "fieldtype": "Data",
+   "label": "Mã số chỉ tiêu",
+   "description": "Mã số (ma_so) của dòng chỉ tiêu 'Nhập tay' trong Vietnam Financial Statement Template (vd '311', '01', '02'...).",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Giá trị",
+   "options": "Company:company:default_currency",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "section_break_note",
+   "fieldtype": "Section Break",
+   "label": "Ghi chú"
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Diễn giải"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam Chief Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam General Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1
+  }
+ ],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

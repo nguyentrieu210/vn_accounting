@@ -73,6 +73,8 @@ export const REPORT_GROUPS = [
       // The Kho: item_code + warehouse đều bắt buộc (thẻ theo 1 vật tư trong 1 kho)
       { code: 'S12-DN', name: 'Thẻ kho', report: 'The Kho', needsItem: true, needsWarehouse: true },
       { code: 'THTK', name: 'Tổng hợp tồn kho (Nhập - Xuất - Tồn)', report: 'Tong Hop Ton Kho' },
+      // Tinh Gia Xuat Kho Dinh Ky: BQGQ cả kỳ (report xem — không repost)
+      { code: 'TGXK', name: 'Bảng tính giá xuất kho (bình quân gia quyền)', report: 'Tinh Gia Xuat Kho Dinh Ky' },
       { code: 'BKHD-BR', name: 'Bảng kê hóa đơn hàng hóa bán ra', report: 'Bang Ke Hoa Don Hang Hoa Ban Ra' },
       { code: 'BKHD-MV', name: 'Bảng kê hóa đơn hàng hóa mua vào', report: 'Bang Ke Hoa Don Hang Hoa Mua Vao' },
       { code: '01/GTGT', name: 'Tờ khai thuế GTGT' }

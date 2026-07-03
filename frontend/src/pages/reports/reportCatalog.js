@@ -16,7 +16,9 @@ export const REPORT_GROUPS = [
       // So Quy Tien Mat.js: filter account reqd, get_query account_number like '111%'
       { code: 'S07-DN', name: 'Sổ quỹ tiền mặt', report: 'So Quy Tien Mat', needsAccount: true, accountNumberLike: '111%' },
       // So Quy Tien Gui Ngan Hang.js: account reqd (TK 112%), + from/to
-      { code: 'S08-DN', name: 'Sổ tiền gửi ngân hàng', report: 'So Quy Tien Gui Ngan Hang', needsAccount: true, accountNumberLike: '112%' }
+      { code: 'S08-DN', name: 'Sổ tiền gửi ngân hàng', report: 'So Quy Tien Gui Ngan Hang', needsAccount: true, accountNumberLike: '112%' },
+      // So Chi Tiet Chuyen Tien Noi Bo: company + from/to — Payment Entry Internal Transfer
+      { code: 'S-CTNB', name: 'Sổ chi tiết chuyển tiền nội bộ', report: 'So Chi Tiet Chuyen Tien Noi Bo' }
     ]
   },
   {
@@ -57,7 +59,9 @@ export const REPORT_GROUPS = [
     name: 'Tài sản, công cụ dụng cụ',
     items: [
       { code: 'S21-DN', name: 'Sổ tài sản cố định', report: 'So Tai San Co Dinh' },
-      { code: 'S-CCDC', name: 'Sổ theo dõi công cụ dụng cụ', report: 'So Theo Doi CCDC' }
+      { code: 'S-CCDC', name: 'Sổ theo dõi công cụ dụng cụ', report: 'So Theo Doi CCDC' },
+      // Tinh Hinh Tam Ung Nhan Vien: GL TK 141 theo party Employee
+      { code: 'S-TU', name: 'Tình hình tạm ứng nhân viên', report: 'Tinh Hinh Tam Ung Nhan Vien' }
     ]
   },
   {

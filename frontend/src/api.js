@@ -38,6 +38,38 @@ export function useToast() {
 }
 
 // ---------------- HTTP core ----------------
+// Làm sạch thông điệp lỗi Frappe cho người dùng: ưu tiên _server_messages
+// (thông điệp frappe.throw/msgprint, thường tiếng Việt), bỏ tiền tố kỹ thuật
+// "frappe.exceptions.XxxError:" / "pymysql...:" và thẻ HTML.
+function cleanError(body) {
+  if (body && body._server_messages) {
+    try {
+      const texts = JSON.parse(body._server_messages)
+        .map((m) => {
+          try {
+            return JSON.parse(m).message
+          } catch (e) {
+            return m
+          }
+        })
+        .filter(Boolean)
+        .map((t) => String(t).replace(/<[^>]+>/g, '').trim())
+        .filter(Boolean)
+      if (texts.length) return texts.join(' · ')
+    } catch (e) {
+      /* rơi xuống exception */
+    }
+  }
+  if (body && body.exception) {
+    return String(body.exception)
+      .replace(/^[\w.]+(Error|Exception):\s*/, '')
+      .replace(/<[^>]+>/g, '')
+      .trim()
+  }
+  if (body && body.message && typeof body.message === 'string') return body.message
+  return null
+}
+
 async function parseResponse(res) {
   let body = {}
   try {
@@ -51,10 +83,7 @@ async function parseResponse(res) {
     if (res.status === 403 && /csrf/i.test(raw)) {
       toast('Phiên làm việc không hợp lệ (CSRF) — hãy tải lại trang rồi thao tác lại', 'warning')
     }
-    const err = new Error(
-      (body && (body.exception || body._server_messages || body.message)) ||
-        `HTTP ${res.status} ${res.statusText}`
-    )
+    const err = new Error(cleanError(body) || `HTTP ${res.status} ${res.statusText}`)
     err.status = res.status
     err.body = body
     throw err

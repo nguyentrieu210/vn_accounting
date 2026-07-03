@@ -34,12 +34,14 @@ const defRange = prevQuarterRange()
 const companies = ref([])
 const accounts = ref([])
 const items = ref([]) // danh sách mã hàng (report needsItem: So Chi Tiet Vat Tu Hang Hoa)
+const parties = ref([]) // [{name, label}] Khách hàng/NCC (report needsParty: các báo cáo công nợ)
 const flt = reactive({
   company: localStorage.getItem('toka-company') || '', // theo topbar
   from_date: (props.initialFilters && props.initialFilters.from_date) || defRange.from,
   to_date: (props.initialFilters && props.initialFilters.to_date) || defRange.to,
   account: (props.initialFilters && props.initialFilters.account) || '',
-  item_code: (props.initialFilters && props.initialFilters.item_code) || ''
+  item_code: (props.initialFilters && props.initialFilters.item_code) || '',
+  party: (props.initialFilters && props.initialFilters.party) || '' // '' = tất cả đối tượng
 })
 if (props.initialFilters && props.initialFilters.company) flt.company = props.initialFilters.company
 const loading = ref(true)
@@ -114,6 +116,15 @@ async function loadItems() {
   }
 }
 
+// ---- danh sách Khách hàng/NCC cho filter (report needsParty: báo cáo công nợ) ----
+async function loadParties() {
+  if (!props.report.needsParty) return
+  const dt = props.report.partyType === 'Supplier' ? 'Supplier' : 'Customer'
+  const nameField = dt === 'Supplier' ? 'supplier_name' : 'customer_name'
+  const rows = await getList(dt, {}, ['name', nameField], 500)
+  parties.value = (rows || []).map((r) => ({ name: r.name, label: r[nameField] || r.name }))
+}
+
 // ---- chạy report thật ----
 async function load() {
   if (!props.report || !props.report.report) return
@@ -129,6 +140,10 @@ async function load() {
     if (props.report.needsItem) {
       if (!flt.item_code) await loadItems()
       filters.item_code = flt.item_code
+    }
+    // needsParty: chỉ gửi khi chọn 1 đối tượng cụ thể ('' = tất cả). Key theo report.partyKey.
+    if (props.report.needsParty && flt.party) {
+      filters[props.report.partyKey || 'party'] = flt.party
     }
     const m = await runReport(props.report.report, filters)
     columns.value = normCols(m && m.columns)
@@ -169,9 +184,17 @@ onMounted(async () => {
   try {
     await loadItems()
   } catch (e) { /* như trên */ }
+  try {
+    await loadParties()
+  } catch (e) { /* như trên */ }
   load()
 })
-watch(() => props.report && props.report.code, () => load())
+watch(() => props.report && props.report.code, async () => {
+  // đổi report → tải lại danh mục đối tượng + reset lựa chọn party
+  flt.party = ''
+  try { await loadParties() } catch (e) { /* lỗi hiện ở state error */ }
+  load()
+})
 
 // ---- Lưu bộ lọc (THẬT — localStorage, đọc lại ở tab "Đã lưu") ----
 function saveFilter() {
@@ -185,7 +208,8 @@ function saveFilter() {
       from_date: props.report.asOfOnly ? null : flt.from_date,
       to_date: flt.to_date,
       account: props.report.needsAccount ? flt.account : null,
-      item_code: props.report.needsItem ? flt.item_code : null
+      item_code: props.report.needsItem ? flt.item_code : null,
+      party: props.report.needsParty ? flt.party : null
     },
     savedAt: new Date().toISOString()
   }
@@ -258,6 +282,13 @@ function doPrint() {
           <span style="color:var(--faint)">Mã hàng:</span>
           <select v-model="flt.item_code" @change="load" style="border:none;outline:none;background:transparent;color:var(--text);font-size:12px;font-family:inherit;max-width:240px;cursor:pointer">
             <option v-for="i in items" :key="i" :value="i">{{ i }}</option>
+          </select>
+        </span>
+        <span v-if="report.needsParty" style="display:flex;align-items:center;gap:6px;height:30px;padding:0 11px;border:1px solid var(--border);border-radius:7px;background:var(--surface);font-size:12px;color:var(--text)">
+          <span style="color:var(--faint)">{{ report.partyType === 'Supplier' ? 'Nhà cung cấp:' : 'Khách hàng:' }}</span>
+          <select v-model="flt.party" @change="load" style="border:none;outline:none;background:transparent;color:var(--text);font-size:12px;font-family:inherit;max-width:260px;cursor:pointer">
+            <option value="">Tất cả</option>
+            <option v-for="p in parties" :key="p.name" :value="p.name">{{ p.name }} — {{ p.label }}</option>
           </select>
         </span>
         <span style="font-size:11.5px;color:var(--faint)">Số liệu tính đến {{ asOf || '—' }} ↻</span>

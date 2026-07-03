@@ -43,13 +43,14 @@ export const REPORT_GROUPS = [
     name: 'Công nợ',
     items: [
       // So/Tong Hop Cong No: company + from + to (party/account tùy chọn)
-      { code: 'S31-DN', name: 'Sổ chi tiết công nợ phải thu', report: 'So Chi Tiet Cong No Phai Thu' },
-      { code: 'S32-DN', name: 'Sổ chi tiết công nợ phải trả', report: 'So Chi Tiet Cong No Phai Tra' },
-      { code: 'THCN-PT', name: 'Tổng hợp công nợ phải thu', report: 'Tong Hop Cong No Phai Thu' },
-      { code: 'THCN-PTR', name: 'Tổng hợp công nợ phải trả', report: 'Tong Hop Cong No Phai Tra' },
+      // needsParty: lọc theo 1 Khách hàng/NCC cụ thể (backend nhận party/customer/supplier)
+      { code: 'S31-DN', name: 'Sổ chi tiết công nợ phải thu', report: 'So Chi Tiet Cong No Phai Thu', needsParty: true, partyType: 'Customer', partyKey: 'party' },
+      { code: 'S32-DN', name: 'Sổ chi tiết công nợ phải trả', report: 'So Chi Tiet Cong No Phai Tra', needsParty: true, partyType: 'Supplier', partyKey: 'party' },
+      { code: 'THCN-PT', name: 'Tổng hợp công nợ phải thu', report: 'Tong Hop Cong No Phai Thu', needsParty: true, partyType: 'Customer', partyKey: 'party' },
+      { code: 'THCN-PTR', name: 'Tổng hợp công nợ phải trả', report: 'Tong Hop Cong No Phai Tra', needsParty: true, partyType: 'Supplier', partyKey: 'party' },
       // Aging: company + to_date (mốc tính tuổi nợ) + party tùy chọn — bucket theo due_date
-      { code: 'CNPT-TN', name: 'Công nợ phải thu theo tuổi nợ', report: 'Cong No Phai Thu Theo Tuoi No' },
-      { code: 'CNPTR-TN', name: 'Công nợ phải trả theo tuổi nợ', report: 'Cong No Phai Tra Theo Tuoi No' }
+      { code: 'CNPT-TN', name: 'Công nợ phải thu theo tuổi nợ', report: 'Cong No Phai Thu Theo Tuoi No', needsParty: true, partyType: 'Customer', partyKey: 'customer' },
+      { code: 'CNPTR-TN', name: 'Công nợ phải trả theo tuổi nợ', report: 'Cong No Phai Tra Theo Tuoi No', needsParty: true, partyType: 'Supplier', partyKey: 'supplier' }
     ]
   },
   {

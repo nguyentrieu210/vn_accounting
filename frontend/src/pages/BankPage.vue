@@ -9,6 +9,8 @@ import { resolveCompany } from './gl/glUtil.js'
 import BankAccountCards from './bank/BankAccountCards.vue'
 import BankTable from './bank/BankTable.vue'
 import BankReconcile from './bank/BankReconcile.vue'
+import BankVoucherModal from './bank/BankVoucherModal.vue'
+import { openBankVoucher } from './bank/bankVoucherStore.js'
 
 const router = useRouter()
 
@@ -198,29 +200,17 @@ function onRowClick(r) {
     toast('Kỳ đã khóa sổ — chỉ xem', 'locked')
     return
   }
-  if (r.so.indexOf('UNC') === 0) {
-    router.push({ name: 'cash-voucher-form', params: { name: r.so }, query: { mode: 'unc' } })
-    return
-  }
-  // Chứng từ tiền gửi còn lại là Payment Entry — chưa có form riêng trong SPA.
-  // Mở đúng bản ghi trên desk Frappe (điều hướng THẬT), không toast giả.
+  // Mọi chứng từ tiền gửi (UNC/Báo có) là Payment Entry — mở bản ghi trên desk Frappe.
   window.open('/app/payment-entry/' + encodeURIComponent(r.so), '_blank', 'noopener')
 }
-// Báo có (thu tiền gửi) / UNC (chi tiền gửi): mở form chứng từ dùng chung
-// (route 'cash-voucher-form'). Truyền mode + tài khoản ngân hàng đang lọc để form
-// định khoản theo TK 112 đang chọn. Đây là điều hướng THẬT tới form nhập liệu,
-// không phải toast. (Store form hiện chưa nhận mode 'bc'/'unc' — xem openIssues SHELL.)
+// Báo có (thu tiền gửi) / UNC (chi tiền gửi): mở modal tạo Payment Entry ĐÚNG nghiệp vụ
+// (Nợ/Có 112 theo TK ngân hàng đang chọn) — thay cho lỗi cũ điều hướng nhầm sang form
+// phiếu tiền mặt (định khoản 111).
 function addBC() {
-  router.push({
-    name: 'cash-voucher-form',
-    query: bankTk.value !== 'all' ? { mode: 'bc', bank_account: bankTk.value } : { mode: 'bc' }
-  })
+  openBankVoucher('bc', bankTk.value !== 'all' ? bankTk.value : null)
 }
 function addUNC() {
-  router.push({
-    name: 'cash-voucher-form',
-    query: bankTk.value !== 'all' ? { mode: 'unc', bank_account: bankTk.value } : { mode: 'unc' }
-  })
+  openBankVoucher('unc', bankTk.value !== 'all' ? bankTk.value : null)
 }
 function openAi() {
   // AI panel do shell (App.vue) sở hữu — mở qua event toka:open-ai
@@ -326,6 +316,9 @@ function pickTk(k) {
         </template>
       </div>
     </div>
+
+    <!-- Modal tạo chứng từ tiền gửi (UNC / Báo có) = Payment Entry -->
+    <BankVoucherModal @saved="refreshAll" />
   </div>
 </template>
 

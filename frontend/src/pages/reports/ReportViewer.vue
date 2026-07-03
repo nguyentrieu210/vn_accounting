@@ -34,6 +34,7 @@ const defRange = prevQuarterRange()
 const companies = ref([])
 const accounts = ref([])
 const items = ref([]) // danh sách mã hàng (report needsItem: So Chi Tiet Vat Tu Hang Hoa)
+const warehouses = ref([]) // danh sách kho (report needsWarehouse: Thẻ kho)
 const parties = ref([]) // [{name, label}] Khách hàng/NCC (report needsParty: các báo cáo công nợ)
 const flt = reactive({
   company: localStorage.getItem('toka-company') || '', // theo topbar
@@ -41,6 +42,7 @@ const flt = reactive({
   to_date: (props.initialFilters && props.initialFilters.to_date) || defRange.to,
   account: (props.initialFilters && props.initialFilters.account) || '',
   item_code: (props.initialFilters && props.initialFilters.item_code) || '',
+  warehouse: (props.initialFilters && props.initialFilters.warehouse) || '',
   party: (props.initialFilters && props.initialFilters.party) || '' // '' = tất cả đối tượng
 })
 if (props.initialFilters && props.initialFilters.company) flt.company = props.initialFilters.company
@@ -116,6 +118,18 @@ async function loadItems() {
   }
 }
 
+// ---- danh sách Kho cho filter (report needsWarehouse: Thẻ kho — kho leaf theo company) ----
+async function loadWarehouses() {
+  if (!props.report.needsWarehouse) return
+  const filters = { is_group: 0, disabled: 0 }
+  if (flt.company) filters.company = flt.company
+  const whs = await getList('Warehouse', filters, ['name'], 500)
+  warehouses.value = (whs || []).map((w) => w.name)
+  if (!flt.warehouse || !warehouses.value.includes(flt.warehouse)) {
+    flt.warehouse = warehouses.value[0] || ''
+  }
+}
+
 // ---- danh sách Khách hàng/NCC cho filter (report needsParty: báo cáo công nợ) ----
 async function loadParties() {
   if (!props.report.needsParty) return
@@ -141,6 +155,10 @@ async function load() {
       if (!flt.item_code) await loadItems()
       filters.item_code = flt.item_code
     }
+    if (props.report.needsWarehouse) {
+      if (!flt.warehouse) await loadWarehouses()
+      filters.warehouse = flt.warehouse
+    }
     // needsParty: chỉ gửi khi chọn 1 đối tượng cụ thể ('' = tất cả). Key theo report.partyKey.
     if (props.report.needsParty && flt.party) {
       filters[props.report.partyKey || 'party'] = flt.party
@@ -165,6 +183,10 @@ async function onCompanyChange() {
     flt.account = ''
     try { await loadAccounts() } catch (e) { /* lỗi hiện ở state error khi load() */ }
   }
+  if (props.report.needsWarehouse) {
+    flt.warehouse = ''
+    try { await loadWarehouses() } catch (e) { /* lỗi hiện ở state error khi load() */ }
+  }
   load()
 }
 
@@ -183,6 +205,9 @@ onMounted(async () => {
   } catch (e) { /* như trên */ }
   try {
     await loadItems()
+  } catch (e) { /* như trên */ }
+  try {
+    await loadWarehouses()
   } catch (e) { /* như trên */ }
   try {
     await loadParties()
@@ -209,6 +234,7 @@ function saveFilter() {
       to_date: flt.to_date,
       account: props.report.needsAccount ? flt.account : null,
       item_code: props.report.needsItem ? flt.item_code : null,
+      warehouse: props.report.needsWarehouse ? flt.warehouse : null,
       party: props.report.needsParty ? flt.party : null
     },
     savedAt: new Date().toISOString()
@@ -282,6 +308,12 @@ function doPrint() {
           <span style="color:var(--faint)">Mã hàng:</span>
           <select v-model="flt.item_code" @change="load" style="border:none;outline:none;background:transparent;color:var(--text);font-size:12px;font-family:inherit;max-width:240px;cursor:pointer">
             <option v-for="i in items" :key="i" :value="i">{{ i }}</option>
+          </select>
+        </span>
+        <span v-if="report.needsWarehouse" style="display:flex;align-items:center;gap:6px;height:30px;padding:0 11px;border:1px solid var(--border);border-radius:7px;background:var(--surface);font-size:12px;color:var(--text)">
+          <span style="color:var(--faint)">Kho:</span>
+          <select v-model="flt.warehouse" @change="load" style="border:none;outline:none;background:transparent;color:var(--text);font-size:12px;font-family:inherit;max-width:240px;cursor:pointer">
+            <option v-for="w in warehouses" :key="w" :value="w">{{ w }}</option>
           </select>
         </span>
         <span v-if="report.needsParty" style="display:flex;align-items:center;gap:6px;height:30px;padding:0 11px;border:1px solid var(--border);border-radius:7px;background:var(--surface);font-size:12px;color:var(--text)">

@@ -66,7 +66,8 @@ export const REPORT_GROUPS = [
       // So Chi Tiet Vat Tu Hang Hoa: item_code reqd (+ warehouse tùy chọn)
       { code: 'S10-DN', name: 'Sổ chi tiết vật tư hàng hóa', report: 'So Chi Tiet Vat Tu Hang Hoa', needsItem: true },
       { code: 'S02-DN', name: 'Sổ chi tiết bán hàng', report: 'So Chi Tiet Ban Hang' },
-      { code: 'S12-DN', name: 'Thẻ kho' },
+      // The Kho: item_code + warehouse đều bắt buộc (thẻ theo 1 vật tư trong 1 kho)
+      { code: 'S12-DN', name: 'Thẻ kho', report: 'The Kho', needsItem: true, needsWarehouse: true },
       { code: 'THTK', name: 'Tổng hợp tồn kho (Nhập - Xuất - Tồn)', report: 'Tong Hop Ton Kho' },
       { code: 'BKHD-BR', name: 'Bảng kê hóa đơn hàng hóa bán ra', report: 'Bang Ke Hoa Don Hang Hoa Ban Ra' },
       { code: 'BKHD-MV', name: 'Bảng kê hóa đơn hàng hóa mua vào', report: 'Bang Ke Hoa Don Hang Hoa Mua Vao' },

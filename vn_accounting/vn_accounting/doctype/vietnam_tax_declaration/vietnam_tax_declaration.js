@@ -3,7 +3,10 @@
 
 frappe.ui.form.on("Vietnam Tax Declaration", {
 	refresh(frm) {
-		if (frm.doc.docstatus === 0) {
+		if (frm.doc.docstatus !== 0) {
+			return;
+		}
+		if (frm.doc.declaration_type === "01/GTGT") {
 			frm.add_custom_button(__("Lấy dữ liệu hóa đơn trong kỳ"), () => {
 				frm.call({
 					doc: frm.doc,
@@ -24,7 +27,27 @@ frappe.ui.form.on("Vietnam Tax Declaration", {
 					}
 				});
 			});
+		} else {
+			frm.add_custom_button(__("Lấy dữ liệu từ sổ kế toán"), () => {
+				frm.call({
+					doc: frm.doc,
+					method: "fetch_data",
+					freeze: true,
+					freeze_message: __("Đang tổng hợp số liệu từ Sổ Cái..."),
+				}).then((r) => {
+					frm.refresh_fields();
+					frm.dirty();
+					frappe.show_alert({
+						message: __("Đã lấy số liệu từ sổ kế toán (DRAFT — cần đối chiếu Phụ lục gốc)."),
+						indicator: "orange",
+					});
+				});
+			});
 		}
+	},
+
+	declaration_type(frm) {
+		frm.refresh();
 	},
 
 	period_type(frm) {

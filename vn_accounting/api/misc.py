@@ -1,0 +1,229 @@
+# -*- coding: utf-8 -*-
+# Copyright (c) 2026, Trieu Nguyen
+# License: MIT
+
+"""API phụ trợ cho các màn screen-action còn stub của SPA /kt.
+
+- get_bank_reconciliation_data: dữ liệu đối chiếu ngân hàng offline — liệt kê
+  chứng từ thu/chi qua 1 TK ngân hàng trong kỳ + số dư sổ đầu/cuối kỳ, để màn
+  đối chiếu (mẫu I–VI: số dư sổ, khoản chưa thể hiện trên sao kê...) tự tính
+  chênh lệch với số dư sao kê ngân hàng người dùng nhập vào.
+- get_opening_entry_prefill: cấu trúc dòng để màn "Số dư ban đầu" mở nhanh 1
+  Journal Entry is_opening prefill theo nhóm tài khoản (tiền/công nợ/kho/TSCĐ).
+
+Cả 2 chỉ ĐỌC — không ghi DB. Guard require_accounting_read(company).
+"""
+
+import frappe
+from frappe import _
+from frappe.utils import cint, flt, getdate
+
+from vn_accounting.api.guards import require_accounting_read
+
+TOLERANCE = 0.005
+
+# Nhóm tài khoản cho prefill Số dư ban đầu (đồng bộ với api/utils.get_opening_status).
+_OPENING_GROUPS = (
+	("cash", "Tiền mặt", ("Cash",)),
+	("bank", "Tiền gửi ngân hàng", ("Bank",)),
+	("receivable", "Công nợ khách hàng", ("Receivable",)),
+	("payable", "Công nợ nhà cung cấp", ("Payable",)),
+	("stock", "Tồn kho", ("Stock",)),
+	("fixed_asset", "TSCĐ & khấu hao", ("Fixed Asset", "Accumulated Depreciation")),
+)
+
+_VALID_GROUP_KEYS = {key for key, _label, _types in _OPENING_GROUPS}
+
+
+def _validate_bank_account(company, bank_account):
+	"""Kiểm TK ngân hàng thuộc company và đúng loại — chặn đọc chéo company."""
+	acc = frappe.db.get_value(
+		"Account",
+		bank_account,
+		["company", "account_type", "is_group"],
+		as_dict=True,
+	)
+	if not acc:
+		frappe.throw(_("Tài khoản {0} không tồn tại.").format(bank_account))
+	if acc.company != company:
+		frappe.throw(
+			_("Tài khoản {0} không thuộc công ty {1}.").format(
+				frappe.bold(bank_account), company
+			)
+		)
+	if acc.is_group:
+		frappe.throw(
+			_("Tài khoản {0} là tài khoản nhóm — hãy chọn tài khoản chi tiết.").format(
+				frappe.bold(bank_account)
+			)
+		)
+	return acc
+
+
+@frappe.whitelist()
+def get_bank_reconciliation_data(company, bank_account, from_date, to_date):
+	"""Dữ liệu đối chiếu ngân hàng offline cho 1 TK ngân hàng trong kỳ.
+
+	Trả về:
+	- opening_balance: số dư sổ TK ngân hàng đến trước from_date;
+	- closing_balance: số dư sổ đến hết to_date (= opening + total_debit - total_credit);
+	- total_debit / total_credit: tổng phát sinh Nợ (tiền vào) / Có (tiền ra) trong kỳ;
+	- entries: [{posting_date, voucher_type, voucher_no, against, remarks, debit,
+	  credit, party, party_type}] các chứng từ thu/chi qua TK ngân hàng, sắp theo
+	  ngày rồi số chứng từ.
+
+	Màn đối chiếu offline dùng closing_balance làm số dư sổ (chỉ tiêu I) rồi cộng/
+	trừ các khoản chưa thể hiện trên sao kê (II–V) người dùng đánh dấu để ra số
+	dư đối chiếu (VI) so với sao kê ngân hàng.
+	"""
+	require_accounting_read(company)
+
+	if not bank_account:
+		frappe.throw(_("Thiếu tham số bank_account."))
+	if not (from_date and to_date):
+		frappe.throw(_("Vui lòng nhập đầy đủ Từ ngày và Đến ngày."))
+	if getdate(from_date) > getdate(to_date):
+		frappe.throw(_("Từ ngày không được lớn hơn Đến ngày."))
+
+	_validate_bank_account(company, bank_account)
+
+	# Số dư đầu kỳ = tổng (Nợ - Có) mọi bút toán TRƯỚC from_date
+	opening_row = frappe.db.sql(
+		"""
+		SELECT SUM(debit) - SUM(credit)
+		FROM `tabGL Entry`
+		WHERE company = %(company)s
+			AND account = %(account)s
+			AND is_cancelled = 0
+			AND posting_date < %(from_date)s
+		""",
+		{"company": company, "account": bank_account, "from_date": from_date},
+	)
+	opening_balance = flt(opening_row[0][0]) if opening_row else 0.0
+
+	entries = frappe.db.sql(
+		"""
+		SELECT posting_date, voucher_type, voucher_no, against,
+			remarks, party, party_type,
+			debit, credit
+		FROM `tabGL Entry`
+		WHERE company = %(company)s
+			AND account = %(account)s
+			AND is_cancelled = 0
+			AND posting_date BETWEEN %(from_date)s AND %(to_date)s
+		ORDER BY posting_date, voucher_no, creation
+		""",
+		{
+			"company": company,
+			"account": bank_account,
+			"from_date": from_date,
+			"to_date": to_date,
+		},
+		as_dict=True,
+	)
+
+	total_debit = total_credit = 0.0
+	rows = []
+	for e in entries:
+		debit = flt(e.debit)
+		credit = flt(e.credit)
+		total_debit += debit
+		total_credit += credit
+		rows.append(
+			{
+				"posting_date": e.posting_date,
+				"voucher_type": e.voucher_type,
+				"voucher_no": e.voucher_no,
+				"against": e.against,
+				"remarks": e.remarks,
+				"party": e.party,
+				"party_type": e.party_type,
+				"debit": debit,
+				"credit": credit,
+			}
+		)
+
+	closing_balance = flt(opening_balance) + flt(total_debit) - flt(total_credit)
+
+	return {
+		"company": company,
+		"bank_account": bank_account,
+		"from_date": getdate(from_date),
+		"to_date": getdate(to_date),
+		"opening_balance": flt(opening_balance),
+		"total_debit": flt(total_debit),
+		"total_credit": flt(total_credit),
+		"closing_balance": flt(closing_balance),
+		"entries": rows,
+	}
+
+
+@frappe.whitelist()
+def get_opening_entry_prefill(company, group=None):
+	"""Cấu trúc dòng để màn Số dư ban đầu mở nhanh Journal Entry is_opening prefill.
+
+	Liệt kê các tài khoản chi tiết (ledger, không nhóm) của công ty theo nhóm
+	(cash/bank/receivable/payable/stock/fixed_asset). Mỗi dòng gồm account, số
+	hiệu, tên, account_type, root_type và số dư sổ hiện có (existing_balance) để
+	FE điền sẵn dòng Journal Entry mở sổ (chiều Nợ/Có gợi ý theo root_type).
+
+	Tham số group (tùy chọn): 1 key trong _OPENING_GROUPS để lọc; bỏ trống → mọi
+	nhóm. Trả về {company, group, accounts: [...]}.
+	"""
+	require_accounting_read(company)
+
+	if group and group not in _VALID_GROUP_KEYS:
+		frappe.throw(
+			_("Nhóm tài khoản {0} không hợp lệ (chỉ nhận: {1}).").format(
+				group, ", ".join(sorted(_VALID_GROUP_KEYS))
+			)
+		)
+
+	# Tập account_type cần lấy theo group đã chọn (hoặc tất cả nhóm)
+	wanted_types = []
+	group_of_type = {}
+	for key, _label, types in _OPENING_GROUPS:
+		if group and key != group:
+			continue
+		for t in types:
+			wanted_types.append(t)
+			group_of_type[t] = key
+	if not wanted_types:
+		return {"company": company, "group": group, "accounts": []}
+
+	accounts = frappe.db.sql(
+		"""
+		SELECT name, account_number, account_name, account_type, root_type
+		FROM `tabAccount`
+		WHERE company = %(company)s
+			AND is_group = 0
+			AND account_type IN %(types)s
+		ORDER BY account_number, name
+		""",
+		{"company": company, "types": wanted_types},
+		as_dict=True,
+	)
+
+	from erpnext.accounts.utils import get_balance_on
+
+	rows = []
+	for acc in accounts:
+		balance = flt(get_balance_on(account=acc.name, company=company))
+		# Gợi ý chiều ghi sổ mở đầu theo root_type: Asset/Expense → dư Nợ, còn lại
+		# → dư Có. FE có thể đảo lại; đây chỉ là prefill.
+		is_debit_nature = acc.root_type in ("Asset", "Expense")
+		rows.append(
+			{
+				"account": acc.name,
+				"account_number": acc.account_number,
+				"account_name": acc.account_name,
+				"account_type": acc.account_type,
+				"root_type": acc.root_type,
+				"group": group_of_type.get(acc.account_type, "other"),
+				"existing_balance": balance,
+				"opening_debit": flt(balance) if is_debit_nature else 0.0,
+				"opening_credit": 0.0 if is_debit_nature else flt(balance),
+			}
+		)
+
+	return {"company": company, "group": group, "accounts": rows}

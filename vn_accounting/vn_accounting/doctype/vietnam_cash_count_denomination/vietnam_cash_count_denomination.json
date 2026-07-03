@@ -1,0 +1,55 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Cash Count Denomination",
+ "module": "VN Accounting",
+ "description": "Dòng kiểm đếm tiền mặt theo mệnh giá: mệnh giá (đồng) x số lượng tờ/miếng = thành tiền. Tùy chọn dùng để đối chiếu thực tế đếm với số dư sổ quỹ. Nguồn BA: 06_Print_Format_Specification.md (Biên bản kiểm kê quỹ tiền mặt).",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "denomination",
+  "quantity",
+  "amount"
+ ],
+ "fields": [
+  {
+   "fieldname": "denomination",
+   "fieldtype": "Currency",
+   "label": "Mệnh giá",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 3,
+   "non_negative": 1,
+   "description": "Mệnh giá tờ/miếng tiền (vd 500000, 200000, 100000...)"
+  },
+  {
+   "fieldname": "quantity",
+   "fieldtype": "Int",
+   "label": "Số lượng (tờ/miếng)",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 3,
+   "non_negative": 1,
+   "description": "Số tờ/miếng thực tế đếm được của mệnh giá này"
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Thành tiền",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 3,
+   "description": "Mệnh giá x số lượng — hệ thống tự tính"
+  }
+ ],
+ "permissions": [],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

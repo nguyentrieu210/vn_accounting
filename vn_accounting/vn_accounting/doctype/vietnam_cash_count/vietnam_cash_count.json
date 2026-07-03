@@ -1,0 +1,252 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Cash Count",
+ "module": "VN Accounting",
+ "description": "Kiểm kê quỹ tiền mặt: đối chiếu số dư sổ quỹ (TK 111) với số thực tế đếm được theo mệnh giá; chênh lệch (thừa/thiếu) tùy chọn sinh Journal Entry điều chỉnh (111 vs 1381 thiếu / 3381 thừa) hoặc chỉ ghi nhận. Nguồn BA: 06_Print_Format_Specification.md (Biên bản kiểm kê quỹ tiền mặt), 04_Accounting_Logic_and_Posting_Rules.md.",
+ "custom": 0,
+ "istable": 0,
+ "is_submittable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "autoname": "KKQ-.YYYY.-.#####",
+ "naming_rule": "Expression (old style)",
+ "title_field": "account",
+ "search_fields": "company,count_date,account",
+ "field_order": [
+  "section_break_main",
+  "company",
+  "account",
+  "column_break_main",
+  "count_date",
+  "status",
+  "section_break_balance",
+  "book_balance",
+  "column_break_balance_1",
+  "counted_amount",
+  "column_break_balance_2",
+  "difference",
+  "section_break_denominations",
+  "denominations",
+  "section_break_adjust",
+  "create_adjustment",
+  "shortage_account",
+  "surplus_account",
+  "journal_entry",
+  "section_break_other",
+  "remarks",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_break_main",
+   "fieldtype": "Section Break",
+   "label": "Thông tin chung"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Công ty",
+   "options": "Company",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "remember_last_selected_value": 1
+  },
+  {
+   "fieldname": "account",
+   "fieldtype": "Link",
+   "label": "Tài khoản quỹ tiền mặt",
+   "options": "Account",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Tài khoản tiền mặt (TK 111) cần kiểm kê"
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "count_date",
+   "fieldtype": "Date",
+   "label": "Ngày kiểm kê",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Ngày kiểm kê quỹ — số dư sổ được tính đến hết ngày này"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Trạng thái",
+   "options": "Nhap\nDa ghi nhan\nDa dieu chinh\nDa huy",
+   "default": "Nhap",
+   "read_only": 1,
+   "no_copy": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Nhap khi soạn; Da ghi nhan khi ghi sổ không sinh bút toán; Da dieu chinh khi có sinh Journal Entry điều chỉnh; Da huy khi hủy"
+  },
+  {
+   "fieldname": "section_break_balance",
+   "fieldtype": "Section Break",
+   "label": "Đối chiếu số dư"
+  },
+  {
+   "fieldname": "book_balance",
+   "fieldtype": "Currency",
+   "label": "Số dư theo sổ quỹ",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Số dư TK tiền mặt theo sổ đến hết Ngày kiểm kê — bấm \"Lấy số dư sổ\" hoặc hệ thống tự lấy khi ghi sổ"
+  },
+  {
+   "fieldname": "column_break_balance_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "counted_amount",
+   "fieldtype": "Currency",
+   "label": "Số thực tế kiểm kê",
+   "options": "Company:company:default_currency",
+   "reqd": 1,
+   "description": "Tổng số tiền mặt thực tế đếm được — nhập tay hoặc tự cộng từ bảng mệnh giá"
+  },
+  {
+   "fieldname": "column_break_balance_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "difference",
+   "fieldtype": "Currency",
+   "label": "Chênh lệch (thực tế - sổ)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1,
+   "bold": 1,
+   "in_list_view": 1,
+   "description": "Dương = thừa quỹ (Nợ 111/Có 3381), âm = thiếu quỹ (Nợ 1381/Có 111)"
+  },
+  {
+   "fieldname": "section_break_denominations",
+   "fieldtype": "Section Break",
+   "label": "Kiểm đếm theo mệnh giá (tùy chọn)"
+  },
+  {
+   "fieldname": "denominations",
+   "fieldtype": "Table",
+   "label": "Bảng kê mệnh giá",
+   "options": "Vietnam Cash Count Denomination",
+   "description": "Nhập mệnh giá x số lượng; tổng thành tiền sẽ ghi đè Số thực tế kiểm kê. Bỏ trống nếu nhập trực tiếp Số thực tế kiểm kê."
+  },
+  {
+   "fieldname": "section_break_adjust",
+   "fieldtype": "Section Break",
+   "label": "Xử lý chênh lệch"
+  },
+  {
+   "fieldname": "create_adjustment",
+   "fieldtype": "Check",
+   "label": "Sinh bút toán điều chỉnh chênh lệch",
+   "default": 0,
+   "description": "Mặc định KHÔNG sinh — chỉ ghi nhận biên bản. Tích để khi ghi sổ sinh Journal Entry điều chỉnh 111 với TK thừa/thiếu chờ xử lý."
+  },
+  {
+   "fieldname": "shortage_account",
+   "fieldtype": "Link",
+   "label": "TK tài sản thiếu chờ xử lý (1381)",
+   "options": "Account",
+   "depends_on": "eval:doc.create_adjustment && (doc.difference < 0)",
+   "description": "TK ghi Nợ khi thiếu quỹ (mặc định 1381) — để trống hệ thống tự tìm TK 1381 của công ty"
+  },
+  {
+   "fieldname": "surplus_account",
+   "fieldtype": "Link",
+   "label": "TK tài sản thừa chờ xử lý (3381)",
+   "options": "Account",
+   "depends_on": "eval:doc.create_adjustment && (doc.difference > 0)",
+   "description": "TK ghi Có khi thừa quỹ (mặc định 3381) — để trống hệ thống tự tìm TK 3381 của công ty"
+  },
+  {
+   "fieldname": "journal_entry",
+   "fieldtype": "Link",
+   "label": "Bút toán điều chỉnh",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Journal Entry sinh tự động khi ghi sổ có tích sinh bút toán điều chỉnh"
+  },
+  {
+   "fieldname": "section_break_other",
+   "fieldtype": "Section Break",
+   "label": "Khác"
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Diễn giải / Kết luận biên bản"
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Sửa đổi từ",
+   "options": "Vietnam Cash Count",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam Chief Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam General Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1
+  }
+ ],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-07-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

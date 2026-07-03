@@ -63,6 +63,43 @@
   "ct41",
   "ct42",
   "ct43",
+  "section_tndn",
+  "tndn_revenue_sales",
+  "tndn_revenue_financial",
+  "tndn_revenue_other",
+  "tndn_total_revenue",
+  "column_break_tndn1",
+  "tndn_cogs",
+  "tndn_expense_financial",
+  "tndn_expense_selling",
+  "tndn_expense_admin",
+  "tndn_expense_other",
+  "tndn_total_expense",
+  "section_tndn_taxable",
+  "tndn_a1",
+  "tndn_adjust_increase",
+  "tndn_adjust_decrease",
+  "tndn_b_total",
+  "tndn_c1",
+  "column_break_tndn2",
+  "tndn_loss_carried",
+  "tndn_c3",
+  "tndn_tax_rate",
+  "tndn_tax_before_incentive",
+  "tndn_tax_incentive",
+  "tndn_tax_paid_abroad",
+  "tndn_c4",
+  "tndn_tax_provisional",
+  "tndn_c17_payable",
+  "tndn_c17_overpaid",
+  "section_tncn",
+  "tncn_total_individuals",
+  "tncn_total_income",
+  "column_break_tncn1",
+  "tncn_total_tax_withheld",
+  "tncn_tax_declared_paid",
+  "tncn_still_payable",
+  "tncn_overpaid",
   "amended_from"
  ],
  "fields": [
@@ -84,11 +121,11 @@
    "fieldname": "declaration_type",
    "fieldtype": "Select",
    "label": "Mẫu tờ khai",
-   "options": "01/GTGT",
+   "options": "01/GTGT\n03/TNDN\n05/QTT-TNCN",
    "default": "01/GTGT",
    "reqd": 1,
    "in_list_view": 1,
-   "description": "MVP chỉ hỗ trợ 01/GTGT — Tờ khai thuế GTGT khấu trừ. Khung mở rộng 03/TNDN, 05/QTT-TNCN: BA CHƯA ĐỦ DỮ LIỆU field chi tiết."
+   "description": "01/GTGT — Tờ khai thuế GTGT khấu trừ (đầy đủ chỉ tiêu). 03/TNDN — Quyết toán thuế TNDN (chỉ tiêu cốt lõi). 05/QTT-TNCN — Quyết toán thuế TNCN (chỉ tiêu cốt lõi). DRAFT — cần kế toán trưởng đối chiếu Phụ lục gốc với 03/TNDN, 05/QTT-TNCN."
   },
   {
    "fieldname": "status",
@@ -413,6 +450,284 @@
    "options": "Company:company:default_currency",
    "read_only": 1,
    "description": "Chuyển sang chỉ tiêu [22] của tờ khai kỳ sau."
+  },
+  {
+   "fieldname": "section_tndn",
+   "fieldtype": "Section Break",
+   "label": "03/TNDN — I. Kết quả kinh doanh (chỉ tiêu [A1])",
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'",
+   "description": "DRAFT — cần kế toán trưởng đối chiếu Phụ lục gốc. Doanh thu/chi phí kéo từ Sổ Cái (GL) theo nhóm tài khoản TT99 khi bấm Lấy dữ liệu từ sổ kế toán."
+  },
+  {
+   "fieldname": "tndn_revenue_sales",
+   "fieldtype": "Currency",
+   "label": "Doanh thu bán hàng và cung cấp dịch vụ (TK 511)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'"
+  },
+  {
+   "fieldname": "tndn_revenue_financial",
+   "fieldtype": "Currency",
+   "label": "Doanh thu hoạt động tài chính (TK 515)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'"
+  },
+  {
+   "fieldname": "tndn_revenue_other",
+   "fieldtype": "Currency",
+   "label": "Thu nhập khác (TK 711)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'"
+  },
+  {
+   "fieldname": "tndn_total_revenue",
+   "fieldtype": "Currency",
+   "label": "Tổng thu nhập (511 + 515 + 711)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'"
+  },
+  {
+   "fieldname": "column_break_tndn1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "tndn_cogs",
+   "fieldtype": "Currency",
+   "label": "Giá vốn hàng bán (TK 632)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'"
+  },
+  {
+   "fieldname": "tndn_expense_financial",
+   "fieldtype": "Currency",
+   "label": "Chi phí tài chính (TK 635)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'"
+  },
+  {
+   "fieldname": "tndn_expense_selling",
+   "fieldtype": "Currency",
+   "label": "Chi phí bán hàng (TK 641)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'"
+  },
+  {
+   "fieldname": "tndn_expense_admin",
+   "fieldtype": "Currency",
+   "label": "Chi phí quản lý doanh nghiệp (TK 642)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'"
+  },
+  {
+   "fieldname": "tndn_expense_other",
+   "fieldtype": "Currency",
+   "label": "Chi phí khác (TK 811)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'"
+  },
+  {
+   "fieldname": "tndn_total_expense",
+   "fieldtype": "Currency",
+   "label": "Tổng chi phí (632 + 635 + 641 + 642 + 811)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'"
+  },
+  {
+   "fieldname": "section_tndn_taxable",
+   "fieldtype": "Section Break",
+   "label": "03/TNDN — II. Xác định thu nhập, thuế TNDN phải nộp",
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'"
+  },
+  {
+   "fieldname": "tndn_a1",
+   "fieldtype": "Currency",
+   "label": "[A1] Tổng lợi nhuận kế toán trước thuế TNDN (= tổng thu nhập − tổng chi phí)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'"
+  },
+  {
+   "fieldname": "tndn_adjust_increase",
+   "fieldtype": "Currency",
+   "label": "[B] Điều chỉnh tăng tổng lợi nhuận trước thuế (nhập tay)",
+   "options": "Company:company:default_currency",
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'",
+   "description": "Các khoản chi phí không được trừ, doanh thu tính thuế bổ sung... theo Phụ lục 03-1A/TNDN. DRAFT — cần kế toán trưởng đối chiếu Phụ lục gốc."
+  },
+  {
+   "fieldname": "tndn_adjust_decrease",
+   "fieldtype": "Currency",
+   "label": "[B] Điều chỉnh giảm tổng lợi nhuận trước thuế (nhập tay)",
+   "options": "Company:company:default_currency",
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'",
+   "description": "Thu nhập miễn thuế, các khoản giảm trừ theo pháp luật thuế. DRAFT — cần kế toán trưởng đối chiếu Phụ lục gốc."
+  },
+  {
+   "fieldname": "tndn_b_total",
+   "fieldtype": "Currency",
+   "label": "[B] Tổng thu nhập chịu thuế (= [A1] + tăng − giảm)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'"
+  },
+  {
+   "fieldname": "tndn_c1",
+   "fieldtype": "Currency",
+   "label": "[C1] Thu nhập chịu thuế",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'",
+   "description": "Giả định = [B] khi chưa tách riêng thu nhập miễn thuế. DRAFT — cần kế toán trưởng đối chiếu Phụ lục gốc."
+  },
+  {
+   "fieldname": "column_break_tndn2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "tndn_loss_carried",
+   "fieldtype": "Currency",
+   "label": "[C3a] Lỗ từ các năm trước được chuyển (nhập tay)",
+   "options": "Company:company:default_currency",
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'",
+   "description": "Không vượt quá thu nhập chịu thuế. DRAFT — cần kế toán trưởng đối chiếu Phụ lục 03-2/TNDN."
+  },
+  {
+   "fieldname": "tndn_c3",
+   "fieldtype": "Currency",
+   "label": "[C3] Thu nhập tính thuế (= [C1] − lỗ được chuyển, ≥ 0)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'"
+  },
+  {
+   "fieldname": "tndn_tax_rate",
+   "fieldtype": "Percent",
+   "label": "[C9] Thuế suất thuế TNDN (%)",
+   "default": "20",
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'",
+   "description": "Thuế suất phổ thông 20% (Luật Thuế TNDN). Doanh nghiệp ưu đãi/đặc thù nhập mức khác. DRAFT — cần kế toán trưởng xác nhận."
+  },
+  {
+   "fieldname": "tndn_tax_before_incentive",
+   "fieldtype": "Currency",
+   "label": "Thuế TNDN theo thuế suất (= [C3] × thuế suất)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'"
+  },
+  {
+   "fieldname": "tndn_tax_incentive",
+   "fieldtype": "Currency",
+   "label": "[C11] Thuế TNDN được miễn, giảm (nhập tay)",
+   "options": "Company:company:default_currency",
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'",
+   "description": "DRAFT — cần kế toán trưởng đối chiếu Phụ lục ưu đãi thuế."
+  },
+  {
+   "fieldname": "tndn_tax_paid_abroad",
+   "fieldtype": "Currency",
+   "label": "Thuế TNDN đã nộp ở nước ngoài được trừ (nhập tay)",
+   "options": "Company:company:default_currency",
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'"
+  },
+  {
+   "fieldname": "tndn_c4",
+   "fieldtype": "Currency",
+   "label": "[C4] Thuế TNDN phải nộp (= thuế theo thuế suất − miễn/giảm − nộp nước ngoài, ≥ 0)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'"
+  },
+  {
+   "fieldname": "tndn_tax_provisional",
+   "fieldtype": "Currency",
+   "label": "Thuế TNDN tạm nộp các quý trong năm (nhập tay)",
+   "options": "Company:company:default_currency",
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'"
+  },
+  {
+   "fieldname": "tndn_c17_payable",
+   "fieldtype": "Currency",
+   "label": "[C17] Thuế TNDN còn phải nộp (= [C4] − tạm nộp, nếu > 0)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'"
+  },
+  {
+   "fieldname": "tndn_c17_overpaid",
+   "fieldtype": "Currency",
+   "label": "Thuế TNDN nộp thừa (= tạm nộp − [C4], nếu > 0)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "depends_on": "eval:doc.declaration_type=='03/TNDN'"
+  },
+  {
+   "fieldname": "section_tncn",
+   "fieldtype": "Section Break",
+   "label": "05/QTT-TNCN — Quyết toán thuế thu nhập cá nhân",
+   "depends_on": "eval:doc.declaration_type=='05/QTT-TNCN'",
+   "description": "DRAFT — cần kế toán trưởng đối chiếu Phụ lục 05-1/BK-QTT-TNCN gốc. Thu nhập/thuế đã khấu trừ kéo từ Sổ Cái TK 334/3335 nếu có; không có thì để 0 và nhập tay."
+  },
+  {
+   "fieldname": "tncn_total_individuals",
+   "fieldtype": "Int",
+   "label": "[16] Tổng số cá nhân đã khấu trừ thuế trong năm (nhập tay)",
+   "depends_on": "eval:doc.declaration_type=='05/QTT-TNCN'"
+  },
+  {
+   "fieldname": "tncn_total_income",
+   "fieldtype": "Currency",
+   "label": "[17] Tổng thu nhập chịu thuế trả cho cá nhân (TK 334)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "depends_on": "eval:doc.declaration_type=='05/QTT-TNCN'",
+   "description": "Kéo từ phát sinh Có TK 334 trong kỳ khi bấm Lấy dữ liệu; không có thì để 0. DRAFT — cần kế toán trưởng đối chiếu Phụ lục gốc."
+  },
+  {
+   "fieldname": "column_break_tncn1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "tncn_total_tax_withheld",
+   "fieldtype": "Currency",
+   "label": "[20] Tổng số thuế TNCN đã khấu trừ (TK 3335)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "depends_on": "eval:doc.declaration_type=='05/QTT-TNCN'",
+   "description": "Kéo từ phát sinh Có TK 3335 trong kỳ; không có thì để 0. DRAFT — cần kế toán trưởng đối chiếu Phụ lục gốc."
+  },
+  {
+   "fieldname": "tncn_tax_declared_paid",
+   "fieldtype": "Currency",
+   "label": "Số thuế TNCN đã khai/nộp trong năm (nhập tay)",
+   "options": "Company:company:default_currency",
+   "depends_on": "eval:doc.declaration_type=='05/QTT-TNCN'"
+  },
+  {
+   "fieldname": "tncn_still_payable",
+   "fieldtype": "Currency",
+   "label": "[21] Thuế TNCN còn phải nộp (= [20] − đã nộp, nếu > 0)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "depends_on": "eval:doc.declaration_type=='05/QTT-TNCN'"
+  },
+  {
+   "fieldname": "tncn_overpaid",
+   "fieldtype": "Currency",
+   "label": "Thuế TNCN nộp thừa / đề nghị hoàn (= đã nộp − [20], nếu > 0)",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "depends_on": "eval:doc.declaration_type=='05/QTT-TNCN'"
   },
   {
    "fieldname": "amended_from",

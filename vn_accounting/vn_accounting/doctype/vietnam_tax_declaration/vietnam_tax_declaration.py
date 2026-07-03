@@ -19,6 +19,11 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint, flt, get_last_day
 
+from vn_accounting.vn_accounting.doctype.vietnam_tax_declaration.tax_formulas import (
+	compute_tncn,
+	compute_tndn,
+)
+
 # Custom field HĐĐT trên Sales/Purchase Invoice do module khác (fields_buy_sell)
 # tạo — luôn kiểm tra cột tồn tại bằng frappe.db.has_column trước khi query.
 # Mỗi khóa liệt kê các tên cột ứng viên theo thứ tự ưu tiên.
@@ -34,7 +39,12 @@ class VietnamTaxDeclaration(Document):
 	def validate(self):
 		self._validate_period()
 		self._set_period_dates()
-		self._compute_indicators()
+		if self.declaration_type == "03/TNDN":
+			self._compute_tndn_indicators()
+		elif self.declaration_type == "05/QTT-TNCN":
+			self._compute_tncn_indicators()
+		else:
+			self._compute_indicators()
 		self.status = "Đã nộp" if self.docstatus == 1 else "Nháp"
 
 	def on_submit(self):
@@ -227,6 +237,150 @@ class VietnamTaxDeclaration(Document):
 					"vat_amount": vat,
 				},
 			)
+
+	# ------------------------------------------------------------------
+	# 03/TNDN, 05/QTT-TNCN — kéo số liệu từ Sổ Cái (GL) theo declaration_type
+	# ------------------------------------------------------------------
+	@frappe.whitelist()
+	def fetch_data(self):
+		"""Kéo số liệu từ sổ kế toán (GL Entry) theo loại tờ khai rồi tính chỉ tiêu.
+
+		- 01/GTGT: đổ bảng kê hóa đơn (dùng fetch_invoices).
+		- 03/TNDN: doanh thu 511/515/711 vs chi phí 632/635/641/642/811 trong kỳ.
+		- 05/QTT-TNCN: thu nhập TK 334, thuế đã khấu trừ TK 3335 (nếu có, không thì 0).
+
+		Tờ khai CHỈ là hồ sơ kê khai — KHÔNG sinh bút toán.
+		Gọi từ client bằng nút "Lấy dữ liệu từ sổ kế toán" (frm.call).
+		"""
+		if self.docstatus != 0:
+			frappe.throw(_("Chỉ lấy lại dữ liệu khi tờ khai còn ở trạng thái Nháp."))
+		if not self.company:
+			frappe.throw(_("Chọn Công ty trước khi lấy dữ liệu."))
+		self._validate_period()
+		self._set_period_dates()
+
+		if self.declaration_type == "01/GTGT":
+			return self.fetch_invoices()
+		if self.declaration_type == "03/TNDN":
+			self._fetch_tndn_from_gl()
+			self._compute_tndn_indicators()
+			return {"declaration_type": self.declaration_type}
+		if self.declaration_type == "05/QTT-TNCN":
+			self._fetch_tncn_from_gl()
+			self._compute_tncn_indicators()
+			return {"declaration_type": self.declaration_type}
+		frappe.throw(_("Loại tờ khai chưa hỗ trợ lấy dữ liệu tự động: {0}").format(self.declaration_type))
+
+	def _gl_net_by_prefixes(self, prefixes, mode):
+		"""Tổng phát sinh trong kỳ cho nhóm tài khoản theo tiền tố account_number.
+
+		mode="debit": SUM(debit - credit) (dùng cho chi phí, giá vốn).
+		mode="credit": SUM(credit - debit) (dùng cho doanh thu, thu nhập, khấu trừ).
+		SQL tham số hóa; loại bút toán đã hủy (is_cancelled=0).
+		Trả về 0.0 nếu không có tài khoản khớp hoặc chưa phát sinh.
+		"""
+		if not prefixes:
+			return 0.0
+		params = {
+			"company": self.company,
+			"from_date": self.from_date,
+			"to_date": self.to_date,
+		}
+		like_clauses = []
+		for i, prefix in enumerate(prefixes):
+			key = "pat_%d" % i
+			params[key] = "%s%%" % prefix
+			like_clauses.append("acc.account_number LIKE %%(%s)s" % key)
+		amount_expr = (
+			"SUM(gle.credit - gle.debit)"
+			if mode == "credit"
+			else "SUM(gle.debit - gle.credit)"
+		)
+		rows = frappe.db.sql(
+			"""
+			SELECT {amount_expr}
+			FROM `tabGL Entry` gle
+			INNER JOIN `tabAccount` acc ON acc.name = gle.account
+			WHERE gle.company = %(company)s
+				AND gle.is_cancelled = 0
+				AND gle.posting_date >= %(from_date)s
+				AND gle.posting_date <= %(to_date)s
+				AND ({like_or})
+			""".format(amount_expr=amount_expr, like_or=" OR ".join(like_clauses)),
+			params,
+		)
+		return flt(rows[0][0]) if rows and rows[0] and rows[0][0] is not None else 0.0
+
+	def _fetch_tndn_from_gl(self):
+		"""Đổ doanh thu/chi phí 03/TNDN từ GL. Điều chỉnh tăng/giảm, miễn giảm,
+		lỗ chuyển, tạm nộp giữ nguyên (nhập tay). KHÔNG sinh bút toán."""
+		self.tndn_revenue_sales = self._gl_net_by_prefixes(["511"], "credit")
+		self.tndn_revenue_financial = self._gl_net_by_prefixes(["515"], "credit")
+		self.tndn_revenue_other = self._gl_net_by_prefixes(["711"], "credit")
+		self.tndn_cogs = self._gl_net_by_prefixes(["632"], "debit")
+		self.tndn_expense_financial = self._gl_net_by_prefixes(["635"], "debit")
+		self.tndn_expense_selling = self._gl_net_by_prefixes(["641"], "debit")
+		self.tndn_expense_admin = self._gl_net_by_prefixes(["642"], "debit")
+		self.tndn_expense_other = self._gl_net_by_prefixes(["811"], "debit")
+
+	def _fetch_tncn_from_gl(self):
+		"""Đổ thu nhập (TK 334) và thuế đã khấu trừ (TK 3335) từ GL cho 05/QTT-TNCN.
+
+		BA CHƯA ĐỦ DỮ LIỆU: TK 334 gồm nhiều khoản ngoài thu nhập chịu thuế TNCN;
+		lấy phát sinh Có 334 làm ước lượng thô — DRAFT, kế toán trưởng đối chiếu lại.
+		Không có phát sinh -> để 0."""
+		self.tncn_total_income = self._gl_net_by_prefixes(["334"], "credit")
+		self.tncn_total_tax_withheld = self._gl_net_by_prefixes(["3335"], "credit")
+
+	def _compute_tndn_indicators(self):
+		"""Tính chỉ tiêu 03/TNDN qua tax_formulas.compute_tndn (logic thuần python)."""
+		result = compute_tndn(
+			{
+				"revenue_sales": flt(self.tndn_revenue_sales),
+				"revenue_financial": flt(self.tndn_revenue_financial),
+				"revenue_other": flt(self.tndn_revenue_other),
+				"cogs": flt(self.tndn_cogs),
+				"expense_financial": flt(self.tndn_expense_financial),
+				"expense_selling": flt(self.tndn_expense_selling),
+				"expense_admin": flt(self.tndn_expense_admin),
+				"expense_other": flt(self.tndn_expense_other),
+				"adjust_increase": flt(self.tndn_adjust_increase),
+				"adjust_decrease": flt(self.tndn_adjust_decrease),
+				"loss_carried": flt(self.tndn_loss_carried),
+				"tax_rate": flt(self.tndn_tax_rate),
+				"tax_incentive": flt(self.tndn_tax_incentive),
+				"tax_paid_abroad": flt(self.tndn_tax_paid_abroad),
+				"tax_provisional": flt(self.tndn_tax_provisional),
+			}
+		)
+		self.tndn_total_revenue = result["tndn_total_revenue"]
+		self.tndn_total_expense = result["tndn_total_expense"]
+		self.tndn_a1 = result["a1"]
+		self.tndn_b_total = result["b_total"]
+		self.tndn_c1 = result["c1"]
+		self.tndn_loss_carried = result["loss_carried"]
+		self.tndn_c3 = result["c3"]
+		self.tndn_tax_rate = result["tax_rate"]
+		self.tndn_tax_before_incentive = result["c3"] * result["tax_rate"] / 100.0
+		self.tndn_c4 = result["c4"]
+		self.tndn_c17_payable = result["c17_payable"]
+		self.tndn_c17_overpaid = result["c17_overpaid"]
+
+	def _compute_tncn_indicators(self):
+		"""Tính chỉ tiêu 05/QTT-TNCN qua tax_formulas.compute_tncn."""
+		result = compute_tncn(
+			{
+				"total_individuals": cint(self.tncn_total_individuals),
+				"total_income": flt(self.tncn_total_income),
+				"total_tax_withheld": flt(self.tncn_total_tax_withheld),
+				"tax_declared_paid": flt(self.tncn_tax_declared_paid),
+			}
+		)
+		self.tncn_total_individuals = result["tncn_total_individuals"]
+		self.tncn_total_income = result["tncn_total_income"]
+		self.tncn_total_tax_withheld = result["tncn_total_tax_withheld"]
+		self.tncn_still_payable = result["tncn_still_payable"]
+		self.tncn_overpaid = result["tncn_overpaid"]
 
 	# ------------------------------------------------------------------
 	# Tính chỉ tiêu [23]-[43]

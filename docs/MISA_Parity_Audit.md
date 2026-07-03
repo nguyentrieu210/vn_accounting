@@ -468,3 +468,5 @@
 - **Batch 5** (commit 72584fe): Màn "Ghi tăng Chi phí trả trước" (Vietnam Prepaid Expense — TK 242) trên SPA — trước chỉ tạo được ở Frappe desk; record tự tham gia phân bổ hàng kỳ.
 - **Batch 6** (commit f7cddb8): 4 Script Report còn thiếu — Sổ TSCĐ (S21-DN), Sổ theo dõi CCDC, Công nợ phải thu/phải trả theo tuổi nợ (aging, bucket 1-30/31-60/61-90/>90). Đăng ký trong reportCatalog. Verify chạy thật + aging render trên SPA.
 - **Batch 7** (commit 5c5b1b2): Màn Kiểm kê kho (Stock Reconciliation) — so tồn sổ vs thực tế, ghi sổ sinh bút toán điều chỉnh chênh lệch thừa/thiếu (TK 1381/632). Verify Bin cập nhật đúng.
+- **Batch 8** (commit fd6b3f8): 3 report — Sổ nhật ký thu tiền (S03a1), chi tiền (S03a2), Sổ chi tiết bán hàng (S02-DN). Verify chạy thật.
+- **Batch 9** (commit 697e757): Lọc báo cáo công nợ theo 1 Khách hàng/NCC (needsParty dropdown trong ReportViewer). Verify bench + SPA.

@@ -11,6 +11,7 @@ import StockOpeningModal from './opening/StockOpeningModal.vue'
 import OpeningExcelModal from './opening/OpeningExcelModal.vue'
 import { openOpeningStock } from './opening/openingStockStore.js'
 import { openOpeningImport } from './opening/openingImportStore.js'
+import OpeningManualModal from './opening/OpeningManualModal.vue'
 
 const router = useRouter()
 
@@ -115,13 +116,13 @@ const opBalBd = computed(() => (status.balanced ? 'var(--success)' : 'var(--dang
 
 onMounted(load)
 
-// --- Nhập tay: mở Journal Entry is_opening PREFILL THẬT trên desk Frappe ---
-// Gọi api/misc.get_opening_entry_prefill (đọc thật danh sách TK chi tiết + số dư sổ
-// hiện có theo nhóm) → dựng sẵn dòng con `accounts` với chiều Nợ/Có gợi ý, rồi đẩy
-// vào localStorage 'route_options' (Frappe desk đọc khi mở /new để prefill cả field
-// cha is_opening/company lẫn child grid accounts). Không mock — nếu prefill lỗi vẫn
-// mở form với is_opening/company để người dùng tự nhập.
-const tayBusy = ref(false)
+// --- Nhập tay: mở modal Nhập tay số dư ban đầu (Journal Entry is_opening) NGAY TRONG SPA ---
+// Thay cho việc mở /app/journal-entry/new trên Frappe Desk: bật OpeningManualModal
+// (bút toán mở sổ đa dòng Nợ/Có, tự suy party theo số hiệu TK). Nhóm card đang chọn
+// truyền vào modal để gợi ý dòng.
+const manualOpen = ref(false)
+const manualGroup = ref('') // nhóm card đang chọn ('cash'|'receivable'|...) → gợi ý dòng
+const tayBusy = ref(false) // giữ để chống double-click mở modal
 
 async function onTay(c) {
   if (tayBusy.value) return
@@ -136,45 +137,10 @@ async function onTay(c) {
     router.push('/module/tai-san-co-dinh')
     return
   }
-  tayBusy.value = true
-  try {
-    if (!company.value) company.value = await resolveCompany()
-    const opts = { is_opening: 'Yes' }
-    if (company.value) opts.company = company.value
-
-    if (company.value) {
-      try {
-        const args = { company: company.value }
-        if (c && c.key) args.group = c.key // 'Tài khoản khác' (other) không có group hợp lệ → bỏ, lấy toàn bộ
-        const res = await callMethod('vn_accounting.api.misc.get_opening_entry_prefill', args)
-        const rows = (res && res.accounts) || []
-        if (rows.length) {
-          // TK công nợ: backend trả MỖI ĐỐI TƯỢNG 1 dòng (party_type + party thật);
-          // dòng chưa có đối tượng chỉ mang party_type gợi ý để người dùng chọn.
-          opts.accounts = rows.map((a) => ({
-            account: a.account,
-            debit_in_account_currency: Number(a.opening_debit) || 0,
-            credit_in_account_currency: Number(a.opening_credit) || 0,
-            party_type: a.party_type || (a.group === 'receivable' ? 'Customer' : a.group === 'payable' ? 'Supplier' : undefined),
-            party: a.party || undefined
-          }))
-        } else {
-          toast('Nhóm này chưa có tài khoản chi tiết để mở sổ — mở form trống để nhập tay', 'info')
-        }
-      } catch (e) {
-        toast('Không lấy được số dư sổ để điền sẵn — mở form trống: ' + (e.message || 'lỗi máy chủ'), 'warning')
-      }
-    }
-
-    try {
-      localStorage.setItem('route_options', JSON.stringify(opts))
-    } catch (e) {
-      /* localStorage không khả dụng — vẫn mở form, người dùng tự đặt is_opening */
-    }
-    window.open('/app/journal-entry/new', '_blank', 'noopener')
-  } finally {
-    tayBusy.value = false
-  }
+  // Các nhóm còn lại (tiền/công nợ/khác): mở modal Nhập tay NGAY TRONG SPA
+  // (bút toán mở sổ is_opening đa dòng Nợ/Có). Không đá sang Frappe Desk nữa.
+  manualGroup.value = (c && c.key) || ''
+  manualOpen.value = true
 }
 
 // Excel: mở wizard nhập SỐ DƯ BAN ĐẦU từ Excel (api/import_opening — 4 bước, có hoàn tác).
@@ -250,6 +216,15 @@ function onNamTruoc() {
 
     <!-- Modal nhập số dư ban đầu từ Excel (Journal Entry is_opening, có hoàn tác) -->
     <OpeningExcelModal @saved="load" />
+
+    <!-- Modal Nhập tay số dư ban đầu (Journal Entry is_opening) — thay Frappe Desk -->
+    <OpeningManualModal
+      :open="manualOpen"
+      :company="company"
+      :group="manualGroup"
+      @saved="load"
+      @close="manualOpen = false"
+    />
   </div>
 </template>
 

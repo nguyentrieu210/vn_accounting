@@ -1,0 +1,208 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Costing Period",
+ "module": "VN Accounting",
+ "description": "Kỳ tính giá thành theo Đối tượng tập hợp chi phí (Vietnam Cost Object — Accounting Dimension trên GL). Tập hợp Nợ − Có TK 154* trong kỳ theo từng đối tượng + lũy kế dở dang đầu kỳ; ghi sổ (submit) sinh Journal Entry nghiệm thu Nợ 632 / Có 154 từng đối tượng, gắn dimension trên cả 2 dòng. Scope v1: tập hợp trực tiếp + nghiệm thu — CHƯA phân bổ chi phí chung (627/642).",
+ "custom": 0,
+ "istable": 0,
+ "is_submittable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "autoname": "GT-.YYYY.-.####",
+ "naming_rule": "Expression (old style)",
+ "title_field": "",
+ "search_fields": "company,status,from_date,to_date",
+ "field_order": [
+  "section_break_main",
+  "company",
+  "from_date",
+  "to_date",
+  "column_break_main",
+  "posting_date",
+  "wip_account",
+  "section_break_lines",
+  "lines",
+  "section_break_totals",
+  "total_period_cost",
+  "column_break_totals",
+  "total_acceptance",
+  "section_break_status",
+  "status",
+  "journal_entry",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_break_main",
+   "fieldtype": "Section Break",
+   "label": "Kỳ tính giá thành"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Công ty",
+   "options": "Company",
+   "reqd": 1,
+   "in_standard_filter": 1,
+   "remember_last_selected_value": 1
+  },
+  {
+   "fieldname": "from_date",
+   "fieldtype": "Date",
+   "label": "Từ ngày",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "Chi phí tập hợp trong kỳ = Nợ − Có TK 154* từ ngày này; dở dang đầu kỳ = lũy kế trước ngày này."
+  },
+  {
+   "fieldname": "to_date",
+   "fieldtype": "Date",
+   "label": "Đến ngày",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "posting_date",
+   "fieldtype": "Date",
+   "label": "Ngày hạch toán (nghiệm thu)",
+   "reqd": 1,
+   "default": "Today",
+   "description": "Ngày ghi sổ bút toán nghiệm thu Nợ 632 / Có 154."
+  },
+  {
+   "fieldname": "wip_account",
+   "fieldtype": "Link",
+   "label": "TK chi phí dở dang (154)",
+   "options": "Account",
+   "description": "TK ghi Có khi nghiệm thu. Bỏ trống → tự lấy TK 154 chi tiết đầu tiên của công ty. Lưu ý: tập hợp chi phí luôn quét MỌI TK 154 chi tiết."
+  },
+  {
+   "fieldname": "section_break_lines",
+   "fieldtype": "Section Break",
+   "label": "Đối tượng tập hợp chi phí"
+  },
+  {
+   "fieldname": "lines",
+   "fieldtype": "Table",
+   "label": "Dòng đối tượng",
+   "options": "Vietnam Costing Period Line",
+   "description": "Bấm \"Tập hợp chi phí\" (collect_costs) để đổ số liệu từ sổ cái theo dimension Đối tượng tập hợp chi phí."
+  },
+  {
+   "fieldname": "section_break_totals",
+   "fieldtype": "Section Break",
+   "label": "Tổng hợp"
+  },
+  {
+   "fieldname": "total_period_cost",
+   "fieldtype": "Currency",
+   "label": "Tổng chi phí tập hợp trong kỳ",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "column_break_totals",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "total_acceptance",
+   "fieldtype": "Currency",
+   "label": "Tổng giá trị nghiệm thu",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "section_break_status",
+   "fieldtype": "Section Break",
+   "label": "Trạng thái"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Trạng thái",
+   "options": "Nháp\nĐã nghiệm thu\nĐã hủy",
+   "default": "Nháp",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "journal_entry",
+   "fieldtype": "Link",
+   "label": "Chứng từ nghiệm thu (Journal Entry)",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Sửa đổi từ",
+   "options": "Vietnam Costing Period",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam Chief Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam General Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1
+  }
+ ],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

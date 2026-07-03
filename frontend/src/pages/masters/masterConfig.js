@@ -26,7 +26,7 @@ const ST_DEFAULT = { on: 'Đang sử dụng', off: 'Ngừng theo dõi' }
 export const HUB_GROUPS = [
   { name: 'Đối tượng', items: ['Khách hàng', 'Nhà cung cấp', 'Nhân viên'] },
   { name: 'Vật tư, hàng hóa', items: ['Hàng hóa, dịch vụ', 'Kho', 'Đơn vị tính'] },
-  { name: 'Tài chính, kế toán', items: ['Hệ thống tài khoản', 'Khoản mục chi phí', 'Mục thu / chi'] },
+  { name: 'Tài chính, kế toán', items: ['Hệ thống tài khoản', 'Khoản mục chi phí', 'Mục thu / chi', 'Điều khoản thanh toán'] },
   { name: 'Ngân hàng, tiền tệ', items: ['Tài khoản ngân hàng', 'Loại tiền'] },
   { name: 'Tổ chức, dự án', items: ['Phòng ban', 'Công trình, dự án', 'Hợp đồng'] },
   { name: 'Khác', items: ['Đối tượng tập hợp chi phí', 'Mã thống kê'] }
@@ -54,7 +54,61 @@ export const GENERIC_TYPES = {
     order_by: 'name asc',
     cols: [{ label: 'Mã' }, { label: 'Tên nhân viên' }, { label: 'Chức danh' }, { label: 'Phòng ban' }, { label: 'Trạng thái' }],
     st: { on: 'Đang làm việc', off: 'Đã nghỉ' },
-    map: (r) => ({ code: r.name, cells: [r.employee_name || r.name, r.designation || '—', r.department || '—'], active: r.status === 'Active' })
+    map: (r) => ({ code: r.name, cells: [r.employee_name || r.name, r.designation || '—', r.department || '—'], active: r.status === 'Active' }),
+    // Form gọn TẠO nhân viên tối thiểu (v16 Employee bắt buộc: first_name, gender→Link Gender,
+    // date_of_birth, date_of_joining, company, status). Sửa: chỉ đổi trạng thái (các field
+    // cấu thành hồ sơ khóa sau khi tạo — hồ sơ nhân sự đầy đủ làm ở phân hệ HR).
+    form: {
+      needsCompany: true,
+      fields: [
+        { key: 'first_name', label: 'Tên nhân viên', required: true, lockOnEdit: true, placeholder: 'VD: Nguyễn Văn An' },
+        { key: 'last_name', label: 'Họ (để trống nếu đã gộp vào tên)', lockOnEdit: true },
+        {
+          key: 'gender',
+          label: 'Giới tính',
+          type: 'select',
+          default: 'Male',
+          lockOnEdit: true,
+          options: [
+            { value: 'Male', label: 'Nam' },
+            { value: 'Female', label: 'Nữ' },
+            { value: 'Other', label: 'Khác' }
+          ]
+        },
+        { key: 'date_of_birth', label: 'Ngày sinh', required: true, lockOnEdit: true, placeholder: 'YYYY-MM-DD' },
+        { key: 'date_of_joining', label: 'Ngày vào làm', required: true, lockOnEdit: true, placeholder: 'YYYY-MM-DD' },
+        {
+          key: 'status',
+          label: 'Trạng thái',
+          type: 'select',
+          default: 'Active',
+          options: [
+            { value: 'Active', label: 'Đang làm việc' },
+            { value: 'Inactive', label: 'Tạm nghỉ' },
+            { value: 'Left', label: 'Đã nghỉ' }
+          ]
+        }
+      ],
+      // Gender là Link bắt buộc; site sạch có thể chưa có → tự tạo (khỏi bắt người dùng rời SPA)
+      prepare: async (m, ctx, api) => {
+        const g = (m.gender || '').trim()
+        if (!g) return
+        const found = await api.getList('Gender', { name: g }, ['name'], 1)
+        if (!found || !found.length) await api.insertDoc({ doctype: 'Gender', gender: g })
+      },
+      toDoc: (m, ctx) => ({
+        doctype: 'Employee',
+        first_name: (m.first_name || '').trim(),
+        last_name: (m.last_name || '').trim() || undefined,
+        gender: m.gender || 'Male',
+        date_of_birth: m.date_of_birth,
+        date_of_joining: m.date_of_joining,
+        status: m.status || 'Active',
+        company: ctx.company
+      }),
+      // Chỉ đổi trạng thái nhân viên (các field hồ sơ đã khóa lockOnEdit)
+      toUpdate: (m) => ({ status: m.status || 'Active' })
+    }
   },
   Kho: {
     label: 'Kho',
@@ -278,6 +332,33 @@ export const GENERIC_TYPES = {
       ],
       toDoc: (m) => ({ doctype: 'Vietnam Statistic Code', code: m.code, statistic_name: m.statistic_name, disabled: m.disabled ? 1 : 0 }),
       toUpdate: (m) => ({ statistic_name: m.statistic_name, disabled: m.disabled ? 1 : 0 })
+    }
+  },
+  'Điều khoản thanh toán': {
+    label: 'Điều khoản thanh toán',
+    addLabel: 'Thêm điều khoản',
+    doctype: 'Payment Terms Template',
+    fields: ['name', 'template_name'],
+    order_by: 'name asc',
+    cols: [{ label: 'Mã' }, { label: 'Tên điều khoản' }],
+    st: ST_DEFAULT,
+    // Payment Terms Template không có cột trạng thái → active: null (ẩn cột trạng thái)
+    map: (r) => ({ code: r.name, cells: [r.template_name || r.name], active: null }),
+    form: {
+      fields: [
+        { key: 'template_name', label: 'Tên điều khoản', required: true, lockOnEdit: true, from: 'name', placeholder: 'VD: Hạn nợ 30 ngày' },
+        { key: 'credit_days', label: 'Số ngày được nợ (kể từ ngày hóa đơn)', required: true, placeholder: 'VD: 30' }
+      ],
+      // 1 dòng terms 100% sau N ngày — đồng bộ pattern api/masters.py _get_or_create_terms_template
+      toDoc: (m) => ({
+        doctype: 'Payment Terms Template',
+        template_name: (m.template_name || '').trim(),
+        terms: [{ invoice_portion: 100, due_date_based_on: 'Day(s) after invoice date', credit_days: parseInt(m.credit_days, 10) || 0 }]
+      }),
+      // Sửa số ngày: PUT ghi đè child table terms (Frappe thay toàn bộ dòng con)
+      toUpdate: (m) => ({
+        terms: [{ invoice_portion: 100, due_date_based_on: 'Day(s) after invoice date', credit_days: parseInt(m.credit_days, 10) || 0 }]
+      })
     }
   }
 }

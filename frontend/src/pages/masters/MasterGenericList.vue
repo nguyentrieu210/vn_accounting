@@ -3,7 +3,8 @@
 // Cùng layout breadcrumb + table như MasterList (design dòng 1475-1511); dữ liệu thật /api/resource/<doctype>
 // 3 state thật: loading (skeleton) / empty (CTA) / error (thử lại); doctype không có trên site → missing
 // Danh mục có cfg.form: thêm/sửa NGAY TRONG SPA qua side panel (insertDoc/updateDoc thật);
-// danh mục chưa cấu hình form (Nhân viên/Hệ thống TK/Hợp đồng) giữ fallback mở form hệ thống.
+// danh mục chưa cấu hình form (Hệ thống TK = cây COA phức tạp; Hợp đồng = party dynamic-link
+// + điều khoản) giữ fallback mở form hệ thống — nhãn nút/ghi chú nói rõ, không hứa hẹn quá.
 import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { getList, insertDoc, toast, updateDoc } from '../../api.js'
 import { resolveCompany } from './masterConfig.js'

@@ -20,6 +20,7 @@ const routes = [
   { path: '/hoa-don/sai-sot', name: 'invoice-errors', component: () => import('./pages/einvoice/EInvoiceErrorPage.vue') },
   { path: '/thiet-lap', name: 'settings', component: () => import('./pages/SettingsPage.vue') },
   { path: '/quy-trinh/:module', name: 'process-flow', component: () => import('./pages/ProcessFlowPage.vue') },
+  { path: '/module/phan-tich-tai-chinh', name: 'analysis', component: () => import('./pages/AnalysisPage.vue') },
   { path: '/module/:name', name: 'module-placeholder', component: () => import('./pages/ModulePlaceholderPage.vue') },
   { path: '/:pathMatch(.*)*', redirect: '/' }
 ]

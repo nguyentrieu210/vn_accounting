@@ -41,6 +41,8 @@ VN_CLOSED_BOOK_DOCTYPES = [
     # (Vietnam Prepaid Expense dùng start_date — xem DATE_FIELDS trong utils/closing.py).
     "Vietnam Tool and Supplies",
     "Vietnam Prepaid Expense",
+    # Bảng lương có posting_date — backdate vào kỳ đã khóa sổ cũng bị chặn.
+    "Vietnam Salary Sheet",
     # DRAFT — cần kế toán trưởng chốt phạm vi cuối cùng (BA 02: "tất cả DocType có
     # posting_date"). Asset/Asset Repair chuẩn ERPNext KHÔNG có posting_date/transaction_date
     # nên chưa đưa vào (guard sẽ là no-op); khấu hao đi qua Journal Entry đã được guard.

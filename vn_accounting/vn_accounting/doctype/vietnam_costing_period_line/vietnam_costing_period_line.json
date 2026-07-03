@@ -1,0 +1,81 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Costing Period Line",
+ "module": "VN Accounting",
+ "description": "Dòng đối tượng của Kỳ tính giá thành: dở dang đầu kỳ + chi phí tập hợp trong kỳ (readonly — đổ từ GL Entry TK 154* theo dimension Đối tượng tập hợp chi phí) và giá trị nghiệm thu kỳ này (nhập tay, mặc định = dở dang + tập hợp). Nghiệm thu ghi Nợ TK giá vốn (632) / Có TK 154.",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "cost_object",
+  "cost_object_name",
+  "opening_wip",
+  "period_cost",
+  "acceptance_value",
+  "cogs_account"
+ ],
+ "fields": [
+  {
+   "fieldname": "cost_object",
+   "fieldtype": "Link",
+   "label": "Đối tượng THCP",
+   "options": "Vietnam Cost Object",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "cost_object_name",
+   "fieldtype": "Data",
+   "label": "Tên đối tượng",
+   "fetch_from": "cost_object.object_name",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "opening_wip",
+   "fieldtype": "Currency",
+   "label": "Dở dang đầu kỳ",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Lũy kế Nợ − Có TK 154* của đối tượng trước Từ ngày — hệ thống tự đổ."
+  },
+  {
+   "fieldname": "period_cost",
+   "fieldtype": "Currency",
+   "label": "CP tập hợp trong kỳ",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Nợ − Có TK 154* của đối tượng trong kỳ — hệ thống tự đổ."
+  },
+  {
+   "fieldname": "acceptance_value",
+   "fieldtype": "Currency",
+   "label": "Nghiệm thu kỳ này",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Giá trị nghiệm thu vào giá vốn — mặc định = dở dang + tập hợp, không được vượt quá tổng này."
+  },
+  {
+   "fieldname": "cogs_account",
+   "fieldtype": "Link",
+   "label": "TK giá vốn (632)",
+   "options": "Account",
+   "columns": 2,
+   "description": "Bỏ trống → tự lấy TK 632 chi tiết đầu tiên của công ty."
+  }
+ ],
+ "permissions": [],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

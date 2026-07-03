@@ -1,0 +1,365 @@
+# Copyright (c) 2026, Trieu Nguyen and contributors
+# License: MIT. See license.txt
+
+"""Bảng lương đơn giản kiểu MISA Kế toán (BL) — nhập lương → hạch toán.
+
+Phạm vi: chỉ phần HẠCH TOÁN lương (không chấm công, không hợp đồng — không phải
+HRM đầy đủ). Mỗi nhân viên 1 dòng: lương gross, phụ cấp, lương đóng BH (mặc định
+= gross), TNCN nhập tay, khấu trừ khác; bảo hiểm tự tính theo tỷ lệ trên bảng:
+
+	BH DN = lương đóng BH × insurance_company_rate% (mặc định 21.5 — tính vào chi phí)
+	BH NV = lương đóng BH × insurance_employee_rate% (mặc định 10.5 — trừ vào lương)
+	Thực lĩnh = gross + phụ cấp − BH NV − TNCN − khấu trừ khác
+
+Ghi sổ sinh 1 Journal Entry CÂN Nợ=Có (04_Accounting_Logic_and_Posting_Rules.md
+mục chi phí lương — MISA "Tính lương → Hạch toán chi phí lương"):
+	Nợ TK chi phí lương (642 leaf)      = tổng gross + phụ cấp + BH DN
+	  Có 334 leaf TỪNG NHÂN VIÊN        = gross + phụ cấp (party Employee — TK 334
+	                                      account_type Payable, party BẮT BUỘC,
+	                                      xem setup/coa_party_types.py)
+	  Có 338 leaf (ưu tiên 3383)        = BH DN
+	Nợ 334 leaf TỪNG NHÂN VIÊN          = BH NV + TNCN + khấu trừ khác (party Employee)
+	  Có 338 leaf (ưu tiên 3383)        = BH NV
+	  Có 3335 leaf                      = TNCN (nếu > 0)
+	  Có 3388 leaf                      = khấu trừ khác (nếu > 0)
+
+on_cancel hủy Journal Entry. Resolve TK leaf theo số hiệu tái dùng helper
+_leaf_account của api/advance.py (COA TT99: 642/338/334 là GROUP — phải giải
+xuống leaf mới hạch toán được).
+
+DRAFT — cần kế toán trưởng xác nhận tỷ lệ bảo hiểm mặc định và TK 3388 cho
+khấu trừ khác (suy luận từ cấu trúc form MISA, chưa có bút toán thật xác nhận).
+"""
+
+import frappe
+from frappe import _
+from frappe.model.document import Document
+from frappe.utils import cint, flt, getdate
+
+# Tái dùng resolve TK leaf theo tiền tố số hiệu (api/advance.py)
+from vn_accounting.api.advance import _leaf_account
+
+# Tỷ lệ bảo hiểm mặc định (BHXH+BHYT+BHTN+KPCĐ) — DN đóng 21.5%, NV đóng 10.5%
+DEFAULT_INSURANCE_COMPANY_RATE = 21.5
+DEFAULT_INSURANCE_EMPLOYEE_RATE = 10.5
+
+STATUS_DRAFT = "Nháp"
+STATUS_SUBMITTED = "Đã ghi sổ"
+STATUS_CANCELLED = "Đã hủy"
+
+
+class VietnamSalarySheet(Document):
+	# ------------------------------------------------------------------
+	# Vòng đời chứng từ
+	# ------------------------------------------------------------------
+	def validate(self):
+		self._set_period()
+		self._validate_rates()
+		self._resolve_expense_account()
+		self._validate_and_compute_lines()
+		self._compute_totals()
+		if self.docstatus == 0:
+			self.status = STATUS_DRAFT
+
+	def on_submit(self):
+		if not self.lines:
+			frappe.throw(
+				_("Chưa có dòng lương nhân viên nào — thêm ít nhất 1 dòng trước khi ghi sổ."),
+				title=_("Thiếu dòng lương"),
+			)
+		je = self._make_journal_entry()
+		self.db_set({"journal_entry": je.name, "status": STATUS_SUBMITTED})
+
+	def on_cancel(self):
+		self._cancel_journal_entry()
+		self.db_set("status", STATUS_CANCELLED)
+
+	# ------------------------------------------------------------------
+	# Validate
+	# ------------------------------------------------------------------
+	def _set_period(self):
+		d = getdate(self.posting_date)
+		if not cint(self.month):
+			self.month = d.month
+		if not cint(self.year):
+			self.year = d.year
+		if not (1 <= cint(self.month) <= 12):
+			frappe.throw(_("Tháng lương phải nằm trong khoảng 1–12."))
+
+	def _validate_rates(self):
+		# None → mặc định; 0 là giá trị hợp lệ (không tính bảo hiểm)
+		if self.insurance_company_rate is None:
+			self.insurance_company_rate = DEFAULT_INSURANCE_COMPANY_RATE
+		if self.insurance_employee_rate is None:
+			self.insurance_employee_rate = DEFAULT_INSURANCE_EMPLOYEE_RATE
+		for label, rate in (
+			(_("Tỷ lệ BH doanh nghiệp đóng"), self.insurance_company_rate),
+			(_("Tỷ lệ BH trừ lương NV"), self.insurance_employee_rate),
+		):
+			if flt(rate) < 0 or flt(rate) > 100:
+				frappe.throw(_("{0} phải nằm trong khoảng 0–100%.").format(label))
+
+	def _resolve_expense_account(self):
+		"""TK chi phí lương: bỏ trống → leaf 642 đầu tiên (COA TT99: 642 là GROUP)."""
+		if not self.salary_expense_account:
+			self.salary_expense_account = _leaf_account(self.company, "642", "641", "627")
+		if not self.salary_expense_account:
+			frappe.throw(
+				_("Chưa có tài khoản chi phí lương (642/641/627 chi tiết) cho công ty {0}.").format(
+					self.company
+				)
+			)
+		acc = frappe.db.get_value(
+			"Account", self.salary_expense_account, ["company", "is_group"], as_dict=True
+		)
+		if not acc:
+			frappe.throw(
+				_("Tài khoản chi phí lương {0} không tồn tại.").format(self.salary_expense_account)
+			)
+		if acc.company != self.company:
+			frappe.throw(
+				_("Tài khoản chi phí lương {0} không thuộc công ty {1}.").format(
+					self.salary_expense_account, self.company
+				)
+			)
+		if acc.is_group:
+			frappe.throw(
+				_("Tài khoản chi phí lương {0} là nhóm — chọn tài khoản chi tiết.").format(
+					self.salary_expense_account
+				)
+			)
+
+	def _validate_and_compute_lines(self):
+		"""Tính lại TOÀN BỘ số trên từng dòng theo tỷ lệ — không tin số FE gửi lên."""
+		co_rate = flt(self.insurance_company_rate)
+		emp_rate = flt(self.insurance_employee_rate)
+		seen = set()
+		for line in self.lines:
+			if not line.employee:
+				frappe.throw(_("Dòng {0}: Chưa chọn nhân viên.").format(line.idx))
+			if line.employee in seen:
+				frappe.throw(
+					_("Dòng {0}: Nhân viên {1} bị trùng — mỗi nhân viên chỉ 1 dòng.").format(
+						line.idx, line.employee
+					)
+				)
+			seen.add(line.employee)
+
+			emp = frappe.db.get_value(
+				"Employee", line.employee, ["employee_name", "company"], as_dict=True
+			)
+			if not emp:
+				frappe.throw(_("Dòng {0}: Không tìm thấy nhân viên {1}.").format(line.idx, line.employee))
+			if emp.company != self.company:
+				frappe.throw(
+					_("Dòng {0}: Nhân viên {1} không thuộc công ty {2}.").format(
+						line.idx, line.employee, self.company
+					)
+				)
+			line.employee_name = emp.employee_name or line.employee
+
+			gross = flt(line.gross_amount)
+			allowance = flt(line.allowance_amount)
+			pit = flt(line.pit_amount)
+			other = flt(line.other_deduction)
+			for label, v in (
+				(_("Lương gross"), gross),
+				(_("Phụ cấp"), allowance),
+				(_("Thuế TNCN"), pit),
+				(_("Khấu trừ khác"), other),
+				(_("Lương đóng BH"), flt(line.insurance_base)),
+			):
+				if v < 0:
+					frappe.throw(_("Dòng {0}: {1} không được âm.").format(line.idx, label))
+			if gross + allowance <= 0:
+				frappe.throw(
+					_("Dòng {0}: Lương gross + phụ cấp phải lớn hơn 0.").format(line.idx)
+				)
+
+			# Lương đóng BH bỏ trống / 0 → mặc định bằng lương gross (kiểu MISA)
+			base = flt(line.insurance_base) or gross
+			line.insurance_base = base
+			line.insurance_company_amount = flt(base * co_rate / 100.0, 2)
+			line.insurance_employee_amount = flt(base * emp_rate / 100.0, 2)
+
+			net = flt(gross + allowance - line.insurance_employee_amount - pit - other, 2)
+			if net < 0:
+				frappe.throw(
+					_(
+						"Dòng {0}: Thực lĩnh âm ({1}) — kiểm tra lại BH / TNCN / khấu trừ."
+					).format(line.idx, frappe.format_value(net, {"fieldtype": "Currency"})),
+					title=_("Thực lĩnh âm"),
+				)
+			line.net_amount = net
+
+	def _compute_totals(self):
+		self.total_gross = flt(sum(flt(l.gross_amount) for l in self.lines), 2)
+		self.total_allowance = flt(sum(flt(l.allowance_amount) for l in self.lines), 2)
+		self.total_insurance_company = flt(
+			sum(flt(l.insurance_company_amount) for l in self.lines), 2
+		)
+		self.total_insurance_employee = flt(
+			sum(flt(l.insurance_employee_amount) for l in self.lines), 2
+		)
+		self.total_pit = flt(sum(flt(l.pit_amount) for l in self.lines), 2)
+		self.total_other_deduction = flt(sum(flt(l.other_deduction) for l in self.lines), 2)
+		self.total_net = flt(sum(flt(l.net_amount) for l in self.lines), 2)
+
+	# ------------------------------------------------------------------
+	# Journal Entry
+	# ------------------------------------------------------------------
+	def _resolve_counter_accounts(self):
+		"""TK đối ứng leaf theo COA TT99 — throw tiếng Việt khi thiếu TK bắt buộc."""
+		liability = _leaf_account(self.company, "334")
+		if not liability:
+			frappe.throw(
+				_("Chưa có tài khoản 334 (Phải trả người lao động) chi tiết cho công ty {0}.").format(
+					self.company
+				)
+			)
+		insurance = None
+		if flt(self.total_insurance_company) > 0 or flt(self.total_insurance_employee) > 0:
+			# 3383 (BHXH) nếu có, fallback leaf 338 đầu tiên
+			insurance = _leaf_account(self.company, "3383", "338")
+			if not insurance:
+				frappe.throw(
+					_("Chưa có tài khoản 338 (3383 — BHXH) chi tiết cho công ty {0}.").format(
+						self.company
+					)
+				)
+		pit = None
+		if flt(self.total_pit) > 0:
+			pit = _leaf_account(self.company, "3335")
+			if not pit:
+				frappe.throw(
+					_("Chưa có tài khoản 3335 (Thuế TNCN) chi tiết cho công ty {0}.").format(
+						self.company
+					)
+				)
+		other = None
+		if flt(self.total_other_deduction) > 0:
+			other = _leaf_account(self.company, "3388", "1388")
+			if not other:
+				frappe.throw(
+					_("Chưa có tài khoản 3388/1388 chi tiết cho khấu trừ khác — công ty {0}.").format(
+						self.company
+					)
+				)
+		return liability, insurance, pit, other
+
+	def _make_journal_entry(self):
+		liability, insurance, pit, other = self._resolve_counter_accounts()
+
+		# Cost center bắt buộc trên dòng GL của TK loại P&L (642) — lấy theo thứ tự:
+		# trên bảng lương → mặc định Company → cost center leaf đầu tiên.
+		cost_center = self.cost_center or frappe.get_cached_value(
+			"Company", self.company, "cost_center"
+		)
+		if not cost_center:
+			ccs = frappe.get_all(
+				"Cost Center",
+				filters={"company": self.company, "is_group": 0, "disabled": 0},
+				pluck="name",
+				limit=1,
+			)
+			cost_center = ccs[0] if ccs else None
+
+		je = frappe.new_doc("Journal Entry")
+		je.voucher_type = "Journal Entry"
+		je.company = self.company
+		je.posting_date = self.posting_date
+		je.user_remark = _("Hạch toán bảng lương tháng {0}/{1} — chứng từ {2}").format(
+			self.month, self.year, self.name
+		)
+
+		def add_row(row):
+			if cost_center:
+				row["cost_center"] = cost_center
+			je.append("accounts", row)
+
+		# 1) Nợ TK chi phí lương = tổng gross + phụ cấp + BH phần DN
+		expense_amount = flt(
+			flt(self.total_gross) + flt(self.total_allowance) + flt(self.total_insurance_company), 2
+		)
+		add_row(
+			{
+				"account": self.salary_expense_account,
+				"debit_in_account_currency": expense_amount,
+			}
+		)
+
+		# 2) Có 334 TỪNG NHÂN VIÊN = gross + phụ cấp (party Employee bắt buộc — Payable)
+		for line in self.lines:
+			add_row(
+				{
+					"account": liability,
+					"credit_in_account_currency": flt(flt(line.gross_amount) + flt(line.allowance_amount), 2),
+					"party_type": "Employee",
+					"party": line.employee,
+					"user_remark": _("Lương {0} ({1})").format(line.employee_name, line.employee),
+				}
+			)
+
+		# 3) Có 338 (3383) = BH phần DN
+		if flt(self.total_insurance_company) > 0:
+			add_row(
+				{
+					"account": insurance,
+					"credit_in_account_currency": flt(self.total_insurance_company),
+				}
+			)
+
+		# 4) Nợ 334 TỪNG NHÂN VIÊN = BH NV + TNCN + khấu trừ khác (party Employee)
+		for line in self.lines:
+			deduction = flt(
+				flt(line.insurance_employee_amount) + flt(line.pit_amount) + flt(line.other_deduction), 2
+			)
+			if deduction <= 0:
+				continue
+			add_row(
+				{
+					"account": liability,
+					"debit_in_account_currency": deduction,
+					"party_type": "Employee",
+					"party": line.employee,
+					"user_remark": _("Khấu trừ lương {0} ({1})").format(
+						line.employee_name, line.employee
+					),
+				}
+			)
+
+		# 5) Có 338 (BH NV) + Có 3335 (TNCN) + Có 3388 (khấu trừ khác)
+		if flt(self.total_insurance_employee) > 0:
+			add_row(
+				{
+					"account": insurance,
+					"credit_in_account_currency": flt(self.total_insurance_employee),
+				}
+			)
+		if flt(self.total_pit) > 0:
+			add_row(
+				{
+					"account": pit,
+					"credit_in_account_currency": flt(self.total_pit),
+				}
+			)
+		if flt(self.total_other_deduction) > 0:
+			add_row(
+				{
+					"account": other,
+					"credit_in_account_currency": flt(self.total_other_deduction),
+				}
+			)
+
+		je.flags.ignore_permissions = True
+		je.insert(ignore_permissions=True)
+		je.submit()
+		return je
+
+	def _cancel_journal_entry(self):
+		if not self.journal_entry:
+			return
+		je = frappe.get_doc("Journal Entry", self.journal_entry)
+		if je.docstatus == 1:
+			je.flags.ignore_permissions = True
+			je.cancel()

@@ -1,0 +1,292 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Salary Sheet",
+ "module": "VN Accounting",
+ "description": "Bảng lương đơn giản kiểu MISA Kế toán (KHÔNG phải HRM đầy đủ — không chấm công, không hợp đồng): nhập lương gross / phụ cấp / TNCN từng nhân viên, hệ thống tự tính bảo hiểm theo tỷ lệ, khi ghi sổ sinh 1 Journal Entry — Nợ TK chi phí lương (lương + phụ cấp + BH phần DN) / Có 334 từng NV (party Employee) + Có 338 (BH DN); khấu trừ: Nợ 334 từng NV / Có 338 (BH NV) + Có 3335 (TNCN) + Có 3388 (khấu trừ khác). DRAFT — cần kế toán trưởng xác nhận tỷ lệ bảo hiểm mặc định (21.5%/10.5%) và TK đối ứng khấu trừ khác.",
+ "custom": 0,
+ "istable": 0,
+ "is_submittable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "autoname": "BL-.YYYY.-.####",
+ "naming_rule": "Expression (old style)",
+ "search_fields": "company,posting_date,month,year,status",
+ "field_order": [
+  "section_break_main",
+  "company",
+  "posting_date",
+  "column_break_main",
+  "month",
+  "year",
+  "section_break_accounts",
+  "salary_expense_account",
+  "cost_center",
+  "column_break_rates",
+  "insurance_company_rate",
+  "insurance_employee_rate",
+  "section_break_lines",
+  "lines",
+  "section_break_totals",
+  "total_gross",
+  "total_allowance",
+  "total_insurance_company",
+  "total_insurance_employee",
+  "column_break_totals",
+  "total_pit",
+  "total_other_deduction",
+  "total_net",
+  "section_break_refs",
+  "status",
+  "journal_entry",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_break_main",
+   "fieldtype": "Section Break",
+   "label": "Thông tin chung"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Công ty",
+   "options": "Company",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "remember_last_selected_value": 1
+  },
+  {
+   "fieldname": "posting_date",
+   "fieldtype": "Date",
+   "label": "Ngày hạch toán",
+   "reqd": 1,
+   "in_list_view": 1,
+   "default": "Today",
+   "description": "Thường là ngày cuối tháng của kỳ lương."
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "month",
+   "fieldtype": "Int",
+   "label": "Tháng lương",
+   "in_standard_filter": 1,
+   "description": "Bỏ trống sẽ tự lấy theo Ngày hạch toán."
+  },
+  {
+   "fieldname": "year",
+   "fieldtype": "Int",
+   "label": "Năm lương",
+   "in_standard_filter": 1,
+   "description": "Bỏ trống sẽ tự lấy theo Ngày hạch toán."
+  },
+  {
+   "fieldname": "section_break_accounts",
+   "fieldtype": "Section Break",
+   "label": "Tài khoản & tỷ lệ bảo hiểm"
+  },
+  {
+   "fieldname": "salary_expense_account",
+   "fieldtype": "Link",
+   "label": "TK chi phí lương",
+   "options": "Account",
+   "description": "Bỏ trống sẽ tự lấy TK chi tiết đầu tiên của 642 (chi phí quản lý). Bút toán ghi Nợ TK này = lương + phụ cấp + bảo hiểm phần DN."
+  },
+  {
+   "fieldname": "cost_center",
+   "fieldtype": "Link",
+   "label": "Trung tâm chi phí",
+   "options": "Cost Center",
+   "description": "Bỏ trống sẽ lấy trung tâm chi phí mặc định của công ty."
+  },
+  {
+   "fieldname": "column_break_rates",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "insurance_company_rate",
+   "fieldtype": "Percent",
+   "label": "Tỷ lệ BH doanh nghiệp đóng (%)",
+   "default": "21.5",
+   "description": "BHXH 17% + BHYT 3% + BHTN 1% + KPCĐ 0.5% tính vào chi phí DN (mặc định 21.5%)."
+  },
+  {
+   "fieldname": "insurance_employee_rate",
+   "fieldtype": "Percent",
+   "label": "Tỷ lệ BH trừ lương NV (%)",
+   "default": "10.5",
+   "description": "BHXH 8% + BHYT 1.5% + BHTN 1% trừ vào lương nhân viên (mặc định 10.5%)."
+  },
+  {
+   "fieldname": "section_break_lines",
+   "fieldtype": "Section Break",
+   "label": "Chi tiết lương nhân viên"
+  },
+  {
+   "fieldname": "lines",
+   "fieldtype": "Table",
+   "label": "Dòng lương",
+   "options": "Vietnam Salary Sheet Line",
+   "description": "Mỗi nhân viên 1 dòng: lương gross, phụ cấp, TNCN nhập tay — bảo hiểm và thực lĩnh tự tính lại khi Cất."
+  },
+  {
+   "fieldname": "section_break_totals",
+   "fieldtype": "Section Break",
+   "label": "Tổng hợp"
+  },
+  {
+   "fieldname": "total_gross",
+   "fieldtype": "Currency",
+   "label": "Tổng lương gross",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "total_allowance",
+   "fieldtype": "Currency",
+   "label": "Tổng phụ cấp",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "total_insurance_company",
+   "fieldtype": "Currency",
+   "label": "Tổng BH doanh nghiệp đóng",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "total_insurance_employee",
+   "fieldtype": "Currency",
+   "label": "Tổng BH trừ lương NV",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "column_break_totals",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "total_pit",
+   "fieldtype": "Currency",
+   "label": "Tổng thuế TNCN",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "total_other_deduction",
+   "fieldtype": "Currency",
+   "label": "Tổng khấu trừ khác",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "total_net",
+   "fieldtype": "Currency",
+   "label": "Tổng thực lĩnh",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1,
+   "in_list_view": 1,
+   "bold": 1
+  },
+  {
+   "fieldname": "section_break_refs",
+   "fieldtype": "Section Break",
+   "label": "Trạng thái & liên kết"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Trạng thái",
+   "options": "Nháp\nĐã ghi sổ\nĐã hủy",
+   "default": "Nháp",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "journal_entry",
+   "fieldtype": "Link",
+   "label": "Bút toán lương",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1,
+   "description": "Journal Entry sinh tự động khi ghi sổ bảng lương (Nợ TK chi phí lương / Có 334, 338, 3335)."
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Sửa đổi từ",
+   "options": "Vietnam Salary Sheet",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam Chief Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam General Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1
+  }
+ ],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

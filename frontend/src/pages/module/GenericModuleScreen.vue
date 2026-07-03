@@ -26,6 +26,13 @@ import AssetRevalueModal from './AssetRevalueModal.vue'
 import AssetTransferModal from './AssetTransferModal.vue'
 import AssetSellModal from './AssetSellModal.vue'
 import { as as assetState, openAsset, loadAssets as loadAssetList, openScrap, closeScrap, doScrap, openRevalue, openTransfer, openSell, printAssetCard } from './assetStore.js'
+import DocDetailPanel from './DocDetailPanel.vue'
+import BudgetFormModal from './BudgetFormModal.vue'
+import { openBudget } from './budgetStore.js'
+import SalarySheetModal from './SalarySheetModal.vue'
+import { openSalarySheet } from './payrollStore.js'
+import CostingPeriodModal from './CostingPeriodModal.vue'
+import { openCosting } from './costingStore.js'
 
 const props = defineProps({ modKey: { type: String, required: true } })
 const router = useRouter()
@@ -54,6 +61,10 @@ const isTools = computed(() => props.modKey === 'tools')
 const isAssets = computed(() => props.modKey === 'assets')
 // 'summary' = metrics + list tổng quan (mặc định), 'list' = danh sách chứng từ ghi tăng
 const subTab = ref('summary')
+// ---------------- Ngân sách / Tiền lương / Giá thành: CTA mở modal ----------------
+const isBudget = computed(() => props.modKey === 'budget')
+const isPayroll = computed(() => props.modKey === 'payroll')
+const isCosting = computed(() => props.modKey === 'costing')
 
 const CCDC_STATUS_BADGE = {
   'Đang sử dụng': ['success', 'Đang phân bổ'],
@@ -289,6 +300,21 @@ function onCta() {
     openAsset()
     return
   }
+  // Ngân sách: CTA "Lập ngân sách" mở modal form
+  if (isBudget.value) {
+    openBudget()
+    return
+  }
+  // Tiền lương: CTA "Lập bảng lương" mở modal form
+  if (isPayroll.value) {
+    openSalarySheet()
+    return
+  }
+  // Giá thành: CTA "Tính giá thành" mở modal Kỳ tính giá thành
+  if (isCosting.value) {
+    openCosting()
+    return
+  }
   toast(cfg.value.ctaMsg, 'info')
 }
 function onImport() {
@@ -301,8 +327,28 @@ function onExport() {
   }
   toast('Đang xuất ' + rows.value.length + ' dòng ra Excel…', 'success')
 }
-function onRow() {
+// ---------------- Side-panel CHI TIẾT bản ghi (thay stub toast) ----------------
+// Row là MẢNG cell nhưng gmLoaders gắn thêm _doctype/_name (withId) cho các row
+// ứng với 1 chứng từ thật. Click → mở DocDetailPanel; row không có id (vd tồn kho
+// tổng hợp) → giữ toast cũ làm fallback an toàn.
+const detailOpen = ref(false)
+const detailDoctype = ref('')
+const detailName = ref('')
+function onRow(row) {
+  const dt = row && row._doctype
+  const nm = row && row._name
+  if (dt && nm) {
+    detailDoctype.value = dt
+    detailName.value = nm
+    detailOpen.value = true
+    return
+  }
   toast('Chi tiết mở trang riêng / side-panel — cùng pattern toàn hệ thống', 'info')
+}
+function closeDetail() {
+  detailOpen.value = false
+  detailDoctype.value = ''
+  detailName.value = ''
 }
 </script>
 
@@ -676,7 +722,7 @@ function onRow() {
                     </td>
                   </tr>
                   <template v-else>
-                  <tr v-for="(row, ri) in rows" :key="ri" class="gm-row" style="cursor:pointer" @click="onRow">
+                  <tr v-for="(row, ri) in rows" :key="ri" class="gm-row" style="cursor:pointer" @click="onRow(row)">
                     <td
                       v-for="(c, ci) in row"
                       :key="ci"
@@ -726,6 +772,11 @@ function onRow() {
     <AssetTransferModal v-if="isAssets" />
     <AssetSellModal v-if="isAssets" />
 
+    <!-- Modal lập ngân sách / bảng lương / kỳ tính giá thành (mỗi modal chỉ render đúng module) -->
+    <BudgetFormModal v-if="isBudget" @saved="load" />
+    <SalarySheetModal v-if="isPayroll" @saved="load" />
+    <CostingPeriodModal v-if="isCosting" @saved="load" />
+
     <!-- Modal ghi giảm / thanh lý TSCĐ -->
     <div v-if="isAssets && assetState.scrapOpen" style="position:fixed;inset:0;z-index:130;background:rgba(16,24,40,.5);display:grid;place-items:center" @click.self="closeScrap">
       <div style="width:460px;max-width:calc(100vw - 40px);background:var(--surface);border:1px solid var(--border);border-radius:13px;box-shadow:var(--shadow-lg)">
@@ -746,6 +797,9 @@ function onRow() {
         </div>
       </div>
     </div>
+
+    <!-- Side-panel CHI TIẾT bản ghi (dùng chung mọi module) — chỉ đọc -->
+    <DocDetailPanel v-if="detailOpen" :doctype="detailDoctype" :name="detailName" @close="closeDetail" />
   </div>
 </template>
 

@@ -10,6 +10,7 @@ import BankAccountCards from './bank/BankAccountCards.vue'
 import BankTable from './bank/BankTable.vue'
 import BankReconcile from './bank/BankReconcile.vue'
 import BankVoucherModal from './bank/BankVoucherModal.vue'
+import BankVoucherDetailPanel from './bank/BankVoucherDetailPanel.vue'
 import { openBankVoucher } from './bank/bankVoucherStore.js'
 
 const router = useRouter()
@@ -43,6 +44,17 @@ const ST_MAP = {
 }
 
 const company = ref('')
+
+// ---------- side-panel chi tiết chứng từ tiền gửi (Payment Entry) — mở NGAY trong SPA ----------
+const detailOpen = ref(false)
+const detailName = ref('')
+function openDetail(name) {
+  detailName.value = name
+  detailOpen.value = true
+}
+function closeDetail() {
+  detailOpen.value = false
+}
 
 // ---------- số dư ngân hàng THẬT: api/dashboard.get_bank_balances ----------
 const balances = ref([]) // { account, account_name, account_number, balance }
@@ -200,8 +212,9 @@ function onRowClick(r) {
     toast('Kỳ đã khóa sổ — chỉ xem', 'locked')
     return
   }
-  // Mọi chứng từ tiền gửi (UNC/Báo có) là Payment Entry — mở bản ghi trên desk Frappe.
-  window.open('/app/payment-entry/' + encodeURIComponent(r.so), '_blank', 'noopener')
+  // Mọi chứng từ tiền gửi (UNC/Báo có/chuyển nội bộ) là Payment Entry — mở side-panel
+  // chi tiết NGAY trong SPA (không còn đá sang Frappe Desk /app/payment-entry).
+  openDetail(r.so)
 }
 // Báo có (thu tiền gửi) / UNC (chi tiền gửi): mở modal tạo Payment Entry ĐÚNG nghiệp vụ
 // (Nợ/Có 112 theo TK ngân hàng đang chọn) — thay cho lỗi cũ điều hướng nhầm sang form
@@ -324,6 +337,9 @@ function pickTk(k) {
 
     <!-- Modal tạo chứng từ tiền gửi (UNC / Báo có) = Payment Entry -->
     <BankVoucherModal @saved="refreshAll" />
+
+    <!-- Side-panel chi tiết chứng từ tiền gửi (Payment Entry) — thay điều hướng sang Frappe Desk -->
+    <BankVoucherDetailPanel :open="detailOpen" :name="detailName" @close="closeDetail" />
   </div>
 </template>
 

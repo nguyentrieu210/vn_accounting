@@ -39,7 +39,7 @@ export const GM_CONFIG = {
     tab: 'Tồn kho hiện thời',
     note: 'Giá xuất Bình quân tức thời · mẫu in 01-VT, 02-VT',
     cta: 'Nhập / Xuất kho',
-    ctaMsg: 'Màn hình Nhập / Xuất kho thuộc giai đoạn sau — tạm nhập chứng từ qua Nhập từ Excel hoặc Frappe Desk',
+    ctaMsg: 'Lập phiếu nhập / xuất / chuyển kho ngay trong app',
     foot: 'Tồn kho âm bị chặn theo thiết lập "Xuất kho vượt tồn" (mức: Chặn)',
     cols: [
       { label: 'Mã hàng', al: 'left', w: 110 },
@@ -57,7 +57,7 @@ export const GM_CONFIG = {
     tab: 'Danh sách CCDC',
     note: 'Phân bổ chi phí trả trước · TK 242',
     cta: 'Ghi tăng CCDC',
-    ctaMsg: 'Ghi tăng CCDC — form khai báo thuộc giai đoạn sau, tạm tạo qua Frappe Desk (Vietnam Tool and Supplies)',
+    ctaMsg: 'Ghi tăng công cụ dụng cụ (TK 242) — khai báo và phân bổ ngay trong app',
     foot: 'Bút toán phân bổ tự động sinh vào cuối tháng — Nợ 642 / Có 242',
     cols: [
       { label: 'Mã', al: 'left', w: 110 },
@@ -76,7 +76,7 @@ export const GM_CONFIG = {
     tab: 'Danh sách tài sản',
     note: 'Khấu hao đường thẳng · TK 214',
     cta: 'Ghi tăng tài sản',
-    ctaMsg: 'Ghi tăng TSCĐ — form khai báo thuộc giai đoạn sau, tạm tạo qua Frappe Desk (Asset)',
+    ctaMsg: 'Ghi tăng tài sản cố định (TK 211) — khai báo và tính khấu hao ngay trong app',
     foot: 'Khấu hao tự động sinh cuối tháng — Nợ 642/641 · Có 214 · có biên bản kiểm kê tài sản định kỳ',
     cols: [
       { label: 'Mã', al: 'left', w: 110 },
@@ -94,7 +94,7 @@ export const GM_CONFIG = {
     tab: 'Ngân sách',
     note: 'So sánh ngân sách — thực tế · cảnh báo khi vượt',
     cta: 'Lập ngân sách',
-    ctaMsg: 'Form lập ngân sách thuộc giai đoạn sau — tạm tạo qua Frappe Desk (Budget)',
+    ctaMsg: 'Lập ngân sách chi phí theo trung tâm chi phí / dự án — kiểm soát khi ghi sổ chứng từ chi',
     foot: 'Vượt ngân sách cảnh báo khi Cất chứng từ chi — cấu hình tại Thiết lập / Cảnh báo nghiệp vụ',
     cols: [
       { label: 'Mã ngân sách', al: 'left', w: 190 },
@@ -107,19 +107,37 @@ export const GM_CONFIG = {
     emptyText: 'Tạo Budget đầu tiên để kiểm soát chi tiêu theo khoản mục / trung tâm chi phí.'
   },
   payroll: {
-    inactive: true,
     tab: 'Bảng lương',
-    note: 'Lương — BHXH — thuế TNCN',
-    cta: 'Tính lương',
-    inactiveText:
-      'Phân hệ Tiền lương chưa kích hoạt — backend chưa có doctype bảng lương. Tính năng sẽ mở khi phân hệ được bổ sung ở giai đoạn sau.'
+    note: 'Lương — BHXH — thuế TNCN · TK 334/338/3335',
+    cta: 'Lập bảng lương',
+    ctaMsg: 'Lập bảng lương — nhập lương gross, phụ cấp, TNCN từng nhân viên rồi Cất & Ghi sổ',
+    foot: 'Ghi sổ sinh bút toán lương — Nợ 642 (lương + phụ cấp + BH DN) / Có 334 từng NV · Có 338 · khấu trừ Nợ 334 / Có 338, 3335',
+    cols: [
+      { label: 'Số CT', al: 'left', w: 130 },
+      { label: 'Kỳ lương', al: 'left', w: 110 },
+      { label: 'Số NV', al: 'right', w: 80 },
+      { label: 'Tổng gross', al: 'right', w: 130 },
+      { label: 'Thực lĩnh', al: 'right', w: 130 },
+      { label: 'Trạng thái', al: 'left', w: 130 }
+    ],
+    emptyTitle: 'Chưa có bảng lương',
+    emptyText: 'Lập bảng lương đầu tiên — chọn nhân viên, nhập lương gross, hệ thống tự tính bảo hiểm và sinh bút toán khi ghi sổ.'
   },
   costing: {
-    inactive: true,
     tab: 'Kỳ tính giá thành',
-    note: 'Đối tượng tập hợp chi phí: công trình lắp đặt',
+    note: 'Tập hợp chi phí TK 154 theo đối tượng THCP · nghiệm thu Nợ 632 / Có 154',
     cta: 'Tính giá thành',
-    inactiveText:
-      'Phân hệ Giá thành chưa kích hoạt — backend chưa có doctype kỳ tính giá thành. Tính năng sẽ mở khi phân hệ được bổ sung ở giai đoạn sau.'
+    ctaMsg: 'Kỳ tính giá thành — modal tập hợp chi phí theo đối tượng tập hợp chi phí',
+    foot: 'Gắn "Đối tượng tập hợp chi phí" trên chứng từ chi phí (Nợ TK 154) để hệ thống tập hợp đúng đối tượng',
+    cols: [
+      { label: 'Số CT', al: 'left', w: 130 },
+      { label: 'Kỳ', al: 'left', w: 200 },
+      { label: 'Số đối tượng', al: 'right', w: 100 },
+      { label: 'CP tập hợp', al: 'right', w: 140 },
+      { label: 'Đã nghiệm thu', al: 'right', w: 140 },
+      { label: 'Trạng thái', al: 'left', w: 130 }
+    ],
+    emptyTitle: 'Chưa có kỳ tính giá thành',
+    emptyText: 'Bấm "Tính giá thành" để tập hợp chi phí TK 154 theo đối tượng và nghiệm thu vào giá vốn (Nợ 632 / Có 154).'
   }
 }

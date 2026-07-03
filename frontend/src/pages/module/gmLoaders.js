@@ -9,6 +9,16 @@ import { cellT, cellN, cellB } from './gmData.js'
 const code = (t) => cellT(t, { cl: 'var(--primary)', fw: 600 })
 const mut = (t, mw) => cellT(t, { cl: 'var(--muted)', mw })
 
+// Gắn doctype + name (ẩn) lên MẢNG cell của 1 row để side-panel chi tiết mở đúng
+// bản ghi. Row vẫn là mảng cell (v-for / .map chỉ duyệt index số) nên field phụ
+// _doctype/_name không phá template GenericModuleScreen. Chỉ dùng cho row ứng với
+// 1 chứng từ thật (CCDC/TSCĐ/Ngân sách/lương/giá thành); row tồn kho tổng hợp KHÔNG gắn.
+function withId(cells, doctype, name) {
+  cells._doctype = doctype
+  cells._name = name
+  return cells
+}
+
 // Số lượng có thể lẻ — giữ tối đa 2 chữ số thập phân kiểu VN
 function fmtQty(n) {
   const v = Number(n) || 0
@@ -137,7 +147,7 @@ async function loadTools() {
     const remainingPeriods = total > 0 && periods > 0 ? Math.round((remaining / total) * periods) : 0
     const badge =
       d.docstatus === 0 ? ['gray', 'Nháp'] : TOOL_STATUS_BADGE[d.status] || ['gray', d.status || '—']
-    return [
+    return withId([
       code(d.name),
       cellT(d.tool_name || d.name, { fw: 500, mw: 280 }),
       mut(fmtDate(d.posting_date)),
@@ -146,7 +156,7 @@ async function loadTools() {
       cellN(remaining),
       cellN(periods ? remainingPeriods + '/' + periods : '—', { fw: 400, cl: 'var(--muted)' }),
       cellB(badge[0], badge[1])
-    ]
+    ], 'Vietnam Tool and Supplies', d.name)
   })
 
   const metrics = [
@@ -202,7 +212,7 @@ async function loadAssets() {
     const g = num(d.purchase_amount)
     const v = num(d.value_after_depreciation)
     const badge = ASSET_STATUS_BADGE[d.status] || ['gray', d.status || '—']
-    return [
+    return withId([
       code(d.name),
       cellT(d.asset_name || d.name, { fw: 500, mw: 300 }),
       mut(fmtDate(d.purchase_date)),
@@ -210,7 +220,7 @@ async function loadAssets() {
       cellN(g - v, { cl: 'var(--muted)', fw: 400 }),
       cellN(v),
       cellB(badge[0], badge[1])
-    ]
+    ], 'Asset', d.name)
   })
 
   const metrics = [
@@ -237,13 +247,19 @@ async function loadBudget() {
   const draft = c.draft
 
   const AGAINST_VI = { 'Cost Center': 'Trung tâm chi phí', Project: 'Dự án' }
-  const rows = (docs || []).map((d) => [
-    code(d.name),
-    mut(d.from_fiscal_year || '—', 130),
-    cellT(AGAINST_VI[d.budget_against] || d.budget_against || '—'),
-    mut(d.cost_center || d.project || '—', 260),
-    d.docstatus === 1 ? cellB('success', 'Đã duyệt') : cellB('gray', 'Nháp')
-  ])
+  const rows = (docs || []).map((d) =>
+    withId(
+      [
+        code(d.name),
+        mut(d.from_fiscal_year || '—', 130),
+        cellT(AGAINST_VI[d.budget_against] || d.budget_against || '—'),
+        mut(d.cost_center || d.project || '—', 260),
+        d.docstatus === 1 ? cellB('success', 'Đã duyệt') : cellB('gray', 'Nháp')
+      ],
+      'Budget',
+      d.name
+    )
+  )
 
   const metrics = [
     { label: 'Ngân sách đã lập', value: String(total), sub: 'tất cả năm tài chính', cl: 'var(--text)' },
@@ -253,9 +269,116 @@ async function loadBudget() {
   return { metrics, rows }
 }
 
+// ---------------- Tiền lương: Vietnam Salary Sheet ----------------
+const PAYROLL_STATUS_BADGE = {
+  0: ['gray', 'Nháp'],
+  1: ['success', 'Đã ghi sổ'],
+  2: ['danger', 'Đã hủy']
+}
+
+async function loadPayroll() {
+  // Bảng lương đọc qua endpoint whitelist server-side (api/payroll.py) — số NV
+  // là COUNT child table, không lấy được qua client get_list (v16).
+  const docs = await callMethod('vn_accounting.api.payroll.list_salary_sheets', {})
+  const list = Array.isArray(docs) ? docs : []
+  const now = new Date()
+  const thisMonth = list.filter(
+    (d) => d.docstatus === 1 && num(d.month) === now.getMonth() + 1 && num(d.year) === now.getFullYear()
+  )
+  const submitted = list.filter((d) => d.docstatus === 1)
+  const draft = list.filter((d) => d.docstatus === 0)
+
+  const rows = list.map((d) => {
+    const badge = PAYROLL_STATUS_BADGE[d.docstatus] || ['gray', d.status || '—']
+    return withId([
+      code(d.name),
+      cellT('Tháng ' + (num(d.month) || '—') + '/' + (num(d.year) || '—'), { fw: 500 }),
+      cellN(num(d.employee_count), { fw: 400, cl: 'var(--muted)' }),
+      cellN(num(d.total_gross)),
+      cellN(num(d.total_net), { fw: 600 }),
+      cellB(badge[0], badge[1])
+    ], 'Vietnam Salary Sheet', d.name)
+  })
+
+  const metrics = [
+    {
+      label: 'Bảng lương đã lập',
+      value: String(list.length),
+      sub: submitted.length + ' đã ghi sổ',
+      cl: 'var(--text)'
+    },
+    {
+      label: 'Chi lương tháng này',
+      value: fmt(sumBy(thisMonth, 'total_net')),
+      sub: 'thực lĩnh đã ghi sổ tháng ' + (now.getMonth() + 1) + '/' + now.getFullYear(),
+      cl: 'var(--primary)'
+    },
+    {
+      label: 'Chờ ghi sổ',
+      value: String(draft.length),
+      sub: 'bảng lương ở trạng thái Nháp',
+      cl: draft.length > 0 ? 'var(--warning)' : 'var(--text)'
+    }
+  ]
+  return { metrics, rows }
+}
+
+// ---------------- Giá thành: Vietnam Costing Period ----------------
+const COSTING_STATUS_BADGE = {
+  'Nháp': ['gray', 'Nháp'],
+  'Đã nghiệm thu': ['success', 'Đã nghiệm thu'],
+  'Đã hủy': ['danger', 'Đã hủy']
+}
+
+async function loadCosting() {
+  // Đọc qua endpoint whitelist (v16 chặn đọc doctype app qua get_list phía client)
+  const res = await callMethod('vn_accounting.api.costing.list_costing_periods', {})
+  const docs = (res && res.docs) || []
+
+  const rows = docs.map((d) => {
+    const badge =
+      d.docstatus === 0
+        ? ['gray', 'Nháp']
+        : COSTING_STATUS_BADGE[d.status] || ['gray', d.status || '—']
+    return withId([
+      code(d.name),
+      mut(fmtDate(d.from_date) + ' – ' + fmtDate(d.to_date), 230),
+      cellN(num(d.line_count), { fw: 400, cl: 'var(--muted)' }),
+      cellN(num(d.total_period_cost)),
+      cellN(num(d.total_acceptance), { fw: 600 }),
+      cellB(badge[0], badge[1])
+    ], 'Vietnam Costing Period', d.name)
+  })
+
+  const submitted = docs.filter((d) => d.docstatus === 1)
+  const metrics = [
+    {
+      label: 'Kỳ tính giá thành',
+      value: String(docs.length),
+      sub: submitted.length + ' kỳ đã nghiệm thu',
+      cl: 'var(--text)'
+    },
+    {
+      label: 'CP tập hợp (kỳ đã ghi sổ)',
+      value: fmt(sumBy(submitted, 'total_period_cost')),
+      sub: 'Nợ − Có TK 154 theo đối tượng',
+      cl: 'var(--text)'
+    },
+    {
+      label: 'Đã nghiệm thu vào giá vốn',
+      value: fmt(sumBy(submitted, 'total_acceptance')),
+      sub: 'Nợ 632 / Có 154 lũy kế',
+      cl: 'var(--primary)'
+    }
+  ]
+  return { metrics, rows }
+}
+
 export const GM_LOADERS = {
   inventory: loadInventory,
   tools: loadTools,
   assets: loadAssets,
-  budget: loadBudget
+  budget: loadBudget,
+  payroll: loadPayroll,
+  costing: loadCosting
 }

@@ -1,0 +1,112 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Salary Sheet Line",
+ "module": "VN Accounting",
+ "description": "Dòng lương 1 nhân viên — child table của Vietnam Salary Sheet. Bảo hiểm (BH DN / BH NV) và thực lĩnh do server tự tính lại khi Cất theo tỷ lệ trên bảng lương. DRAFT — cần kế toán trưởng xác nhận.",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "employee",
+  "employee_name",
+  "gross_amount",
+  "allowance_amount",
+  "insurance_base",
+  "insurance_company_amount",
+  "insurance_employee_amount",
+  "pit_amount",
+  "other_deduction",
+  "net_amount"
+ ],
+ "fields": [
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "label": "Nhân viên",
+   "options": "Employee",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "label": "Tên nhân viên",
+   "fetch_from": "employee.employee_name",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "gross_amount",
+   "fieldtype": "Currency",
+   "label": "Lương gross",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "allowance_amount",
+   "fieldtype": "Currency",
+   "label": "Phụ cấp",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "insurance_base",
+   "fieldtype": "Currency",
+   "label": "Lương đóng BH",
+   "description": "Bỏ trống / 0 sẽ tự lấy bằng Lương gross."
+  },
+  {
+   "fieldname": "insurance_company_amount",
+   "fieldtype": "Currency",
+   "label": "BH doanh nghiệp đóng",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "insurance_employee_amount",
+   "fieldtype": "Currency",
+   "label": "BH trừ lương NV",
+   "read_only": 1,
+   "no_copy": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "pit_amount",
+   "fieldtype": "Currency",
+   "label": "Thuế TNCN",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Nhập tay theo bảng tính thuế — mặc định 0."
+  },
+  {
+   "fieldname": "other_deduction",
+   "fieldtype": "Currency",
+   "label": "Khấu trừ khác",
+   "description": "Tạm ứng lương, bồi thường... — đối ứng Có 3388 khi ghi sổ."
+  },
+  {
+   "fieldname": "net_amount",
+   "fieldtype": "Currency",
+   "label": "Thực lĩnh",
+   "read_only": 1,
+   "no_copy": 1,
+   "in_list_view": 1,
+   "columns": 1,
+   "bold": 1
+  }
+ ],
+ "permissions": [],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

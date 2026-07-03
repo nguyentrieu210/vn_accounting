@@ -1,0 +1,78 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam VAT Investment Line",
+ "module": "VN Accounting",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "description": "Dòng bảng kê hóa đơn HHDV mua vào của dự án đầu tư — phụ lục của Tờ khai thuế GTGT dự án đầu tư 02/GTGT",
+ "field_order": [
+  "invoice_no",
+  "invoice_date",
+  "supplier_name",
+  "supplier_tax_id",
+  "taxable_value",
+  "vat_amount",
+  "note"
+ ],
+ "fields": [
+  {
+   "fieldname": "invoice_no",
+   "fieldtype": "Data",
+   "label": "Số hóa đơn",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "invoice_date",
+   "fieldtype": "Date",
+   "label": "Ngày hóa đơn",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "supplier_name",
+   "fieldtype": "Data",
+   "label": "Tên người bán",
+   "in_list_view": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "supplier_tax_id",
+   "fieldtype": "Data",
+   "label": "MST người bán",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "taxable_value",
+   "fieldtype": "Currency",
+   "label": "Giá trị HHDV mua vào chưa có thuế",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "vat_amount",
+   "fieldtype": "Currency",
+   "label": "Thuế GTGT đầu vào",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "note",
+   "fieldtype": "Small Text",
+   "label": "Ghi chú"
+  }
+ ],
+ "permissions": [],
+ "owner": "Administrator",
+ "creation": "2026-07-03 00:00:00.000000",
+ "modified": "2026-07-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "links": [],
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

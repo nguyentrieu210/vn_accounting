@@ -22,6 +22,7 @@ const routes = [
   { path: '/quy-trinh/:module', name: 'process-flow', component: () => import('./pages/ProcessFlowPage.vue') },
   { path: '/module/phan-tich-tai-chinh', name: 'analysis', component: () => import('./pages/AnalysisPage.vue') },
   { path: '/module/:name', name: 'module-placeholder', component: () => import('./pages/ModulePlaceholderPage.vue') },
+  { path: '/quan-tri', name: 'admin', component: () => import('./pages/AdminPage.vue') },
   { path: '/:pathMatch(.*)*', redirect: '/' }
 ]
 

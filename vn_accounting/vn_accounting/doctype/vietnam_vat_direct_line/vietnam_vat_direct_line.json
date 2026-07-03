@@ -1,0 +1,68 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam VAT Direct Line",
+ "module": "VN Accounting",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "description": "Dòng doanh thu theo nhóm ngành nghề — Tờ khai GTGT trực tiếp trên doanh thu 03/GTGT. Tỷ lệ % theo Điều 13 TT219/2013/TT-BTC",
+ "field_order": [
+  "business_group",
+  "revenue",
+  "tax_rate",
+  "tax_amount",
+  "note"
+ ],
+ "fields": [
+  {
+   "fieldname": "business_group",
+   "fieldtype": "Select",
+   "label": "Nhóm ngành nghề",
+   "options": "\nPhân phối, cung cấp hàng hóa (1%)\nDịch vụ, xây dựng không bao thầu nguyên vật liệu (5%)\nSản xuất, vận tải, dịch vụ có gắn với hàng hóa, xây dựng có bao thầu nguyên vật liệu (3%)\nHoạt động kinh doanh khác (2%)",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 4,
+   "description": "Tỷ lệ % tính thuế GTGT trên doanh thu theo nhóm ngành nghề (Điều 13 TT219/2013/TT-BTC)."
+  },
+  {
+   "fieldname": "revenue",
+   "fieldtype": "Currency",
+   "label": "Doanh thu HHDV chịu thuế trong kỳ",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "tax_rate",
+   "fieldtype": "Percent",
+   "label": "Tỷ lệ (%)",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Tự gán theo nhóm ngành nghề khi lưu."
+  },
+  {
+   "fieldname": "tax_amount",
+   "fieldtype": "Currency",
+   "label": "Thuế GTGT phải nộp",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Tự tính = doanh thu × tỷ lệ %."
+  },
+  {
+   "fieldname": "note",
+   "fieldtype": "Small Text",
+   "label": "Ghi chú"
+  }
+ ],
+ "permissions": [],
+ "owner": "Administrator",
+ "creation": "2026-07-03 00:00:00.000000",
+ "modified": "2026-07-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "links": [],
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

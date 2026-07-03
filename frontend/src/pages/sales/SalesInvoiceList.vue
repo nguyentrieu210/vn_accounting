@@ -14,9 +14,10 @@ const props = defineProps({
   page: { type: Number, default: 1 },
   pageSize: { type: Number, default: 20 },
   total: { type: Number, default: 0 },
-  duplicating: { type: String, default: '' }
+  duplicating: { type: String, default: '' },
+  posting: { type: String, default: '' } // name đang ghi sổ (khóa nút Ghi sổ)
 })
-const emit = defineEmits(['create', 'refresh', 'set-period', 'set-page', 'print', 'duplicate'])
+const emit = defineEmits(['create', 'refresh', 'set-period', 'set-page', 'print', 'duplicate', 'post', 'return'])
 
 const menuKy = ref(false)
 const periodLabel = computed(() => {
@@ -32,6 +33,8 @@ function pickPeriod(k) {
 
 function statusPill(inv) {
   if (inv.docstatus === 2) return { txt: 'ĐÃ HỦY', bg: 'var(--danger-soft)', cl: 'var(--danger)' }
+  // Phiếu trả hàng (credit note is_return=1, api/sales_chain.py) — phân biệt với hóa đơn thường
+  if (inv.docstatus === 1 && Number(inv.is_return) === 1) return { txt: 'TRẢ HÀNG', bg: 'var(--warning-soft)', cl: 'var(--warning)' }
   if (inv.docstatus === 1) return { txt: 'ĐÃ GHI SỔ', bg: 'var(--success-soft)', cl: 'var(--success)' }
   return { txt: 'NHÁP', bg: 'var(--gray-soft)', cl: 'var(--muted)' }
 }
@@ -121,6 +124,16 @@ function einvPill(inv) {
                 </td>
                 <td style="padding:8px 10px;border-bottom:1px solid var(--border)"><span :style="{ background: statusPill(inv).bg, color: statusPill(inv).cl }" style="display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:99px;font-size:10.5px;font-weight:700;letter-spacing:.05em"><span style="width:6px;height:6px;border-radius:99px;background:currentColor"></span>{{ statusPill(inv).txt }}</span></td>
                 <td style="padding:8px 14px 8px 10px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap">
+                  <!-- Ghi sổ hóa đơn NHÁP (VD: hóa đơn lập từ Đơn đặt hàng) -->
+                  <button v-if="inv.docstatus === 0" @click="$emit('post', inv.name)" :disabled="posting === inv.name" title="Ghi sổ chứng từ" class="bh-act" style="display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 9px;margin-right:6px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--primary);cursor:pointer;font-size:11.5px;font-weight:600;vertical-align:middle">
+                    <span v-if="posting === inv.name" class="bh-spin" style="width:11px;height:11px;border:2px solid var(--border2);border-top-color:var(--primary);border-radius:99px;display:inline-block"></span>
+                    <svg v-else viewBox="0 0 20 20" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"></path></svg>
+                    Ghi sổ
+                  </button>
+                  <!-- Trả lại hàng bán (chỉ hóa đơn ĐÃ GHI SỔ, không phải phiếu trả) -->
+                  <button v-if="inv.docstatus === 1 && Number(inv.is_return) !== 1" @click="$emit('return', inv.name)" title="Trả lại hàng bán" class="bh-act" style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;margin-right:6px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--muted);cursor:pointer;vertical-align:middle">
+                    <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4L3.5 8.5 8 13M3.5 8.5H13a3.5 3.5 0 013.5 3.5v0A3.5 3.5 0 0113 15.5H9"></path></svg>
+                  </button>
                   <button @click="$emit('print', inv.name)" title="In chứng từ" class="bh-act" style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--muted);cursor:pointer;vertical-align:middle"><svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7V3.5h8V7M6 14.5H4.5a1 1 0 01-1-1V9a1 1 0 011-1h11a1 1 0 011 1v4.5a1 1 0 01-1 1H14M6 12h8v4.5H6z"></path></svg></button>
                   <button @click="$emit('duplicate', inv.name)" :disabled="duplicating === inv.name" title="Nhân bản chứng từ" class="bh-act" style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;margin-left:6px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--muted);cursor:pointer;vertical-align:middle">
                     <span v-if="duplicating === inv.name" class="bh-spin" style="width:12px;height:12px;border:2px solid var(--border2);border-top-color:var(--primary);border-radius:99px;display:inline-block"></span>

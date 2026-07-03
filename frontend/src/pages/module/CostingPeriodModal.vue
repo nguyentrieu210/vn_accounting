@@ -4,7 +4,7 @@
 // (dở dang đầu kỳ / phát sinh trong kỳ / đề xuất nghiệm thu editable / TK giá vốn);
 // Cất (insert nháp — server tự collect lại) / Cất & Nghiệm thu (submit → JE Nợ 632 / Có 154).
 // Empty-state hướng dẫn gắn dimension đối tượng THCP khi 154 không phát sinh.
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { fmt } from '../../lib/format.js'
 import {
   gt,
@@ -12,14 +12,19 @@ import {
   previewCosts,
   saveCosting,
   reallocateOverhead,
+  allocateByCoefficient,
+  addCoeffProductRow,
   unitCost,
+  methodHint,
   MODE_COGS,
   MODE_FG,
   BASIS_DIRECT,
   BASIS_621,
   BASIS_622,
   BASIS_HESO,
-  BASIS_MANUAL
+  BASIS_MANUAL,
+  METHOD_COEFF,
+  COSTING_METHODS
 } from './costingStore.js'
 
 const emit = defineEmits(['saved'])
@@ -54,6 +59,32 @@ function onRatioInput(r) {
 function onHeSoInput() {
   reallocateOverhead()
 }
+
+// -------- Phương pháp tính giá thành --------
+const isCoeff = computed(() => gt.costingMethod === METHOD_COEFF)
+// Số cột của bảng (để colspan dòng phụ nhập kho 155 luôn khớp):
+// 6 cột cơ bản + 2 khi bật phân bổ CP chung + 3 khi phương pháp Hệ số, tỷ lệ
+const colCount = computed(() => 6 + (gt.applyOverhead ? 2 : 0) + (isCoeff.value ? 3 : 0))
+
+// Đổi phương pháp: đã tập hợp rồi → tập hợp lại (Đơn hàng/Công trình lọc lại đối tượng
+// server-side; Giản đơn/Hệ số trả về đủ). Chưa tập hợp → chỉ đổi nhãn/cột.
+function onMethodChange() {
+  if (gt.previewed) previewCosts()
+}
+
+// Thêm dòng thành phẩm (phương pháp Hệ số, tỷ lệ — dòng không có phát sinh 154)
+const newProductObject = ref('')
+const addableObjects = computed(() =>
+  gt.costObjects.filter((o) => !gt.rows.some((r) => r.cost_object === o.name))
+)
+function onAddProductRow() {
+  if (!newProductObject.value) return
+  addCoeffProductRow(newProductObject.value)
+  newProductObject.value = ''
+}
+
+// Sửa Hệ số SP / Sản lượng → chỉ tính lại khi bấm "Phân bổ theo hệ số" (nút riêng,
+// giống MISA); giá thành đơn vị hiển thị realtime qua unitCost(r).
 
 async function onSave(alsoSubmit) {
   const name = await saveCosting(alsoSubmit)
@@ -95,6 +126,15 @@ async function onSave(alsoSubmit) {
         </div>
 
         <template v-else>
+          <!-- Phương pháp tính giá thành (đầu form — nhân bản MISA 4 phương pháp) -->
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap">
+            <span style="font-size:11.5px;color:var(--muted);white-space:nowrap;font-weight:600">Phương pháp tính giá thành</span>
+            <select v-model="gt.costingMethod" @change="onMethodChange" :title="methodHint(gt.costingMethod)" style="height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:12.5px;font-family:inherit;outline:none;min-width:180px">
+              <option v-for="m in COSTING_METHODS" :key="m.value" :value="m.value" :title="m.hint">{{ m.value }}</option>
+            </select>
+            <span style="font-size:11px;color:var(--faint);line-height:1.5;flex:1;min-width:240px">{{ methodHint(gt.costingMethod) }}</span>
+          </div>
+
           <!-- Kỳ + TK 154 + nút tập hợp -->
           <div style="display:grid;grid-template-columns:140px 140px 140px 1fr auto;gap:12px;margin-bottom:14px;align-items:end">
             <label style="display:block">
@@ -168,6 +208,17 @@ async function onSave(alsoSubmit) {
               <span>Chi phí SX chung <b>TK 627</b> chưa gắn đối tượng trong kỳ: <b>{{ fmt(gt.totalOverhead) }}</b> — đang phân bổ về các đối tượng theo tiêu thức <b>{{ gt.overheadBasis }}</b>. Ghi sổ sinh JE <b>Nợ 154 / Có 627</b>.</span>
             </div>
 
+            <!-- Thanh thao tác phương pháp Hệ số, tỷ lệ: thêm dòng thành phẩm + phân bổ -->
+            <div v-if="isCoeff" style="display:flex;align-items:center;gap:8px;padding:8px 12px;margin-bottom:10px;border:1px solid var(--border2);border-radius:8px;background:var(--surface2);font-size:12px;flex-wrap:wrap">
+              <span style="color:var(--text)">Nhóm chi phí phân cho <b>dòng thành phẩm</b> theo <b>(SL × Hệ số SP)</b> — thêm dòng thành phẩm rồi nhập hệ số + sản lượng:</span>
+              <select v-model="newProductObject" style="height:28px;padding:0 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:11.5px;font-family:inherit;outline:none;min-width:200px">
+                <option value="">— chọn đối tượng thành phẩm —</option>
+                <option v-for="o in addableObjects" :key="o.name" :value="o.name">{{ o.name }} — {{ o.object_name }}{{ o.object_type ? ' (' + o.object_type + ')' : '' }}</option>
+              </select>
+              <button class="h-bd" @click="onAddProductRow" :disabled="!newProductObject" style="height:28px;padding:0 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:11.5px;font-weight:600;cursor:pointer">+ Thêm dòng thành phẩm</button>
+              <button class="h-prim" @click="allocateByCoefficient" style="height:28px;padding:0 12px;border:none;border-radius:6px;background:var(--primary);color:#fff;font-size:11.5px;font-weight:600;cursor:pointer" title="Tổng chi phí khả dụng toàn kỳ phân cho từng dòng thành phẩm theo (SL × hệ số quy đổi) / Σ(SL × hệ số)">Phân bổ theo hệ số</button>
+            </div>
+
             <div style="border:1px solid var(--border);border-radius:9px;overflow-x:auto">
               <table style="width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;min-width:1040px">
                 <thead>
@@ -179,7 +230,10 @@ async function onSave(alsoSubmit) {
                     <th v-if="gt.applyOverhead && gt.overheadBasis === BASIS_HESO" style="background:var(--surface2);padding:8px 6px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:78px">Hệ số</th>
                     <th v-if="gt.applyOverhead" style="background:var(--surface2);padding:8px 8px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:110px">CP chung phân bổ</th>
                     <th style="background:var(--surface2);padding:8px 8px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:120px">Dở dang mới</th>
+                    <th v-if="isCoeff" style="background:var(--surface2);padding:8px 6px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:70px" title="Hệ số quy đổi thành phẩm — dòng có hệ số > 0 và SL > 0 mới nhận phân bổ">Hệ số SP</th>
+                    <th v-if="isCoeff" style="background:var(--surface2);padding:8px 6px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:80px" title="Sản lượng hoàn thành trong kỳ của thành phẩm">Sản lượng</th>
                     <th style="background:var(--surface2);padding:8px 8px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:130px">Kết chuyển kỳ này</th>
+                    <th v-if="isCoeff" style="background:var(--surface2);padding:8px 6px;border-bottom:1px solid var(--border);text-align:right;font-size:11px;font-weight:600;color:var(--muted);width:100px" title="Giá thành đơn vị = giá trị kết chuyển / sản lượng">Giá thành ĐV</th>
                     <th style="background:var(--surface2);padding:8px 8px;border-bottom:1px solid var(--border);text-align:left;font-size:11px;font-weight:600;color:var(--muted);width:170px">Chế độ / TK - Kho</th>
                   </tr>
                 </thead>
@@ -201,9 +255,16 @@ async function onSave(alsoSubmit) {
                       </td>
                       <td v-if="gt.applyOverhead" style="padding:6px 8px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;color:var(--primary)">{{ fmt(r.overhead) }}</td>
                       <td style="padding:6px 8px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;font-weight:600">{{ fmt(wipNew(r)) }}</td>
-                      <td style="padding:6px 8px;border-bottom:1px solid var(--border);text-align:right">
-                        <input v-model.number="r.acceptance" type="number" min="0" step="any" style="width:110px;height:30px;padding:0 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;font-family:inherit;outline:none;text-align:right" :style="r.acceptance > wipNew(r) + 0.005 ? 'border-color:var(--danger)' : ''">
+                      <td v-if="isCoeff" style="padding:6px 6px;border-bottom:1px solid var(--border);text-align:right">
+                        <input v-model.number="r.sp_he_so" type="number" min="0" step="any" title="Hệ số quy đổi thành phẩm" style="width:56px;height:28px;padding:0 4px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;font-family:inherit;outline:none;text-align:right">
                       </td>
+                      <td v-if="isCoeff" style="padding:6px 6px;border-bottom:1px solid var(--border);text-align:right">
+                        <input v-model.number="r.so_luong" type="number" min="0" step="any" title="Sản lượng hoàn thành trong kỳ" style="width:66px;height:28px;padding:0 4px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;font-family:inherit;outline:none;text-align:right">
+                      </td>
+                      <td style="padding:6px 8px;border-bottom:1px solid var(--border);text-align:right">
+                        <input v-model.number="r.acceptance" type="number" min="0" step="any" style="width:110px;height:30px;padding:0 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;font-family:inherit;outline:none;text-align:right" :style="!isCoeff && r.acceptance > wipNew(r) + 0.005 ? 'border-color:var(--danger)' : ''">
+                      </td>
+                      <td v-if="isCoeff" style="padding:6px 6px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;font-weight:600;color:var(--primary)">{{ fmt(unitCost(r)) }}</td>
                       <td style="padding:6px 8px;border-bottom:1px solid var(--border)">
                         <select v-model="r.mode" style="width:100%;height:30px;padding:0 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;font-family:inherit;outline:none">
                           <option :value="MODE_COGS">Nghiệm thu 632</option>
@@ -217,7 +278,7 @@ async function onSave(alsoSubmit) {
                     </tr>
                     <!-- Dòng phụ nhập kho thành phẩm 155: Item + Kho + Số lượng + giá thành đơn vị -->
                     <tr v-if="r.mode === MODE_FG">
-                      <td :colspan="gt.applyOverhead ? 8 : 6" style="padding:0 10px 8px 10px;border-bottom:1px solid var(--border)">
+                      <td :colspan="colCount" style="padding:0 10px 8px 10px;border-bottom:1px solid var(--border)">
                         <div style="display:flex;flex-wrap:wrap;align-items:end;gap:8px;padding:8px 10px;background:var(--surface2);border-radius:7px">
                           <label style="display:block">
                             <span style="font-size:10.5px;color:var(--muted);display:block;margin-bottom:3px">Thành phẩm</span>
@@ -255,7 +316,10 @@ async function onSave(alsoSubmit) {
                     <td v-if="gt.applyOverhead"></td>
                     <td v-if="gt.applyOverhead" style="padding:8px 8px;text-align:right;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--primary)">{{ fmt(totalOverhead) }}</td>
                     <td style="padding:8px 8px;text-align:right;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums">{{ fmt(totalWipNew) }}</td>
+                    <td v-if="isCoeff"></td>
+                    <td v-if="isCoeff"></td>
                     <td style="padding:8px 8px;text-align:right;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--primary)">{{ fmt(totalAcceptance) }}</td>
+                    <td v-if="isCoeff"></td>
                     <td></td>
                   </tr>
                 </tfoot>

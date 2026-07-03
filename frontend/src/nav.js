@@ -18,7 +18,8 @@ export const NAV = [
   { key: 'reports', label: 'Báo cáo', path: '/bao-cao', mt: 8, d: 'M4.5 16.5v-6M9.5 16.5v-12M14.5 16.5v-8.5M2.5 18.2h15' },
   { key: 'analysis', label: 'Phân tích tài chính', path: '/module/phan-tich-tai-chinh', d: 'M3 15l4.5-4.5 3 3L17 7M13.2 7H17v3.8' },
   { key: 'categories', label: 'Danh mục', path: '/danh-muc', mt: 8, d: 'M2.5 5.2a1.5 1.5 0 011.5-1.5h4L10 6h6a1.5 1.5 0 011.5 1.5v7.3a1.5 1.5 0 01-1.5 1.5H4a1.5 1.5 0 01-1.5-1.5z' },
-  { key: 'opening', label: 'Số dư ban đầu', path: '/so-du-ban-dau', d: 'M10 3v14M5 5.5L2.4 10.7a2.9 2.9 0 005.2 0L5 5.5zM15 5.5l-2.6 5.2a2.9 2.9 0 005.2 0L15 5.5zM4 5.5h12M7 17h6' }
+  { key: 'opening', label: 'Số dư ban đầu', path: '/so-du-ban-dau', d: 'M10 3v14M5 5.5L2.4 10.7a2.9 2.9 0 005.2 0L5 5.5zM15 5.5l-2.6 5.2a2.9 2.9 0 005.2 0L15 5.5zM4 5.5h12M7 17h6' },
+  { key: 'admin', label: 'Quản trị hệ thống', path: '/quan-tri', mt: 8, d: 'M10 2.5l6.5 2.2v4.6c0 4-2.8 6.9-6.5 8.2-3.7-1.3-6.5-4.2-6.5-8.2V4.7zM7.5 10l1.8 1.8 3.4-3.6' }
 ]
 
 export function navByModuleSlug(slug) {

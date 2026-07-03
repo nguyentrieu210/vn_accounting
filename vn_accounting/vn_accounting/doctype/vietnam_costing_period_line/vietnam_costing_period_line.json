@@ -15,6 +15,7 @@
   "ty_le_phan_bo",
   "he_so_phan_bo",
   "cp_chung_phan_bo",
+  "sp_he_so",
   "acceptance_value",
   "che_do_ket_chuyen",
   "cogs_account",
@@ -83,6 +84,13 @@
    "read_only": 1,
    "columns": 2,
    "description": "Chi phí SX chung 627* phân bổ về đối tượng — hệ thống tính. Ghi sổ Nợ 154 / Có 627 (gắn dimension đối tượng)."
+  },
+  {
+   "fieldname": "sp_he_so",
+   "fieldtype": "Float",
+   "label": "Hệ số quy đổi SP",
+   "columns": 1,
+   "description": "Chỉ dùng khi phương pháp tính giá thành = Hệ số, tỷ lệ. Hệ số quy đổi của thành phẩm — tổng chi phí khả dụng toàn kỳ phân cho dòng theo (Số lượng nhập × hệ số) / Σ(SL × hệ số). KHÔNG dùng chung với Hệ số phân bổ (he_so_phan_bo — tiêu thức phân bổ CP chung 627 theo định mức, nghiệp vụ khác)."
   },
   {
    "fieldname": "acceptance_value",

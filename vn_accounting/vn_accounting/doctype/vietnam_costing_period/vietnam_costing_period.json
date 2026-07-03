@@ -15,6 +15,7 @@
  "field_order": [
   "section_break_main",
   "company",
+  "costing_method",
   "from_date",
   "to_date",
   "column_break_main",
@@ -50,6 +51,15 @@
    "reqd": 1,
    "in_standard_filter": 1,
    "remember_last_selected_value": 1
+  },
+  {
+   "fieldname": "costing_method",
+   "fieldtype": "Select",
+   "label": "Phương pháp tính giá thành",
+   "options": "Giản đơn\nHệ số, tỷ lệ\nĐơn hàng\nCông trình",
+   "default": "Giản đơn",
+   "in_standard_filter": 1,
+   "description": "Giản đơn: tập hợp mọi đối tượng THCP, kết chuyển trực tiếp. Hệ số, tỷ lệ: tổng chi phí kỳ của nhóm sản phẩm phân cho từng thành phẩm theo hệ số quy đổi × số lượng (cột Hệ số SP + SL trên dòng). Đơn hàng / Công trình: engine y hệt Giản đơn nhưng chỉ tập hợp đối tượng có Loại đối tượng tương ứng. Doc cũ không có trường này = Giản đơn."
   },
   {
    "fieldname": "from_date",

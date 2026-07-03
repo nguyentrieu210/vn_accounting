@@ -60,6 +60,89 @@ BASIS_HESO = "Định mức (hệ số)"
 #: Ánh xạ tiêu thức "621"/"622" → tiền tố TK tập hợp làm tiêu thức phân bổ.
 _BASIS_PREFIX = {BASIS_621: "621", BASIS_622: "622"}
 
+#: Phương pháp tính giá thành (khớp Select costing_method trên Vietnam Costing Period —
+#: nhân bản MISA AMIS; "Phân bước liên tục" + "Hợp đồng" để v2).
+METHOD_SIMPLE = "Giản đơn"
+METHOD_COEFF = "Hệ số, tỷ lệ"
+METHOD_ORDER = "Đơn hàng"
+METHOD_PROJECT = "Công trình"
+
+#: Phương pháp → loại đối tượng THCP (Vietnam Cost Object.object_type) được tập hợp.
+#: "Giản đơn" / "Hệ số, tỷ lệ" không lọc (mọi loại đối tượng); "Đơn hàng"/"Công trình"
+#: chỉ tập hợp đối tượng đúng loại — engine hạch toán GIỮ NGUYÊN, khác nhau ở filter.
+_METHOD_OBJECT_TYPES = {METHOD_ORDER: ("Đơn hàng",), METHOD_PROJECT: ("Công trình",)}
+
+
+def method_object_types(method):
+	"""Tuple object_type được phép theo phương pháp tính giá thành — None = không lọc."""
+	return _METHOD_OBJECT_TYPES.get((method or "").strip())
+
+
+def filter_objects_by_type(objects, object_types):
+	"""Lọc dict {cost_object: agg} theo Vietnam Cost Object.object_type.
+
+	Dùng cho phương pháp "Đơn hàng"/"Công trình": chỉ giữ đối tượng đúng loại,
+	đối tượng loại khác bỏ khỏi kỳ (thuộc kỳ tính giá thành theo phương pháp khác).
+	object_types rỗng/None → trả copy nguyên vẹn (Giản đơn / Hệ số, tỷ lệ).
+	"""
+	if not objects or not object_types:
+		return dict(objects or {})
+	rows = frappe.get_all(
+		"Vietnam Cost Object",
+		filters={"name": ("in", list(objects.keys()))},
+		fields=["name", "object_type"],
+	)
+	keep = {r["name"] for r in rows if (r["object_type"] or "").strip() in object_types}
+	return {c: objects[c] for c in objects if c in keep}
+
+
+def compute_coefficient_allocation(total_available, product_lines):
+	"""Phân bổ giá thành theo HỆ SỐ QUY ĐỔI (phương pháp "Hệ số, tỷ lệ" — MISA AMIS).
+
+	Tổng chi phí kỳ của NHÓM sản phẩm (total_available = Σ dở dang + tập hợp + CP chung
+	của mọi dòng trong kỳ) phân cho TỪNG THÀNH PHẨM theo sản lượng quy đổi:
+	phần dòng i = total × (qty_i × hệ số_i) / Σ(qty × hệ số); giá thành đơn vị = phần / qty.
+
+	Args:
+		total_available: tổng chi phí khả dụng toàn kỳ (chỉ phân phần dương).
+		product_lines: [{"key": <định danh dòng>, "qty": <số lượng>, "he_so": <hệ số quy đổi>}]
+			— chỉ dòng qty > 0 VÀ he_so > 0 mới nhận phân bổ (dòng thành phẩm).
+
+	Trả {key: {"amount", "unit_cost", "weight"}}. Tổng amount khớp total_available
+	(chênh lệch làm tròn dồn vào dòng cuối — cùng khuôn compute_overhead_allocation).
+	"""
+	result = {}
+	total = max(flt(total_available), 0.0)
+	lines = [
+		l for l in (product_lines or []) if flt(l.get("qty")) > 0 and flt(l.get("he_so")) > 0
+	]
+	if not lines or total < 0.005:
+		return result
+	weights = {}
+	for l in lines:
+		weights[l["key"]] = flt(l.get("qty")) * flt(l.get("he_so"))
+	weight_sum = sum(weights.values())
+	if weight_sum <= 0:
+		return result
+	allocated = 0.0
+	last_key = None
+	for l in lines:
+		key = l["key"]
+		amount = flt(total * weights[key] / weight_sum, 2)
+		result[key] = {
+			"amount": amount,
+			"unit_cost": flt(amount / flt(l.get("qty"))),
+			"weight": flt(weights[key]),
+		}
+		allocated += amount
+		last_key = key
+		last_qty = flt(l.get("qty"))
+	# Dồn chênh lệch làm tròn vào dòng cuối để tổng khớp tuyệt đối (JE cân đối)
+	if last_key is not None:
+		result[last_key]["amount"] = flt(result[last_key]["amount"] + (total - allocated), 2)
+		result[last_key]["unit_cost"] = flt(result[last_key]["amount"] / last_qty)
+	return result
+
 
 def has_cost_object_dimension():
 	"""Custom field dimension đối tượng THCP đã tồn tại trên GL Entry + dòng JE chưa.
@@ -453,8 +536,12 @@ def list_costing_periods(company=None, limit=50):
 
 
 @frappe.whitelist()
-def preview_costs(company, from_date, to_date, apply_overhead=0, overhead_basis=None):
+def preview_costs(company, from_date, to_date, apply_overhead=0, overhead_basis=None, costing_method=None):
 	"""Bảng tập hợp chi phí 154 theo đối tượng THCP trong kỳ — nút "Tập hợp chi phí".
+
+	costing_method (tùy chọn — backward-compat: bỏ trống = "Giản đơn", không lọc):
+	"Đơn hàng"/"Công trình" chỉ trả đối tượng đúng object_type; "Hệ số, tỷ lệ" không
+	lọc — FE tự nhập hệ số SP + SL rồi phân bổ (server tính lại khi Cất).
 
 	Returns:
 		{
@@ -490,6 +577,11 @@ def preview_costs(company, from_date, to_date, apply_overhead=0, overhead_basis=
 		for c in objects
 		if abs(flt(objects[c]["opening"])) >= 0.005 or abs(flt(objects[c]["period"])) >= 0.005
 	}
+	# Lọc đối tượng theo phương pháp tính giá thành ("Đơn hàng"/"Công trình" chỉ giữ
+	# đúng loại — Giản đơn / Hệ số, tỷ lệ / bỏ trống không lọc, engine y hệt).
+	object_types = method_object_types(costing_method)
+	if object_types:
+		active = filter_objects_by_type(active, object_types)
 	# Luôn tính total_overhead để FE hiển thị "CP chung khả dụng"; chỉ PHÂN BỔ vào
 	# đề xuất kết chuyển khi người dùng BẬT apply_overhead (mặc định tắt). Tiêu thức
 	# theo overhead_basis (mặc định = tỷ lệ CP trực tiếp). "Nhập tay (%)" ở preview

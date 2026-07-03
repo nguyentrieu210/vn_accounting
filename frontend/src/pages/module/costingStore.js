@@ -23,6 +23,8 @@ export const gt = reactive({
   defaultCogsAccount: '',
   defaultWarehouse: '',
   hasDimension: true, // dimension đối tượng THCP đã cài trên GL chưa
+  // Phương pháp tính giá thành (costing_method — Giản đơn / Hệ số, tỷ lệ / Đơn hàng / Công trình)
+  costingMethod: 'Giản đơn',
   // Kỳ tính giá thành
   fromDate: '',
   toDate: '',
@@ -52,6 +54,36 @@ export const BASIS_621 = 'Nguyên vật liệu trực tiếp (621)'
 export const BASIS_622 = 'Nhân công trực tiếp (622)'
 export const BASIS_HESO = 'Định mức (hệ số)'
 export const BASIS_MANUAL = 'Nhập tay (%)'
+
+// Phương pháp tính giá thành (khớp Select costing_method — nhân bản MISA AMIS;
+// Phân bước liên tục + Hợp đồng để v2)
+export const METHOD_SIMPLE = 'Giản đơn'
+export const METHOD_COEFF = 'Hệ số, tỷ lệ'
+export const METHOD_ORDER = 'Đơn hàng'
+export const METHOD_PROJECT = 'Công trình'
+// Danh sách + tooltip giải thích từng phương pháp (hiện trên select của modal)
+export const COSTING_METHODS = [
+  {
+    value: METHOD_SIMPLE,
+    hint: 'Tập hợp chi phí 154 theo MỌI đối tượng THCP, kết chuyển trực tiếp từng đối tượng (dịch vụ / sản xuất giản đơn).'
+  },
+  {
+    value: METHOD_COEFF,
+    hint: 'Tổng chi phí kỳ của NHÓM sản phẩm phân cho từng thành phẩm theo hệ số quy đổi × số lượng — nhập cột Hệ số SP + SL rồi bấm "Phân bổ theo hệ số".'
+  },
+  {
+    value: METHOD_ORDER,
+    hint: 'Chỉ tập hợp đối tượng THCP có Loại = Đơn hàng — giá thành theo từng đơn đặt hàng, hạch toán y hệt Giản đơn.'
+  },
+  {
+    value: METHOD_PROJECT,
+    hint: 'Chỉ tập hợp đối tượng THCP có Loại = Công trình — giá thành công trình/hạng mục, hạch toán y hệt Giản đơn.'
+  }
+]
+export function methodHint(method) {
+  const m = COSTING_METHODS.find((x) => x.value === method)
+  return (m && m.hint) || ''
+}
 
 // ---------------- Danh mục dựng form (get_costing_defaults) ----------------
 async function loadDefaults() {
@@ -107,6 +139,7 @@ export async function openCosting() {
   gt.rows = []
   gt.totalOverhead = 0
   gt.overheadBasis = BASIS_DIRECT
+  gt.costingMethod = METHOD_SIMPLE
   gt.unassignedPeriod = 0
   gt.defError = ''
   await loadDefaults()
@@ -133,7 +166,9 @@ export async function previewCosts() {
       from_date: gt.fromDate,
       to_date: gt.toDate,
       apply_overhead: gt.applyOverhead ? 1 : 0,
-      overhead_basis: gt.overheadBasis || BASIS_DIRECT
+      overhead_basis: gt.overheadBasis || BASIS_DIRECT,
+      // Đơn hàng / Công trình: server chỉ trả đối tượng đúng loại; Giản đơn / Hệ số không lọc
+      costing_method: gt.costingMethod || METHOD_SIMPLE
     })
     gt.hasDimension = !res || res.has_dimension !== false
     gt.unassignedPeriod = Number(res && res.unassigned_period) || 0
@@ -151,7 +186,8 @@ export async function previewCosts() {
       cogs_account: gt.defaultCogsAccount,
       fg_item: '',
       fg_warehouse: gt.defaultWarehouse,
-      so_luong: 0
+      so_luong: 0,
+      sp_he_so: 0 // hệ số quy đổi SP (chỉ dùng khi phương pháp Hệ số, tỷ lệ)
     }))
     gt.previewed = true
     if (gt.rows.length) {
@@ -223,6 +259,73 @@ export function unitCost(r) {
   return (Number(r.acceptance) || 0) / qty
 }
 
+// ---------------- Phương pháp "Hệ số, tỷ lệ": phân bổ theo hệ số quy đổi ----------------
+// Pool = Σ phần dương (dở dang + tập hợp + CP chung) của MỌI dòng (thường 1 đối tượng
+// NHÓM chứa tổng chi phí kỳ); dòng THÀNH PHẨM (hệ số SP > 0 và SL > 0) nhận phân bổ
+// theo (SL × hệ số)/Σ(SL × hệ số); dòng nhóm kết chuyển = 0 (chi phí đi qua dòng SP).
+// Server tính lại y hệt khi Cất (compute_coefficient_allocation) — đây chỉ là xem trước.
+export function allocateByCoefficient() {
+  const rows = gt.rows
+  if (!rows.length) return false
+  const pool = rows.reduce(
+    (t, r) =>
+      t + Math.max((Number(r.opening) || 0) + (Number(r.period) || 0) + (Number(r.overhead) || 0), 0),
+    0
+  )
+  const weights = rows.map((r) => {
+    const qty = Number(r.so_luong) || 0
+    const heSo = Number(r.sp_he_so) || 0
+    return qty > 0 && heSo > 0 ? qty * heSo : 0
+  })
+  const weightSum = weights.reduce((t, v) => t + v, 0)
+  if (weightSum <= 0) {
+    toast('Nhập Hệ số SP và Số lượng (> 0) trên các dòng thành phẩm trước khi phân bổ', 'warning')
+    return false
+  }
+  let allocated = 0
+  let lastIdx = -1
+  rows.forEach((r, i) => {
+    let amount = 0
+    if (weights[i] > 0) {
+      amount = Math.round((pool * weights[i]) / weightSum)
+      lastIdx = i
+    }
+    allocated += amount
+    r.acceptance = amount
+  })
+  // Dồn chênh lệch làm tròn vào dòng cuối có phân bổ để tổng khớp pool
+  if (lastIdx >= 0) rows[lastIdx].acceptance += Math.round(pool - allocated)
+  toast('Đã phân bổ ' + Math.round(pool).toLocaleString('vi-VN') + ' theo hệ số quy đổi', 'success')
+  return true
+}
+
+// Thêm dòng THÀNH PHẨM (không có phát sinh 154 — chỉ nhận phân bổ theo hệ số).
+// Chỉ dùng khi phương pháp = Hệ số, tỷ lệ; costObject phải chưa có trong bảng.
+export function addCoeffProductRow(costObject) {
+  if (!costObject) return
+  if (gt.rows.some((r) => r.cost_object === costObject)) {
+    toast('Đối tượng ' + costObject + ' đã có trong bảng', 'warning')
+    return
+  }
+  const obj = gt.costObjects.find((o) => o.name === costObject)
+  gt.rows.push({
+    cost_object: costObject,
+    cost_object_name: (obj && obj.object_name) || costObject,
+    opening: 0,
+    period: 0,
+    overhead: 0,
+    ratio: 0,
+    he_so: 0,
+    acceptance: 0,
+    mode: MODE_COGS,
+    cogs_account: gt.defaultCogsAccount,
+    fg_item: '',
+    fg_warehouse: gt.defaultWarehouse,
+    so_luong: 0,
+    sp_he_so: 1
+  })
+}
+
 // ---------------- Dựng doc Vietnam Costing Period ----------------
 function buildDoc() {
   if (!(gt.fromDate && gt.toDate && gt.postingDate)) {
@@ -233,6 +336,22 @@ function buildDoc() {
     toast('Bấm "Tập hợp chi phí" để đổ số liệu theo đối tượng trước khi cất', 'warning')
     return null
   }
+  const isCoeff = gt.costingMethod === METHOD_COEFF
+  // Phương pháp Hệ số, tỷ lệ kiểm ở CẤP NHÓM (dòng SP available = 0 nhưng vẫn nhận
+  // phân bổ) — server _validate_acceptance kiểm y hệt khi Cất.
+  if (isCoeff) {
+    const totalAvail = gt.rows.reduce(
+      (t, r) =>
+        t +
+        Math.max((Number(r.opening) || 0) + (Number(r.period) || 0) + (Number(r.overhead) || 0), 0),
+      0
+    )
+    const totalAcc = gt.rows.reduce((t, r) => t + (Number(r.acceptance) || 0), 0)
+    if (totalAcc > totalAvail + 0.005) {
+      toast('Tổng kết chuyển vượt quá tổng chi phí khả dụng toàn kỳ (nhóm sản phẩm)', 'warning')
+      return null
+    }
+  }
   for (const r of gt.rows) {
     const acceptance = Number(r.acceptance) || 0
     if (acceptance < 0) {
@@ -241,7 +360,7 @@ function buildDoc() {
     }
     const available =
       (Number(r.opening) || 0) + (Number(r.period) || 0) + (Number(r.overhead) || 0)
-    if (acceptance > available + 0.005) {
+    if (!isCoeff && acceptance > available + 0.005) {
       toast(
         'Kết chuyển của ' + r.cost_object + ' vượt quá dở dang + tập hợp + CP chung phân bổ',
         'warning'
@@ -270,6 +389,7 @@ function buildDoc() {
     from_date: gt.fromDate,
     to_date: gt.toDate,
     posting_date: gt.postingDate,
+    costing_method: gt.costingMethod || METHOD_SIMPLE,
     apply_overhead: gt.applyOverhead ? 1 : 0,
     overhead_basis: gt.overheadBasis || BASIS_DIRECT,
     lines: gt.rows.map((r) => {
@@ -278,6 +398,7 @@ function buildDoc() {
         cost_object: r.cost_object,
         ty_le_phan_bo: Number(r.ratio) || 0,
         he_so_phan_bo: Number(r.he_so) || 0,
+        sp_he_so: Number(r.sp_he_so) || 0,
         acceptance_value: Number(r.acceptance) || 0,
         che_do_ket_chuyen: r.mode || MODE_COGS
       }
@@ -287,6 +408,8 @@ function buildDoc() {
         line.so_luong_nhap = Number(r.so_luong) || 0
       } else {
         line.cogs_account = r.cogs_account || gt.defaultCogsAccount
+        // Hệ số, tỷ lệ: SL nhập cũng là SẢN LƯỢNG tính giá thành đơn vị cho dòng 632
+        if (isCoeff) line.so_luong_nhap = Number(r.so_luong) || 0
       }
       return line
     })

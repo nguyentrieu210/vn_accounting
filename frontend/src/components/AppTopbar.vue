@@ -216,7 +216,7 @@ const userInitials = computed(() => {
 const avatarMenu = [
   { label: 'Thiết lập cá nhân', cl: 'var(--text)', act: () => { closeMenus(); router.push('/thiet-lap') } },
   { label: 'Phân quyền người dùng', cl: 'var(--text)', act: () => { closeMenus(); router.push('/phan-quyen') } },
-  { label: 'Nhật ký truy cập', cl: 'var(--text)', act: () => { closeMenus(); toast('Nhật ký truy cập — giai đoạn sau', 'info') } },
+  { label: 'Nhật ký truy cập', cl: 'var(--text)', act: () => { closeMenus(); router.push('/quan-tri?tab=log') } },
   { label: 'Đăng xuất', cl: 'var(--danger)', act: logout }
 ]
 async function logout() {

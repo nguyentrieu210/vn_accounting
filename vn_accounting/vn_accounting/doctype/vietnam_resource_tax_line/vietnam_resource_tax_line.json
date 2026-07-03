@@ -1,0 +1,83 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Resource Tax Line",
+ "module": "VN Accounting",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "description": "Dòng loại tài nguyên khai thác — phụ lục của Tờ khai thuế tài nguyên 01/TAIN",
+ "field_order": [
+  "resource_name",
+  "uom",
+  "quantity",
+  "unit_price",
+  "tax_rate",
+  "tax_amount",
+  "note"
+ ],
+ "fields": [
+  {
+   "fieldname": "resource_name",
+   "fieldtype": "Data",
+   "label": "Tên loại tài nguyên",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "uom",
+   "fieldtype": "Data",
+   "label": "Đơn vị tính",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "quantity",
+   "fieldtype": "Float",
+   "label": "Sản lượng tài nguyên tính thuế",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "unit_price",
+   "fieldtype": "Currency",
+   "label": "Giá tính thuế đơn vị tài nguyên",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Không thấp hơn giá tính thuế do UBND cấp tỉnh quy định."
+  },
+  {
+   "fieldname": "tax_rate",
+   "fieldtype": "Percent",
+   "label": "Thuế suất (%)",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Theo Biểu khung thuế suất thuế tài nguyên (Nghị quyết UBTVQH)."
+  },
+  {
+   "fieldname": "tax_amount",
+   "fieldtype": "Currency",
+   "label": "Thuế tài nguyên phát sinh",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Tự tính = sản lượng × giá tính thuế đơn vị × thuế suất."
+  },
+  {
+   "fieldname": "note",
+   "fieldtype": "Small Text",
+   "label": "Ghi chú"
+  }
+ ],
+ "permissions": [],
+ "owner": "Administrator",
+ "creation": "2026-07-03 00:00:00.000000",
+ "modified": "2026-07-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "links": [],
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

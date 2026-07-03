@@ -1,0 +1,101 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Excise Tax Line",
+ "module": "VN Accounting",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "description": "Dòng hàng hóa, dịch vụ chịu thuế TTĐB — phụ lục của Tờ khai thuế tiêu thụ đặc biệt 01/TTĐB",
+ "field_order": [
+  "item_name",
+  "uom",
+  "quantity",
+  "unit_price_excl_vat",
+  "revenue_excl_vat",
+  "excise_rate",
+  "taxable_value",
+  "excise_amount",
+  "note"
+ ],
+ "fields": [
+  {
+   "fieldname": "item_name",
+   "fieldtype": "Data",
+   "label": "Tên hàng hóa, dịch vụ chịu TTĐB",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "uom",
+   "fieldtype": "Data",
+   "label": "Đơn vị tính",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "quantity",
+   "fieldtype": "Float",
+   "label": "Sản lượng tiêu thụ",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "unit_price_excl_vat",
+   "fieldtype": "Currency",
+   "label": "Đơn giá bán chưa có thuế GTGT",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Giá bán chưa có thuế GTGT (đã bao gồm thuế TTĐB). Có sản lượng + đơn giá thì doanh thu tự tính = sản lượng × đơn giá."
+  },
+  {
+   "fieldname": "revenue_excl_vat",
+   "fieldtype": "Currency",
+   "label": "Doanh thu bán chưa có thuế GTGT",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Tự tính = sản lượng × đơn giá khi cả 2 có số; ngược lại nhập tay tổng doanh thu chưa VAT."
+  },
+  {
+   "fieldname": "excise_rate",
+   "fieldtype": "Percent",
+   "label": "Thuế suất TTĐB (%)",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "taxable_value",
+   "fieldtype": "Currency",
+   "label": "Giá tính thuế TTĐB",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Tự tính = doanh thu chưa VAT / (1 + thuế suất TTĐB) — giá tính thuế là giá CHƯA có thuế TTĐB."
+  },
+  {
+   "fieldname": "excise_amount",
+   "fieldtype": "Currency",
+   "label": "Tiền thuế TTĐB",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Tự tính = giá tính thuế TTĐB × thuế suất TTĐB."
+  },
+  {
+   "fieldname": "note",
+   "fieldtype": "Small Text",
+   "label": "Ghi chú"
+  }
+ ],
+ "permissions": [],
+ "owner": "Administrator",
+ "creation": "2026-07-03 00:00:00.000000",
+ "modified": "2026-07-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "links": [],
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

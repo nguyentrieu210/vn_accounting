@@ -23,6 +23,15 @@ def ensure_customizations():
 	create_all_custom_fields()
 	create_accounting_dimensions()
 
+	# Bộ role MISA mở rộng cho màn Quản trị hệ thống (setup/roles_misa.py) —
+	# idempotent; import guarded, app cài được từng phần.
+	try:
+		from vn_accounting.setup.roles_misa import create_misa_roles
+	except ImportError:
+		pass
+	else:
+		create_misa_roles()
+
 	# Naming series PT-/PC-/UNC- theo BA 02 (module cash_bank) — import guarded,
 	# app cài được từng phần.
 	try:

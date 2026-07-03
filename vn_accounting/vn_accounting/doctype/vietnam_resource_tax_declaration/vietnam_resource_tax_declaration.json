@@ -1,0 +1,277 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Resource Tax Declaration",
+ "module": "VN Accounting",
+ "custom": 0,
+ "istable": 0,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "is_submittable": 1,
+ "autoname": "TKTAIN-.YYYY.-.#####",
+ "track_changes": 1,
+ "search_fields": "company,fiscal_year_number,period_number,status",
+ "description": "Tờ khai thuế tài nguyên mẫu 01/TAIN (Thông tư 80/2021/TT-BTC) — hồ sơ kê khai nhập liệu, KHÔNG sinh bút toán. Thuế phát sinh mỗi dòng = sản lượng × giá tính thuế đơn vị × thuế suất. DRAFT — cần kế toán trưởng xác nhận",
+ "field_order": [
+  "section_basic",
+  "company",
+  "status",
+  "column_break_basic1",
+  "period_type",
+  "fiscal_year_number",
+  "period_number",
+  "column_break_basic2",
+  "from_date",
+  "to_date",
+  "section_taxpayer",
+  "taxpayer_name",
+  "tax_id",
+  "column_break_taxpayer",
+  "is_first_time",
+  "amendment_no",
+  "section_lines",
+  "lines",
+  "section_totals",
+  "total_resource_tax",
+  "column_break_totals",
+  "resource_tax_exemption",
+  "resource_tax_payable",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_basic",
+   "fieldtype": "Section Break",
+   "label": "Thông tin tờ khai"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Công ty",
+   "options": "Company",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Trạng thái",
+   "options": "Nháp\nĐã nộp",
+   "default": "Nháp",
+   "read_only": 1,
+   "no_copy": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "column_break_basic1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "period_type",
+   "fieldtype": "Select",
+   "label": "Kỳ tính thuế theo",
+   "options": "Tháng\nQuý",
+   "default": "Tháng",
+   "reqd": 1
+  },
+  {
+   "fieldname": "fiscal_year_number",
+   "fieldtype": "Int",
+   "label": "Năm",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "period_number",
+   "fieldtype": "Int",
+   "label": "Kỳ",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "Theo Tháng: nhập 1-12. Theo Quý: nhập 1-4."
+  },
+  {
+   "fieldname": "column_break_basic2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "from_date",
+   "fieldtype": "Date",
+   "label": "Từ ngày",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Tự tính từ kỳ tính thuế khi lưu."
+  },
+  {
+   "fieldname": "to_date",
+   "fieldtype": "Date",
+   "label": "Đến ngày",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "section_taxpayer",
+   "fieldtype": "Section Break",
+   "label": "Người nộp thuế"
+  },
+  {
+   "fieldname": "taxpayer_name",
+   "fieldtype": "Data",
+   "label": "[04] Tên người nộp thuế",
+   "fetch_from": "company.company_name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "tax_id",
+   "fieldtype": "Data",
+   "label": "[05] Mã số thuế",
+   "fetch_from": "company.tax_id",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_taxpayer",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "is_first_time",
+   "fieldtype": "Check",
+   "label": "[02] Lần đầu",
+   "default": "1"
+  },
+  {
+   "fieldname": "amendment_no",
+   "fieldtype": "Int",
+   "label": "[03] Bổ sung lần thứ",
+   "depends_on": "eval:!doc.is_first_time"
+  },
+  {
+   "fieldname": "section_lines",
+   "fieldtype": "Section Break",
+   "label": "Tài nguyên khai thác trong kỳ"
+  },
+  {
+   "fieldname": "lines",
+   "fieldtype": "Table",
+   "label": "Bảng kê loại tài nguyên tính thuế",
+   "options": "Vietnam Resource Tax Line",
+   "description": "Nhập liệu từng loại tài nguyên: thuế phát sinh tự tính khi lưu."
+  },
+  {
+   "fieldname": "section_totals",
+   "fieldtype": "Section Break",
+   "label": "Tổng hợp nghĩa vụ thuế tài nguyên"
+  },
+  {
+   "fieldname": "total_resource_tax",
+   "fieldtype": "Currency",
+   "label": "Tổng thuế tài nguyên phát sinh trong kỳ",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_totals",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "resource_tax_exemption",
+   "fieldtype": "Currency",
+   "label": "Thuế tài nguyên được miễn, giảm (nhập tay)",
+   "options": "Company:company:default_currency",
+   "description": "Nhập tay theo quyết định miễn giảm của cơ quan thuế, không vượt quá thuế phát sinh. DRAFT — cần kế toán trưởng xác nhận"
+  },
+  {
+   "fieldname": "resource_tax_payable",
+   "fieldtype": "Currency",
+   "label": "Thuế tài nguyên phải nộp trong kỳ (= phát sinh − miễn giảm)",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Sửa đổi từ tờ khai",
+   "options": "Vietnam Resource Tax Declaration",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam Chief Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam General Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1
+  },
+  {
+   "role": "Vietnam Tax Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1
+  },
+  {
+   "role": "Vietnam Purchase Accountant",
+   "read": 1,
+   "print": 1,
+   "report": 1
+  },
+  {
+   "role": "Vietnam Sales Accountant",
+   "read": 1,
+   "print": 1,
+   "report": 1
+  }
+ ],
+ "owner": "Administrator",
+ "creation": "2026-07-03 00:00:00.000000",
+ "modified": "2026-07-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "links": [],
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

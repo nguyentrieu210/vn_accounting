@@ -39,12 +39,17 @@ from vn_accounting.api.costing import (
 	BASIS_HESO,
 	BASIS_MANUAL,
 	COST_OBJECT_FIELD,
+	METHOD_COEFF,
+	METHOD_SIMPLE,
 	allocate_overhead,
 	collect_costs_by_object,
 	collect_overhead,
+	compute_coefficient_allocation,
+	filter_objects_by_type,
 	get_default_cogs_account,
 	get_default_wip_account,
 	has_cost_object_dimension,
+	method_object_types,
 )
 
 TOLERANCE = 0.005
@@ -69,6 +74,10 @@ class VietnamCostingPeriod(Document):
 			# Cất nháp → luôn đổ lại số tập hợp + CP chung từ sổ cái (chống số liệu
 			# cũ khi người dùng sửa kỳ hoặc có chứng từ chi phí mới sau khi preview)
 			self._refresh_costs_from_gl()
+			# Phương pháp "Hệ số, tỷ lệ": engine phân bổ tổng chi phí khả dụng toàn kỳ
+			# cho từng dòng thành phẩm theo (SL × hệ số quy đổi) — sau khi đã refresh số
+			# tập hợp. Các phương pháp khác (kể cả doc cũ không có costing_method) bỏ qua.
+			self._apply_coefficient_allocation()
 		self._compute_totals()
 		self._validate_acceptance()
 		self._validate_fg_lines()
@@ -90,6 +99,10 @@ class VietnamCostingPeriod(Document):
 				),
 				title=_("Thiếu Accounting Dimension"),
 			)
+		# [0] Phương pháp "Hệ số, tỷ lệ": dựng pool rút Có 154 theo dòng góp chi phí
+		#     (đối tượng NHÓM) — dòng thành phẩm không có 154 nên Có 154 phải mang
+		#     dimension nơi chi phí thực nằm, tránh SP âm 154 / nhóm treo dở dang ảo.
+		self._init_coeff_pool()
 		# [1] Phân bổ chi phí chung 627* → Nợ 154 / Có 627 (nếu có)
 		oh_je = self._make_overhead_journal_entry()
 		# [2] Kết chuyển các dòng "Nghiệm thu 632" gộp 1 JE: Nợ 632 / Có 154 (dimension
@@ -111,6 +124,51 @@ class VietnamCostingPeriod(Document):
 		self._cancel_journal_entry(self.journal_entry_overhead)
 		self._cancel_finished_goods_entries()
 		self.db_set("status", STATUS_CANCELLED)
+
+	# ------------------------------------------------------------------
+	# Phương pháp tính giá thành
+	# ------------------------------------------------------------------
+	def _method(self):
+		"""Phương pháp tính giá thành — doc cũ không có costing_method = "Giản đơn"
+		(backward-compat tuyệt đối: engine y hệt trước khi thêm trường)."""
+		return (getattr(self, "costing_method", None) or METHOD_SIMPLE).strip() or METHOD_SIMPLE
+
+	def _line_available(self, line):
+		"""Chi phí khả dụng của 1 dòng = dở dang đầu kỳ + tập hợp trong kỳ + CP chung."""
+		return flt(line.opening_wip) + flt(line.period_cost) + flt(line.cp_chung_phan_bo)
+
+	def _apply_coefficient_allocation(self):
+		"""Engine phương pháp "Hệ số, tỷ lệ" (MISA): phân tổng chi phí khả dụng toàn kỳ
+		cho từng dòng THÀNH PHẨM theo sản lượng quy đổi (so_luong_nhap × sp_he_so).
+
+		- Pool = Σ phần dương (dở dang + tập hợp + CP chung) của MỌI dòng — thường là
+		  1 đối tượng NHÓM duy nhất chứa tổng chi phí kỳ.
+		- Dòng thành phẩm (sp_he_so > 0 VÀ so_luong_nhap > 0): acceptance_value = phần
+		  được phân theo (SL × hệ số)/Σ(SL × hệ số); unit_cost = phần / SL.
+		- Dòng không có hệ số/SL (dòng nhóm chi phí): acceptance_value = 0 — chi phí
+		  của nó được kết chuyển qua các dòng thành phẩm (Có 154 rút từ pool khi ghi sổ).
+		- Chưa nhập hệ số/SL dòng nào → GIỮ NGUYÊN acceptance người dùng (hành vi Giản
+		  đơn) để không phá dữ liệu khi cất nháp dở.
+		"""
+		if self._method() != METHOD_COEFF or not self.lines:
+			return
+		product_lines = [
+			{"key": line.name or line.idx, "qty": flt(line.so_luong_nhap), "he_so": flt(line.sp_he_so)}
+			for line in self.lines
+			if flt(line.sp_he_so) > 0 and flt(line.so_luong_nhap) > 0
+		]
+		if not product_lines:
+			return
+		pool = sum(max(self._line_available(line), 0.0) for line in self.lines)
+		allocation = compute_coefficient_allocation(pool, product_lines)
+		for line in self.lines:
+			alloc = allocation.get(line.name or line.idx)
+			if alloc:
+				line.acceptance_value = flt(alloc["amount"])
+				line.unit_cost = flt(alloc["unit_cost"])
+			else:
+				line.acceptance_value = 0.0
+				line.unit_cost = 0.0
 
 	# ------------------------------------------------------------------
 	# Validate
@@ -189,11 +247,15 @@ class VietnamCostingPeriod(Document):
 		Cũng tính giá thành đơn vị (unit_cost) = giá trị kết chuyển / số lượng để
 		hiển thị + làm basic_rate khi nhập kho.
 		"""
+		coeff = self._method() == METHOD_COEFF
 		for line in self.lines:
 			mode = line.che_do_ket_chuyen or MODE_COGS
 			if mode != MODE_FG:
-				# Dòng 632: xóa số liệu nhập kho (nếu người dùng đổi chế độ)
-				line.unit_cost = 0.0
+				# Dòng 632: xóa số liệu nhập kho (nếu người dùng đổi chế độ). Riêng
+				# phương pháp Hệ số, tỷ lệ: unit_cost = giá thành đơn vị theo hệ số
+				# (_apply_coefficient_allocation đã tính) — giữ lại kể cả chế độ 632.
+				if not (coeff and flt(line.sp_he_so) > 0 and flt(line.so_luong_nhap) > 0):
+					line.unit_cost = 0.0
 				continue
 			amount = flt(line.acceptance_value)
 			if amount <= TOLERANCE:
@@ -288,7 +350,28 @@ class VietnamCostingPeriod(Document):
 		self.total_acceptance = sum(flt(line.acceptance_value) for line in self.lines)
 
 	def _validate_acceptance(self):
-		"""Chặn kết chuyển vượt dở dang đầu kỳ + tập hợp trong kỳ + CP chung phân bổ."""
+		"""Chặn kết chuyển vượt dở dang đầu kỳ + tập hợp trong kỳ + CP chung phân bổ.
+
+		Phương pháp "Hệ số, tỷ lệ": chi phí tập hợp trên đối tượng NHÓM nhưng kết
+		chuyển trên dòng THÀNH PHẨM (dòng SP available = 0) → kiểm ở CẤP NHÓM:
+		Σ kết chuyển ≤ Σ phần dương khả dụng toàn kỳ. Các phương pháp khác giữ
+		nguyên kiểm từng dòng (backward-compat).
+		"""
+		if self._method() == METHOD_COEFF:
+			total_acceptance = sum(flt(line.acceptance_value) for line in self.lines)
+			total_available = sum(max(self._line_available(line), 0.0) for line in self.lines)
+			if total_acceptance > total_available + TOLERANCE:
+				frappe.throw(
+					_(
+						"Tổng giá trị kết chuyển {0} vượt quá tổng chi phí khả dụng toàn kỳ"
+						" ({1}) — phương pháp Hệ số, tỷ lệ kiểm ở cấp nhóm sản phẩm."
+					).format(
+						frappe.format_value(total_acceptance, {"fieldtype": "Currency"}),
+						frappe.format_value(total_available, {"fieldtype": "Currency"}),
+					),
+					title=_("Kết chuyển vượt chi phí tập hợp"),
+				)
+			return
 		for line in self.lines:
 			acceptance = flt(line.acceptance_value)
 			if acceptance <= TOLERANCE:
@@ -403,6 +486,52 @@ class VietnamCostingPeriod(Document):
 		return je
 
 	# ------------------------------------------------------------------
+	# Pool rút Có 154 — phương pháp "Hệ số, tỷ lệ"
+	# ------------------------------------------------------------------
+	def _init_coeff_pool(self):
+		"""Pool chi phí khả dụng theo dòng (thứ tự dòng, chỉ phần dương) để rút Có 154.
+
+		Chỉ phương pháp "Hệ số, tỷ lệ" mới dựng pool (khác None); phương pháp khác
+		self._coeff_pool = None → JE ghi Có 154 theo dimension dòng như cũ.
+		"""
+		self._coeff_pool = None
+		if self._method() != METHOD_COEFF:
+			return
+		self._coeff_pool = []
+		for line in self.lines:
+			available = self._line_available(line)
+			if available > TOLERANCE:
+				self._coeff_pool.append([line.cost_object, flt(available)])
+
+	def _draw_coeff_pool(self, amount, fallback_cost_object):
+		"""Rút ``amount`` khỏi pool theo thứ tự dòng → [(cost_object, số rút)].
+
+		Nguồn hết trước (validate đã chặn tổng vượt — chỉ lệch làm tròn) → phần còn
+		lại dồn vào dòng cuối / fallback_cost_object để JE luôn cân đối tuyệt đối.
+		"""
+		rows = []
+		remaining = flt(amount)
+		for slot in self._coeff_pool or []:
+			if remaining <= TOLERANCE:
+				break
+			take = min(flt(slot[1]), remaining)
+			if take <= TOLERANCE:
+				continue
+			slot[1] = flt(slot[1]) - take
+			remaining -= take
+			rows.append([slot[0], take])
+		if remaining > TOLERANCE:
+			if rows:
+				rows[-1][1] = flt(rows[-1][1] + remaining)
+			else:
+				rows.append([fallback_cost_object, flt(remaining)])
+		# Làm tròn 2 số lẻ, dồn chênh lệch vào dòng cuối để tổng Có = amount tuyệt đối
+		out = [[obj, flt(amt, 2)] for obj, amt in rows]
+		if out:
+			out[-1][1] = flt(flt(amount) - sum(a for _o, a in out[:-1]), 2)
+		return [(obj, amt) for obj, amt in out if flt(amt) > TOLERANCE]
+
+	# ------------------------------------------------------------------
 	# Journal Entry nghiệm thu (CHỈ chế độ 632) — Nợ 632 / Có 154
 	# ------------------------------------------------------------------
 	def _make_acceptance_journal_entry(self):
@@ -437,16 +566,23 @@ class VietnamCostingPeriod(Document):
 					COST_OBJECT_FIELD: line.cost_object,
 				},
 			)
-			# Có 154 (dở dang) — gắn dimension để dở dang kỳ sau trừ đúng đối tượng
-			je.append(
-				"accounts",
-				{
-					"account": self.wip_account,
-					"credit_in_account_currency": amount,
-					"cost_center": default_cost_center,
-					COST_OBJECT_FIELD: line.cost_object,
-				},
-			)
+			# Có 154 (dở dang) — gắn dimension để dở dang kỳ sau trừ đúng đối tượng.
+			# Phương pháp "Hệ số, tỷ lệ": rút từ pool dòng góp chi phí (đối tượng NHÓM)
+			# vì chi phí không nằm trên đối tượng thành phẩm; phương pháp khác giữ nguyên.
+			if getattr(self, "_coeff_pool", None) is not None:
+				credit_rows = self._draw_coeff_pool(amount, line.cost_object)
+			else:
+				credit_rows = [(line.cost_object, amount)]
+			for credit_object, credit_amount in credit_rows:
+				je.append(
+					"accounts",
+					{
+						"account": self.wip_account,
+						"credit_in_account_currency": credit_amount,
+						"cost_center": default_cost_center,
+						COST_OBJECT_FIELD: credit_object,
+					},
+				)
 		je.flags.ignore_permissions = True
 		je.flags.ignore_vn_books_closing = True
 		je.insert(ignore_permissions=True)
@@ -587,7 +723,14 @@ class VietnamCostingPeriod(Document):
 			je.posting_date = self.posting_date
 			je.user_remark = _("Nhập kho thành phẩm 155 — đối tượng {0}, kỳ {1} – {2} — chứng từ {3}").format(line.cost_object, self.from_date, self.to_date, self.name)
 			je.append("accounts", {"account": fg_account, "debit_in_account_currency": amount, "cost_center": default_cc, COST_OBJECT_FIELD: line.cost_object})
-			je.append("accounts", {"account": self.wip_account, "credit_in_account_currency": amount, "cost_center": default_cc, COST_OBJECT_FIELD: line.cost_object})
+			# Có 154: phương pháp "Hệ số, tỷ lệ" rút từ pool dòng góp chi phí (nhóm) —
+			# cùng lý do _make_acceptance_journal_entry; phương pháp khác theo dòng như cũ.
+			if getattr(self, "_coeff_pool", None) is not None:
+				fg_credit_rows = self._draw_coeff_pool(amount, line.cost_object)
+			else:
+				fg_credit_rows = [(line.cost_object, amount)]
+			for credit_object, credit_amount in fg_credit_rows:
+				je.append("accounts", {"account": self.wip_account, "credit_in_account_currency": credit_amount, "cost_center": default_cc, COST_OBJECT_FIELD: credit_object})
 			je.flags.ignore_permissions = True
 			je.flags.ignore_vn_books_closing = True
 			je.insert(ignore_permissions=True)
@@ -691,6 +834,20 @@ class VietnamCostingPeriod(Document):
 			for line in self.lines
 			if line.cost_object and flt(line.ty_le_phan_bo)
 		}
+		# Phương pháp "Hệ số, tỷ lệ": giữ lại hệ số quy đổi SP + số lượng người dùng đã
+		# nhập trên từng dòng (kể cả dòng thành phẩm KHÔNG có phát sinh 154 — dựng lại sau).
+		prev_sp = {
+			line.cost_object: {
+				"sp_he_so": flt(line.sp_he_so),
+				"so_luong_nhap": flt(line.so_luong_nhap),
+				"che_do_ket_chuyen": line.che_do_ket_chuyen or MODE_COGS,
+				"cogs_account": line.cogs_account,
+				"fg_item": line.fg_item,
+				"fg_warehouse": line.fg_warehouse,
+			}
+			for line in self.lines
+			if line.cost_object and flt(line.sp_he_so) > 0
+		}
 
 		# Chỉ giữ đối tượng còn số dư/phát sinh làm tiêu thức phân bổ CP chung.
 		active = {
@@ -699,6 +856,11 @@ class VietnamCostingPeriod(Document):
 			if abs(flt(objects[c]["opening"])) >= TOLERANCE
 			or abs(flt(objects[c]["period"])) >= TOLERANCE
 		}
+		# Lọc theo phương pháp tính giá thành: "Đơn hàng"/"Công trình" chỉ tập hợp đối
+		# tượng đúng object_type; Giản đơn / Hệ số, tỷ lệ / doc cũ không lọc (engine y hệt).
+		object_types = method_object_types(getattr(self, "costing_method", None))
+		if object_types:
+			active = filter_objects_by_type(active, object_types)
 		# CP chung chỉ tính khi BẬT apply_overhead (mặc định tắt — chỉ CP trực tiếp).
 		# Tiêu thức theo overhead_basis; "Nhập tay (%)" khi collect chưa có % người dùng
 		# → gợi ý theo CP trực tiếp cho tới khi người dùng sửa cột Tỷ lệ % rồi Cất lại.
@@ -729,6 +891,7 @@ class VietnamCostingPeriod(Document):
 			period = flt(agg["period"])
 			alloc = allocation.get(cost_object) or {"ty_le": 0.0, "cp_chung": 0.0}
 			overhead_alloc = flt(alloc["cp_chung"])
+			sp = prev_sp.get(cost_object) or {}
 			self.append(
 				"lines",
 				{
@@ -739,11 +902,39 @@ class VietnamCostingPeriod(Document):
 					"ty_le_phan_bo": flt(alloc["ty_le"]),
 					# Giữ lại hệ số định mức người dùng đã nhập cho đối tượng này (nếu có)
 					"he_so_phan_bo": flt(prev_he_so.get(cost_object)),
+					# Giữ lại hệ số quy đổi SP + SL (phương pháp Hệ số, tỷ lệ)
+					"sp_he_so": flt(sp.get("sp_he_so")),
+					"so_luong_nhap": flt(sp.get("so_luong_nhap")),
 					"acceptance_value": max(opening + period + overhead_alloc, 0.0),
-					"che_do_ket_chuyen": MODE_COGS,
-					"cogs_account": default_cogs,
+					"che_do_ket_chuyen": sp.get("che_do_ket_chuyen") or MODE_COGS,
+					"cogs_account": sp.get("cogs_account") or default_cogs,
+					"fg_item": sp.get("fg_item"),
+					"fg_warehouse": sp.get("fg_warehouse"),
 				},
 			)
+		# Phương pháp "Hệ số, tỷ lệ": dựng lại cả dòng THÀNH PHẨM không có phát sinh 154
+		# (người dùng đã nhập hệ số/SL — chi phí nằm trên đối tượng nhóm, dòng SP chỉ nhận
+		# phân bổ). validate khi save() sẽ chạy _apply_coefficient_allocation tính lại.
+		if self._method() == METHOD_COEFF:
+			for cost_object, sp in prev_sp.items():
+				if cost_object in active:
+					continue
+				self.append(
+					"lines",
+					{
+						"cost_object": cost_object,
+						"opening_wip": 0.0,
+						"period_cost": 0.0,
+						"cp_chung_phan_bo": 0.0,
+						"sp_he_so": flt(sp.get("sp_he_so")),
+						"so_luong_nhap": flt(sp.get("so_luong_nhap")),
+						"acceptance_value": 0.0,
+						"che_do_ket_chuyen": sp.get("che_do_ket_chuyen") or MODE_COGS,
+						"cogs_account": sp.get("cogs_account") or default_cogs,
+						"fg_item": sp.get("fg_item"),
+						"fg_warehouse": sp.get("fg_warehouse"),
+					},
+				)
 		self.total_overhead_period = flt(total_overhead)
 		self.save()
 
@@ -757,6 +948,9 @@ class VietnamCostingPeriod(Document):
 					"cp_chung_phan_bo": flt(line.cp_chung_phan_bo),
 					"ty_le_phan_bo": flt(line.ty_le_phan_bo),
 					"he_so_phan_bo": flt(line.he_so_phan_bo),
+					"sp_he_so": flt(line.sp_he_so),
+					"so_luong_nhap": flt(line.so_luong_nhap),
+					"unit_cost": flt(line.unit_cost),
 					"acceptance_value": flt(line.acceptance_value),
 					"che_do_ket_chuyen": line.che_do_ket_chuyen or MODE_COGS,
 					"cogs_account": line.cogs_account,

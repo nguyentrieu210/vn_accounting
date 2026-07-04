@@ -18,14 +18,14 @@ Phân tích BCTC: ▫ BCĐTK theo thời gian · ▫ KQKD so sánh tỷ lệ tr�
 
 ## 3. Tiền mặt
 - ✅ S03a1-DN Sổ NK thu tiền · ✅ S03a2-DN Sổ NK chi tiền · ✅ Sổ kế toán chi tiết quỹ tiền mặt (S07-DN)
-- ▫ Dòng tiền · ▫ Bảng kê số dư tiền theo ngày
+- ▫ Dòng tiền · ✅ Bảng kê số dư tiền theo ngày (BKSD-NGAY)
 
 ## 4. Tiền gửi
-- ✅ Sổ tiền gửi ngân hàng (S08) · ✅ Sổ chi tiết chuyển tiền nội bộ (S-CTNB) · ▫ Báo cáo tiền gửi · ▫ Bảng kê số dư ngân hàng · ▫ Bảng kê số dư tiền theo ngày
+- ✅ Sổ tiền gửi ngân hàng (S08) · ✅ Sổ chi tiết chuyển tiền nội bộ (S-CTNB) · ▫ Báo cáo tiền gửi · ▫ Bảng kê số dư ngân hàng · ✅ Bảng kê số dư tiền theo ngày (BKSD-NGAY)
 - KHẾ ƯỚC (chưa có phân hệ): ▫ BC khế ước đi vay · ▫ TH tình hình khế ước vay · ▫ S34-DN Sổ chi tiết tiền vay · ▫ Bảng kê CT theo khế ước vay · ▫ TH lịch trả nợ khế ước vay · ▫ BC khế ước cho vay ×2 · ▫ Bảng kê CT khế ước cho vay
 
 ## 5. Mua hàng (34 báo cáo / 7 nhóm con)
-Theo NCC-mặt hàng: ✅ Sổ chi tiết mua hàng · ✅ TH mua hàng theo mặt hàng · ▫ TH theo mặt hàng+NCC · ▫ TH theo NCC · ▫ Sổ nhật ký mua hàng.
+Theo NCC-mặt hàng: ✅ Sổ chi tiết mua hàng · ✅ TH mua hàng theo mặt hàng · ✅ TH theo mặt hàng+NCC (THMH-MHNCC engine trục) · ✅ TH theo NCC (THMH-NCC) · ✅ Sổ nhật ký mua hàng (S03a3-DN).
 Công nợ NCC: ✅ TH công nợ phải trả (THCN-PTR) · ✅ Chi tiết công nợ phải trả (S32-DN) · ✅ Phân tích theo tuổi nợ (CNPTR-TN) · ▫ chi tiết theo mặt hàng (2 mẫu) · ▫ theo hóa đơn · ▫ chi tiết theo tuổi nợ · ▫ Biên bản đối chiếu & xác nhận công nợ phải trả · ▫ Thông báo công nợ với NCC.
 Theo NHÂN VIÊN mua: ▫ TH mua theo mặt hàng+NV · ▫ TH/CT công nợ phải trả theo NV.
 Theo ĐƠN MUA: ▫ Tình hình thực hiện đơn mua · ▫ CT/TH công nợ theo đơn mua.
@@ -34,7 +34,7 @@ Theo CÔNG TRÌNH: ▫ TH mua theo NCC+CT · ▫ CT/TH công nợ theo công tr�
 Đối chiếu: ▫ CT công nợ phải trả vs CT thanh toán · ▫ chi phí mua hàng 2 chiều.
 
 ## 6. Bán hàng (65 báo cáo / 8 nhóm con)
-Theo KH-mặt hàng (17): ✅ Sổ chi tiết bán hàng (S02-DN≈S35-DN) · ✅ TH bán theo mặt hàng · ▫ S35-DN · ▫ TH theo KH / nhóm KH / mặt hàng+KH / nhóm mặt hàng / địa phương / mã thống kê+mặt hàng / sàn TMĐT · ▫ so sánh SL-DS theo thời gian (KH×MH, NV×MH) · ▫ phân tích DT sản phẩm theo thời gian · ▫ TH xuất kho bán hàng · ▫ Sổ NK bán hàng · ▫ Sổ theo dõi bảo hành.
+Theo KH-mặt hàng (17): ✅ Sổ chi tiết bán hàng (S02-DN≈S35-DN) · ✅ TH bán theo mặt hàng · ▫ S35-DN · ✅ TH theo KH / nhóm KH / mặt hàng+KH / nhóm mặt hàng / địa phương (engine trục THBH-*) · ▫ mã thống kê+mặt hàng / sàn TMĐT · ▫ so sánh SL-DS theo thời gian (KH×MH, NV×MH) · ▫ phân tích DT sản phẩm theo thời gian · ▫ TH xuất kho bán hàng · ✅ Sổ NK bán hàng (S03a4-DN) · ▫ Sổ theo dõi bảo hành.
 Công nợ KH (17): ✅ TH công nợ phải thu (THCN-PT?) · ✅ CT công nợ phải thu (S31-DN) · ✅ tuổi nợ (CNPT-TN) · ▫ theo nhóm KH · ▫ theo mặt hàng (2) · ▫ chi tiết theo các khoản giảm trừ (2) · ▫ Biên bản đối chiếu & xác nhận công nợ · ▫ Thông báo công nợ (2 mẫu) · ▫ ngày thanh toán theo KH · ▫ TH thanh toán công nợ KH · ▫ CT theo tuổi nợ / theo hóa đơn · ▫ Giấy đề nghị thanh toán công nợ.
 Theo NV bán (10): ▫ đủ bộ TH/CT bán + công nợ + thanh toán theo NV.
 Theo ĐƠN VỊ KD (4): ▫ TH bán / công nợ theo đơn vị.
@@ -55,7 +55,7 @@ CPTT: ▫ tình hình phân bổ CPTT (+theo năm) · ✅ bảng tính phân b�
 Đối chiếu: ▫ sổ CCDC/CPTT vs sổ cái.
 
 ## 9. TSCĐ
-✅ S21-DN Sổ TSCĐ · ✅ Thẻ TSCĐ · ▫ Sổ TSCĐ (mẫu 2) · ▫ Bảng tính khấu hao TSCĐ theo năm · ▫ đối chiếu sổ TS vs sổ cái.
+✅ S21-DN Sổ TSCĐ · ✅ Thẻ TSCĐ · ▫ Sổ TSCĐ (mẫu 2) · ✅ Bảng tính khấu hao TSCĐ theo năm (BKH-NAM) · ▫ đối chiếu sổ TS vs sổ cái.
 
 ## 10. Tiền lương
 ▫ Bảng TH thanh toán tiền lương (Bảng lương cố định) · ▫ (Bảng lương thời gian) · ▫ BC tổng hợp lương nhân viên.

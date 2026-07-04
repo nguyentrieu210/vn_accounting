@@ -3,7 +3,8 @@
 // Thanh tab 1:1 MISA BA (docs/MISA_Tab_Structure_Audit.md mục 2, KHÔNG menu Khác):
 //   Quy trình | Thu, chi tiền | Đối chiếu ngân hàng | Dự báo dòng tiền |
 //   Ngân hàng điện tử | Khế ước đi vay | Báo cáo | Khế ước cho vay
-// NH điện tử (external) + Khế ước đi vay/cho vay (chưa dựng) = placeholder TRUNG THỰC.
+// NH điện tử (external) = placeholder TRUNG THỰC; Khế ước đi vay/cho vay = LoanTab
+// THẬT (DocType Vietnam Loan Contract + api/loans — lịch trả nợ gốc/lãi, JE nhận vốn).
 // Số dư từng TK = api/dashboard.get_bank_balances THẬT; chứng từ = Payment Entry THẬT.
 // KHÔNG còn số liệu mẫu — 3 state thật: loading / error (thử lại) / empty (CTA).
 import { computed, onMounted, ref } from 'vue'
@@ -19,6 +20,7 @@ import BankTable from './bank/BankTable.vue'
 import BankReconcile from './bank/BankReconcile.vue'
 import BankVoucherModal from './bank/BankVoucherModal.vue'
 import BankVoucherDetailPanel from './bank/BankVoucherDetailPanel.vue'
+import LoanTab from './bank/LoanTab.vue'
 import { openBankVoucher } from './bank/bankVoucherStore.js'
 
 const router = useRouter()
@@ -166,10 +168,6 @@ const TABS = [
 ]
 const activeTab = ref('qt')
 
-function go(to) {
-  if (to) router.push(to)
-}
-
 // Tab Báo cáo: danh sách báo cáo phân hệ Tiền gửi — code THẬT trong reports/reportCatalog.js
 // (nhóm "Tiền mặt, tiền gửi": S08-DN · S-CTNB · S03a1-DN · S03a2-DN).
 const BANK_REPORTS = [
@@ -304,25 +302,11 @@ function pickTk(k) {
         </div>
       </div>
 
-      <!-- Khế ước đi vay — nghiệp vụ khoản vay chưa dựng, placeholder TRUNG THỰC -->
-      <WorkspacePlaceholder
-        v-else-if="activeTab === 'kudv'"
-        title="Khế ước đi vay"
-        desc="Theo dõi từng khế ước vay ngân hàng/đối tượng khác: số tiền vay, lãi suất, kỳ trả nợ gốc và lãi (TK 341). Nghiệp vụ này chưa được dựng trên hệ thống — tạm thời hạch toán nhận nợ/trả nợ vay bằng Chứng từ nghiệp vụ khác ở phân hệ Tổng hợp."
-        wip="Nghiệp vụ khế ước đi vay chưa được dựng — dự kiến giai đoạn sau"
-        :ctas="[{ label: 'Chứng từ nghiệp vụ khác', to: '/tong-hop' }]"
-        @go="go"
-      />
+      <!-- Khế ước đi vay — Vietnam Loan Contract (TK 341, lãi 635): bảng + lập khế ước + lịch trả nợ -->
+      <LoanTab v-else-if="activeTab === 'kudv'" loan-type="Đi vay" />
 
-      <!-- Khế ước cho vay — nghiệp vụ chưa dựng, placeholder TRUNG THỰC -->
-      <WorkspacePlaceholder
-        v-else-if="activeTab === 'kucv'"
-        title="Khế ước cho vay"
-        desc="Theo dõi từng khế ước cho vay: đối tượng vay, số tiền, lãi suất, kỳ thu gốc và lãi (TK 1283 — Đầu tư nắm giữ đến ngày đáo hạn/Cho vay). Nghiệp vụ này chưa được dựng trên hệ thống — tạm thời hạch toán cho vay/thu nợ bằng Chứng từ nghiệp vụ khác ở phân hệ Tổng hợp."
-        wip="Nghiệp vụ khế ước cho vay chưa được dựng — dự kiến giai đoạn sau"
-        :ctas="[{ label: 'Chứng từ nghiệp vụ khác', to: '/tong-hop' }]"
-        @go="go"
-      />
+      <!-- Khế ước cho vay — Vietnam Loan Contract (TK 1283/138x, lãi 515): bảng + lập khế ước + lịch thu nợ -->
+      <LoanTab v-else-if="activeTab === 'kucv'" loan-type="Cho vay" />
 
       <!-- Báo cáo: danh sách báo cáo tiền gửi → /bao-cao?bcSel=<code> -->
       <div v-else-if="activeTab === 'baocao'" style="padding:18px 24px 60px;max-width:760px;margin:0 auto">

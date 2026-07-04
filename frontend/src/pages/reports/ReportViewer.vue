@@ -163,6 +163,9 @@ async function load() {
     if (props.report.needsParty && flt.party) {
       filters[props.report.partyKey || 'party'] = flt.party
     }
+    // presetFilters: entry catalog khóa sẵn tham số engine (vd axis của report tham số hóa trục)
+    // — 1 Script Report phủ nhiều báo cáo MISA. Ghi đè SAU CÙNG để không bị filter UI đè.
+    if (props.report.presetFilters) Object.assign(filters, props.report.presetFilters)
     const m = await runReport(props.report.report, filters)
     columns.value = normCols(m && m.columns)
     rows.value = (m && m.result) || []

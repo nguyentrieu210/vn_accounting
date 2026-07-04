@@ -1,0 +1,86 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Loan Repayment Line",
+ "module": "VN Accounting",
+ "description": "Kỳ trả nợ gốc + lãi của Khế ước đi vay / cho vay (Vietnam Loan Contract). Hệ thống tự sinh lịch khi lưu nháp: gốc chia đều theo số kỳ, lãi = số dư còn lại × lãi suất/12 (làm tròn 0). Trả/thu từng kỳ qua api/loans.repay — đánh dấu paid + gắn Journal Entry trả nợ.",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "ky",
+  "due_date",
+  "principal_amount",
+  "interest_amount",
+  "paid",
+  "journal_entry"
+ ],
+ "fields": [
+  {
+   "fieldname": "ky",
+   "fieldtype": "Int",
+   "label": "Kỳ",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "due_date",
+   "fieldtype": "Date",
+   "label": "Ngày đến hạn",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Ngày đến hạn kỳ i = Ngày vay + i tháng."
+  },
+  {
+   "fieldname": "principal_amount",
+   "fieldtype": "Currency",
+   "label": "Gốc trong kỳ",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Gốc = số tiền vay / số kỳ (kỳ cuối nhận phần lẻ làm tròn để tổng gốc = số tiền vay)."
+  },
+  {
+   "fieldname": "interest_amount",
+   "fieldtype": "Currency",
+   "label": "Lãi trong kỳ",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Lãi = số dư gốc còn lại đầu kỳ × lãi suất %/năm ÷ 12, làm tròn 0."
+  },
+  {
+   "fieldname": "paid",
+   "fieldtype": "Check",
+   "label": "Đã trả/thu",
+   "read_only": 1,
+   "allow_on_submit": 1,
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Hệ thống đánh dấu khi ghi sổ trả nợ/thu nợ kỳ này (api/loans.repay)."
+  },
+  {
+   "fieldname": "journal_entry",
+   "fieldtype": "Link",
+   "label": "Chứng từ trả nợ (Journal Entry)",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "allow_on_submit": 1,
+   "columns": 2,
+   "description": "JE trả nợ/thu nợ của kỳ: Đi vay = Nợ 341 (gốc) + Nợ 635 (lãi) / Có 112; Cho vay = Nợ 112 / Có 1283 (gốc) + Có 515 (lãi)."
+  }
+ ],
+ "permissions": [],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

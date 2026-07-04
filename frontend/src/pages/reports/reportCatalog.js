@@ -18,7 +18,35 @@ export const REPORT_GROUPS = [
       // So Quy Tien Gui Ngan Hang.js: account reqd (TK 112%), + from/to
       { code: 'S08-DN', name: 'Sổ tiền gửi ngân hàng', report: 'So Quy Tien Gui Ngan Hang', needsAccount: true, accountNumberLike: '112%' },
       // So Chi Tiet Chuyen Tien Noi Bo: company + from/to — Payment Entry Internal Transfer
-      { code: 'S-CTNB', name: 'Sổ chi tiết chuyển tiền nội bộ', report: 'So Chi Tiet Chuyen Tien Noi Bo' }
+      { code: 'S-CTNB', name: 'Sổ chi tiết chuyển tiền nội bộ', report: 'So Chi Tiet Chuyen Tien Noi Bo' },
+      // Bang Ke So Du Tien Theo Ngay: số dư cuối ngày 111*/112* từng ngày trong kỳ
+      { code: 'BKSD-NGAY', name: 'Bảng kê số dư tiền theo ngày', report: 'Bang Ke So Du Tien Theo Ngay' }
+    ]
+  },
+  {
+    // Engine tham số hóa trục (Tong Hop Ban Hang Theo Truc) — 1 report phủ nhiều mẫu MISA;
+    // presetFilters khóa sẵn axis (ReportViewer merge vào filters sau cùng)
+    name: 'Bán hàng',
+    items: [
+      { code: 'THBH-KH', name: 'Tổng hợp bán hàng theo khách hàng', report: 'Tong Hop Ban Hang Theo Truc', presetFilters: { axis: 'customer' } },
+      { code: 'THBH-NKH', name: 'Tổng hợp bán hàng theo nhóm khách hàng', report: 'Tong Hop Ban Hang Theo Truc', presetFilters: { axis: 'customer_group' } },
+      { code: 'THBH-MH', name: 'Tổng hợp bán hàng theo mặt hàng', report: 'Tong Hop Ban Hang Theo Truc', presetFilters: { axis: 'item' } },
+      { code: 'THBH-NMH', name: 'Tổng hợp bán hàng theo nhóm mặt hàng', report: 'Tong Hop Ban Hang Theo Truc', presetFilters: { axis: 'item_group' } },
+      { code: 'THBH-MHKH', name: 'Tổng hợp bán hàng theo mặt hàng và khách hàng', report: 'Tong Hop Ban Hang Theo Truc', presetFilters: { axis: 'item', group_by_second: 'customer' } },
+      { code: 'THBH-DP', name: 'Tổng hợp bán hàng theo địa phương', report: 'Tong Hop Ban Hang Theo Truc', presetFilters: { axis: 'territory' } },
+      { code: 'THBH-NV', name: 'Tổng hợp bán hàng theo nhân viên bán hàng', report: 'Tong Hop Ban Hang Theo Truc', presetFilters: { axis: 'sales_person' } },
+      { code: 'S03a4-DN', name: 'Sổ nhật ký bán hàng', report: 'So Nhat Ky Ban Hang' }
+    ]
+  },
+  {
+    name: 'Mua hàng',
+    items: [
+      { code: 'THMH-MH', name: 'Tổng hợp mua hàng theo mặt hàng', report: 'Tong Hop Mua Hang Theo Truc', presetFilters: { axis: 'item' } },
+      { code: 'THMH-MHNCC', name: 'Tổng hợp mua hàng theo mặt hàng và NCC', report: 'Tong Hop Mua Hang Theo Truc', presetFilters: { axis: 'item', group_by_second: 'supplier' } },
+      { code: 'THMH-NCC', name: 'Tổng hợp mua hàng theo nhà cung cấp', report: 'Tong Hop Mua Hang Theo Truc', presetFilters: { axis: 'supplier' } },
+      { code: 'THMH-NH', name: 'Tổng hợp mua hàng theo nhóm hàng', report: 'Tong Hop Mua Hang Theo Truc', presetFilters: { axis: 'item_group' } },
+      { code: 'THMH-NNCC', name: 'Tổng hợp mua hàng theo nhóm nhà cung cấp', report: 'Tong Hop Mua Hang Theo Truc', presetFilters: { axis: 'supplier_group' } },
+      { code: 'S03a3-DN', name: 'Sổ nhật ký mua hàng', report: 'So Nhat Ky Mua Hang', needsParty: true, partyType: 'Supplier', partyKey: 'supplier' }
     ]
   },
   {
@@ -59,6 +87,8 @@ export const REPORT_GROUPS = [
     name: 'Tài sản, công cụ dụng cụ',
     items: [
       { code: 'S21-DN', name: 'Sổ tài sản cố định', report: 'So Tai San Co Dinh' },
+      // Bang Tinh Khau Hao Tscd Theo Nam: company + year (backend tự lấy năm của to_date nếu FE gửi from/to)
+      { code: 'BKH-NAM', name: 'Bảng tính khấu hao TSCĐ theo năm', report: 'Bang Tinh Khau Hao Tscd Theo Nam' },
       { code: 'S-CCDC', name: 'Sổ theo dõi công cụ dụng cụ', report: 'So Theo Doi CCDC' },
       // Tinh Hinh Tam Ung Nhan Vien: GL TK 141 theo party Employee
       { code: 'S-TU', name: 'Tình hình tạm ứng nhân viên', report: 'Tinh Hinh Tam Ung Nhan Vien' }

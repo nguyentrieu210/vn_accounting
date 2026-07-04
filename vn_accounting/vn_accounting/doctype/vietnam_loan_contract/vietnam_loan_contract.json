@@ -1,0 +1,234 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Loan Contract",
+ "module": "VN Accounting",
+ "description": "Khế ước đi vay / cho vay (nhân bản 2 tab Khế ước của phân hệ Tiền gửi MISA — docs/MISA_Tab_Structure_Audit.md mục 2). Theo dõi từng khế ước: đối tượng, số tiền, lãi suất %/năm, ngày vay, số kỳ (tháng); hệ thống tự sinh lịch trả nợ gốc đều + lãi theo dư nợ giảm dần. Ghi sổ (submit) sinh Journal Entry nhận vốn: Đi vay = Nợ 112 / Có 341; Cho vay = Nợ 1283 (138x) / Có 112. Trả/thu từng kỳ qua api/loans.repay: Đi vay = Nợ 341 (gốc) + Nợ 635 (lãi) / Có 112; Cho vay = Nợ 112 / Có 1283 (gốc) + Có 515 (lãi). Hủy chứng từ hủy JE nhận vốn — chặn hủy khi đã có kỳ trả nợ ghi sổ.",
+ "custom": 0,
+ "istable": 0,
+ "is_submittable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "autoname": "KU-.YYYY.-.####",
+ "naming_rule": "Expression (old style)",
+ "title_field": "",
+ "search_fields": "company,loan_type,party_name,status,start_date",
+ "field_order": [
+  "section_break_main",
+  "company",
+  "loan_type",
+  "party_type",
+  "party_name",
+  "column_break_main",
+  "amount",
+  "interest_rate",
+  "start_date",
+  "months",
+  "section_break_accounts",
+  "bank_account",
+  "column_break_accounts",
+  "loan_account",
+  "section_break_lines",
+  "lines",
+  "section_break_status",
+  "status",
+  "journal_entry",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_break_main",
+   "fieldtype": "Section Break",
+   "label": "Khế ước vay"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Công ty",
+   "options": "Company",
+   "reqd": 1,
+   "in_standard_filter": 1,
+   "remember_last_selected_value": 1
+  },
+  {
+   "fieldname": "loan_type",
+   "fieldtype": "Select",
+   "label": "Loại khế ước",
+   "options": "Đi vay\nCho vay",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Đi vay = nhận vốn (Nợ 112 / Có 341); Cho vay = giải ngân (Nợ 1283/138x / Có 112)."
+  },
+  {
+   "fieldname": "party_type",
+   "fieldtype": "Select",
+   "label": "Loại đối tượng",
+   "options": "Customer\nSupplier\nEmployee\nKhác",
+   "default": "Khác",
+   "description": "Loại đối tượng vay/cho vay. Chọn Customer/Supplier/Employee và nhập đúng mã đối tượng ở ô bên dưới để gắn party vào bút toán (TK 341 là Payable — khớp Supplier); chọn Khác khi đối tượng ngoài danh mục."
+  },
+  {
+   "fieldname": "party_name",
+   "fieldtype": "Data",
+   "label": "Đối tượng",
+   "in_list_view": 1,
+   "description": "Tên/mã đối tượng vay hoặc cho vay (ngân hàng, tổ chức, cá nhân…). Nếu Loại đối tượng là Customer/Supplier/Employee và giá trị này đúng mã bản ghi thì bút toán gắn party tương ứng."
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Số tiền vay",
+   "options": "Company:company:default_currency",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "interest_rate",
+   "fieldtype": "Percent",
+   "label": "Lãi suất (%/năm)",
+   "description": "Lãi tính theo dư nợ giảm dần: lãi kỳ = số dư gốc còn lại × lãi suất ÷ 12."
+  },
+  {
+   "fieldname": "start_date",
+   "fieldtype": "Date",
+   "label": "Ngày vay",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "Ngày nhận vốn/giải ngân — cũng là ngày hạch toán JE nhận vốn khi ghi sổ."
+  },
+  {
+   "fieldname": "months",
+   "fieldtype": "Int",
+   "label": "Số kỳ (tháng)",
+   "reqd": 1,
+   "description": "Số kỳ trả nợ hàng tháng. Gốc chia đều mỗi kỳ (kỳ cuối nhận phần lẻ làm tròn)."
+  },
+  {
+   "fieldname": "section_break_accounts",
+   "fieldtype": "Section Break",
+   "label": "Tài khoản hạch toán"
+  },
+  {
+   "fieldname": "bank_account",
+   "fieldtype": "Link",
+   "label": "TK ngân hàng (112)",
+   "options": "Account",
+   "description": "TK tiền gửi 112 chi tiết nhận/chi tiền. Bỏ trống → tự lấy TK 112 chi tiết đầu tiên của công ty."
+  },
+  {
+   "fieldname": "column_break_accounts",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "loan_account",
+   "fieldtype": "Link",
+   "label": "TK khoản vay",
+   "options": "Account",
+   "description": "Đi vay: TK 341 (vay và nợ thuê tài chính); Cho vay: TK 1283/1288/1388/138 (cho vay/phải thu khác). Bỏ trống → tự tra TK chi tiết đầu tiên theo loại khế ước."
+  },
+  {
+   "fieldname": "section_break_lines",
+   "fieldtype": "Section Break",
+   "label": "Lịch trả nợ gốc và lãi"
+  },
+  {
+   "fieldname": "lines",
+   "fieldtype": "Table",
+   "label": "Kỳ trả nợ",
+   "options": "Vietnam Loan Repayment Line",
+   "description": "Hệ thống tự sinh khi lưu nháp từ Số tiền vay + Số kỳ + Lãi suất — sửa các trường trên rồi lưu lại để tính lại lịch."
+  },
+  {
+   "fieldname": "section_break_status",
+   "fieldtype": "Section Break",
+   "label": "Trạng thái"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Trạng thái",
+   "options": "Nháp\nĐang vay\nĐã tất toán\nĐã hủy",
+   "default": "Nháp",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "journal_entry",
+   "fieldtype": "Link",
+   "label": "Chứng từ nhận vốn (Journal Entry)",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1,
+   "description": "JE nhận vốn khi ghi sổ khế ước: Đi vay = Nợ 112 / Có 341; Cho vay = Nợ 1283 (138x) / Có 112."
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Sửa đổi từ",
+   "options": "Vietnam Loan Contract",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam Chief Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam General Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1
+  }
+ ],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-01-01 00:00:00.000000",
+ "modified": "2026-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

@@ -1,0 +1,71 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Asset Count Line",
+ "module": "VN Accounting",
+ "description": "Dòng kiểm kê TSCĐ: tài sản theo Sổ tài sản (Asset đã ghi sổ) + trạng thái theo sổ tại ngày kiểm kê; tích \"Có mặt\" nếu kiểm đếm thấy hiện vật, bỏ tích nếu thiếu, kèm ghi chú.",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "asset",
+  "asset_name",
+  "book_status",
+  "physical_found",
+  "note"
+ ],
+ "fields": [
+  {
+   "fieldname": "asset",
+   "fieldtype": "Link",
+   "label": "Tài sản",
+   "options": "Asset",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "asset_name",
+   "fieldtype": "Data",
+   "label": "Tên tài sản",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 3,
+   "description": "Chốt từ Asset.asset_name khi lập biên bản"
+  },
+  {
+   "fieldname": "book_status",
+   "fieldtype": "Data",
+   "label": "Trạng thái theo sổ",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Chốt từ Asset.status tại thời điểm lập biên bản"
+  },
+  {
+   "fieldname": "physical_found",
+   "fieldtype": "Check",
+   "label": "Có mặt",
+   "default": "1",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Tích nếu kiểm đếm thấy hiện vật; bỏ tích = thiếu sau kiểm kê"
+  },
+  {
+   "fieldname": "note",
+   "fieldtype": "Data",
+   "label": "Ghi chú",
+   "in_list_view": 1,
+   "columns": 3
+  }
+ ],
+ "permissions": [],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-07-04 00:00:00.000000",
+ "modified": "2026-07-04 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

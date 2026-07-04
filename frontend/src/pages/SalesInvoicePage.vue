@@ -22,6 +22,7 @@ import SalesContractTab from './sales/SalesContractTab.vue'
 import SalesReturnModal from './sales/SalesReturnModal.vue'
 import SalesReturnTab from './sales/SalesReturnTab.vue'
 import SalesDiscountTab from './sales/SalesDiscountTab.vue'
+import SalesEInvoiceListTab from './sales/SalesEInvoiceListTab.vue'
 
 const router = useRouter()
 
@@ -176,6 +177,32 @@ async function onPost(name) {
   }
 }
 
+// Ghi sổ HÀNG LOẠT (emit bulk-post từ toolbar "Thực hiện hàng loạt" của list):
+// submit TUẦN TỰ từng chứng từ nháp (tránh dồn request + lỗi khóa doc song song),
+// gom kết quả rồi mới tải lại danh sách 1 lần.
+async function onBulkPost(names) {
+  if (!Array.isArray(names) || !names.length || posting.value) return
+  let ok = 0
+  let fail = 0
+  for (const name of names) {
+    posting.value = name // khóa nút Ghi sổ của dòng đang xử lý (prop posting)
+    try {
+      const doc = await getDoc('Sales Invoice', name)
+      await submitDoc(doc)
+      ok++
+    } catch (e) {
+      fail++
+      toast('Không ghi sổ được ' + name + ': ' + (e.message || 'lỗi không xác định'), 'danger')
+    }
+  }
+  posting.value = ''
+  toast(
+    'Ghi sổ hàng loạt: ' + ok + '/' + names.length + ' chứng từ thành công' + (fail ? ', ' + fail + ' lỗi' : ''),
+    fail ? 'warning' : 'success'
+  )
+  loadInvoices()
+}
+
 const returnInvoice = ref('')
 const returnTabRef = ref(null)
 function onReturn(name) {
@@ -261,27 +288,22 @@ onMounted(() => {
         @print="onPrint"
         @duplicate="onDuplicate"
         @post="onPost"
+        @bulk-post="onBulkPost"
         @return="onReturn"
         @set-period="setPeriod"
         @set-page="setPage"
       />
     </template>
 
-    <!-- Hóa đơn (điện tử) — trỏ sang phân hệ Quản lý hóa đơn thật -->
-    <WorkspacePlaceholder
-      v-else-if="activeTab === 'hoadon'"
-      title="Hóa đơn điện tử"
-      desc="Danh sách hóa đơn điện tử phát hành từ chứng từ bán hàng: mẫu số/ký hiệu, trạng thái phát hành, xử lý sai sót theo NĐ 70/2025."
-      :ctas="[{ label: 'Mở Quản lý hóa đơn', to: '/hoa-don' }]"
-      @go="go('/hoa-don')"
-    />
+    <!-- Hóa đơn — WIRE THẬT: list inline SI đã ghi sổ + trạng thái HĐĐT + nút mở /hoa-don -->
+    <SalesEInvoiceListTab v-else-if="activeTab === 'hoadon'" />
 
-    <!-- Tự động hạch toán HĐ (Mới) -->
+    <!-- Tự động hạch toán HĐ (Mới) — external meInvoice, mô tả CHÍNH XÁC (không giả lập) -->
     <WorkspacePlaceholder
       v-else-if="activeTab === 'tudong'"
       title="Tự động hạch toán hóa đơn"
-      desc="Tự động sinh chứng từ bán hàng & bút toán từ hóa đơn điện tử đầu ra (đối soát mã tra cứu, khớp khách hàng/mặt hàng)."
-      wip="Đang phát triển — tính năng Mới của MISA"
+      desc="Tự động sinh chứng từ bán hàng & bút toán từ hóa đơn điện tử (đối soát mã tra cứu, khớp khách hàng/mặt hàng). Trên MISA, tính năng chạy trên nền tảng meInvoice / dịch vụ HĐĐT đầu vào — app chưa tích hợp đối tác này, không giả lập dữ liệu."
+      wip="Cần kết nối meInvoice / nhà cung cấp HĐĐT (dịch vụ ngoài) — chưa tích hợp đối tác"
       :ctas="[{ label: 'Mở Quản lý hóa đơn', to: '/hoa-don' }]"
       @go="go('/hoa-don')"
     />

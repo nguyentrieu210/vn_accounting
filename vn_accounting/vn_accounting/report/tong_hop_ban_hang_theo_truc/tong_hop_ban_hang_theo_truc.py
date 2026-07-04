@@ -9,6 +9,19 @@ Một Script Report phủ cả loạt báo cáo MISA "Tổng hợp bán hàng th
 	axis = customer_group  → TH bán hàng theo Nhóm khách hàng
 	axis = territory       → TH bán hàng theo Địa phương
 	axis = sales_person    → TH bán hàng theo Nhân viên bán hàng
+	axis = sales_order     → TH bán hàng theo Đơn hàng (SI Item.sales_order;
+	                          hóa đơn bán không qua ĐĐH gom vào nhóm khóa rỗng)
+	axis = project         → TH bán hàng theo Công trình (ưu tiên SI Item.project,
+	                          fallback SI.project — cả 2 là field chuẩn ERPNext)
+	axis = marketplace     → TH bán hàng theo Sàn TMĐT (SI.vn_marketplace — custom
+	                          field Select do setup/fields_buy_sell.py tạo)
+	axis = statistics      → TH bán hàng theo Mã thống kê (dimension Vietnam
+	                          Statistic Code, fieldname vietnam_statistic_code do
+	                          setup/dimensions.py tạo trên SI Item + SI; ưu tiên
+	                          dòng hàng, fallback header)
+Trục marketplace/statistics dựa trên CUSTOM FIELD — khai báo "requires" (doctype,
+column) trong AXES; validate_filters kiểm tra cột tồn tại trước khi chạy SQL để
+site chưa cài custom field nhận lỗi rõ ràng thay vì lỗi SQL thô.
 Trục phụ group_by_second = customer | item cho mẫu "theo mặt hàng VÀ khách hàng"
 (hoặc "theo khách hàng VÀ mặt hàng"); trùng trục chính thì bỏ qua.
 
@@ -93,6 +106,46 @@ AXES = {
 		"fieldtype": "Link",
 		"options": "Sales Person",
 	},
+	"sales_order": {
+		"label": "Đơn hàng",
+		"name_label": None,
+		"key_expr": "sii.sales_order",
+		"name_expr": None,
+		"fieldtype": "Link",
+		"options": "Sales Order",
+	},
+	"project": {
+		"label": "Công trình",
+		"name_label": None,
+		# SI Item.project (field chuẩn ERPNext trên dòng hàng) ưu tiên, fallback SI.project
+		"key_expr": "ifnull(nullif(sii.project, ''), si.project)",
+		"name_expr": None,
+		"fieldtype": "Link",
+		"options": "Project",
+	},
+	"marketplace": {
+		"label": "Sàn TMĐT",
+		"name_label": None,
+		"key_expr": "si.vn_marketplace",
+		"name_expr": None,
+		"fieldtype": "Data",
+		"options": None,
+		# custom field — kiểm tra cột tồn tại trước khi chạy SQL
+		"requires": [("Sales Invoice", "vn_marketplace")],
+	},
+	"statistics": {
+		"label": "Mã thống kê",
+		"name_label": None,
+		# dimension Vietnam Statistic Code trên dòng hàng ưu tiên, fallback header
+		"key_expr": "ifnull(nullif(sii.vietnam_statistic_code, ''), si.vietnam_statistic_code)",
+		"name_expr": None,
+		"fieldtype": "Link",
+		"options": "Vietnam Statistic Code",
+		"requires": [
+			("Sales Invoice Item", "vietnam_statistic_code"),
+			("Sales Invoice", "vietnam_statistic_code"),
+		],
+	},
 }
 
 # Whitelist trục phụ (group_by_second)
@@ -129,6 +182,15 @@ def validate_filters(filters):
 		filters.axis = "item"
 	if filters.axis not in AXES:
 		frappe.throw(_("Trục tổng hợp không hợp lệ: {0}").format(frappe.bold(filters.axis)))
+	# Trục dựa trên custom field (marketplace/statistics) — site chưa cài field
+	# thì báo lỗi rõ ràng thay vì lỗi SQL "unknown column"
+	for doctype, column in AXES[filters.axis].get("requires") or []:
+		if not frappe.db.has_column(doctype, column):
+			frappe.throw(
+				_("Trục {0} cần custom field {1}.{2} — chạy lại thiết lập app (bench migrate) trước.").format(
+					frappe.bold(AXES[filters.axis]["label"]), doctype, column
+				)
+			)
 	second = filters.get("group_by_second")
 	if second and second not in SECOND_AXES:
 		frappe.throw(_("Trục phụ không hợp lệ: {0}").format(frappe.bold(second)))
@@ -150,15 +212,16 @@ def get_columns(filters):
 	axis = AXES[filters.axis]
 	second = _second_axis(filters)
 
-	columns = [
-		{
-			"fieldname": "axis_key",
-			"label": _(axis["label"]),
-			"fieldtype": axis["fieldtype"],
-			"options": axis["options"],
-			"width": 180,
-		}
-	]
+	axis_col = {
+		"fieldname": "axis_key",
+		"label": _(axis["label"]),
+		"fieldtype": axis["fieldtype"],
+		"width": 180,
+	}
+	if axis["options"]:
+		# trục marketplace là Select/Data — không có options Link
+		axis_col["options"] = axis["options"]
+	columns = [axis_col]
 	if axis["name_expr"]:
 		columns.append(
 			{"fieldname": "axis_name", "label": _(axis["name_label"]), "fieldtype": "Data", "width": 200}

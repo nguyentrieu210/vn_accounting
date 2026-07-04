@@ -283,10 +283,13 @@ export function printEntry(name, mode) {
 }
 
 // Chiều phiếu suy từ vn_stock_voucher_type / stock_entry_type của 1 dòng list —
-// để chọn đúng mẫu in khi in từ danh sách.
+// để chọn đúng mẫu in khi in từ danh sách. Phiếu Repack (lắp ráp/tháo dỡ) và
+// Manufacture (lệnh SX) có tab riêng → mode 'assembly' để KHÔNG lẫn vào 3 tab
+// Nhập / Xuất / Chuyển kho.
 export function modeOfEntry(row) {
   const t = String((row && row.stock_entry_type) || '')
   if (t === 'Material Receipt') return 'receipt'
   if (t === 'Material Transfer') return 'transfer'
+  if (t === 'Repack' || t === 'Manufacture') return 'assembly'
   return 'issue'
 }

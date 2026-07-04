@@ -56,10 +56,10 @@
    "fieldname": "costing_method",
    "fieldtype": "Select",
    "label": "Phương pháp tính giá thành",
-   "options": "Giản đơn\nHệ số, tỷ lệ\nĐơn hàng\nCông trình",
+   "options": "Giản đơn\nHệ số, tỷ lệ\nĐơn hàng\nCông trình\nHợp đồng",
    "default": "Giản đơn",
    "in_standard_filter": 1,
-   "description": "Giản đơn: tập hợp mọi đối tượng THCP, kết chuyển trực tiếp. Hệ số, tỷ lệ: tổng chi phí kỳ của nhóm sản phẩm phân cho từng thành phẩm theo hệ số quy đổi × số lượng (cột Hệ số SP + SL trên dòng). Đơn hàng / Công trình: engine y hệt Giản đơn nhưng chỉ tập hợp đối tượng có Loại đối tượng tương ứng. Doc cũ không có trường này = Giản đơn."
+   "description": "Giản đơn: tập hợp mọi đối tượng THCP, kết chuyển trực tiếp. Hệ số, tỷ lệ: tổng chi phí kỳ của nhóm sản phẩm phân cho từng thành phẩm theo hệ số quy đổi × số lượng (cột Hệ số SP + SL trên dòng). Đơn hàng / Công trình / Hợp đồng: engine y hệt Giản đơn nhưng chỉ tập hợp đối tượng có Loại đối tượng tương ứng. Doc cũ không có trường này = Giản đơn."
   },
   {
    "fieldname": "from_date",
@@ -260,7 +260,7 @@
  "links": [],
  "owner": "Administrator",
  "creation": "2026-01-01 00:00:00.000000",
- "modified": "2026-01-01 00:00:00.000000",
+ "modified": "2026-07-04 00:00:00.000000",
  "modified_by": "Administrator",
  "idx": 0,
  "sort_field": "modified",

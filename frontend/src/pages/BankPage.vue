@@ -295,7 +295,7 @@ function pickTk(k) {
         <WorkspacePlaceholder
           title="Ngân hàng điện tử"
           desc="Kết nối trực tiếp với ngân hàng để tự động lấy sao kê, nhận báo có/báo nợ và chuyển tiền ngay trong phần mềm. Tính năng cần ký kết nối với đối tác cổng ngân hàng (dịch vụ bên ngoài) nên chưa khả dụng trên hệ thống này — không giả lập dữ liệu."
-          wip="Chưa có kết nối cổng ngân hàng — đang chờ đối tác cung cấp dịch vụ"
+          wip="Cần kết nối đối tác cổng ngân hàng điện tử (dịch vụ ngoài) — chưa tích hợp"
         />
         <div style="text-align:center;margin-top:-40px">
           <button disabled title="Chưa có kết nối cổng ngân hàng" style="height:34px;padding:0 16px;border:1px solid var(--border);border-radius:8px;background:var(--gray-soft);color:var(--faint);font-size:13px;font-weight:600;cursor:not-allowed;font-family:inherit">Kết nối ngân hàng điện tử</button>

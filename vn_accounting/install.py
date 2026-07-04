@@ -83,4 +83,15 @@ def ensure_customizations():
 		ensure_party_account_types()
 		ensure_demo_employees()
 
+	# Việt hóa seed data tiếng Anh của ERPNext (Item Group Products/Services,
+	# UOM Nos/Box, Price List Standard Selling/Buying, Warehouse Stores...,
+	# Mode of Payment Cash...) sang tên danh mục MISA — idempotent, record đã
+	# đổi/không tồn tại thì skip; import guarded, app cài được từng phần.
+	try:
+		from vn_accounting.setup.vietnamize_masters import vietnamize_all
+	except ImportError:
+		pass
+	else:
+		vietnamize_all()
+
 	frappe.clear_cache()

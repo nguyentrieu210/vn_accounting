@@ -16,9 +16,11 @@ frappe.get_all / frappe.db.sql (server-side) để né field-level permission v1
 (ví dụ purchase_amount trên Asset bị chặn qua /api/resource).
 """
 
+import json
+
 import frappe
 from frappe import _
-from frappe.utils import cint, flt
+from frappe.utils import cint, flt, nowdate
 
 from vn_accounting.api.guards import require_accounting_read
 
@@ -998,3 +1000,96 @@ def sell_asset(company, asset, customer, selling_amount, posting_date=None, inco
 		"income_account": income_711,
 		"disposal_account": disposal_account,
 	}
+
+
+# ---------------------------------------------------------------------------
+# Kiểm kê TSCĐ (Vietnam Asset Count) — biên bản đối chiếu hiện vật với Sổ tài sản
+# ---------------------------------------------------------------------------
+@frappe.whitelist()
+def get_asset_count_rows(company):
+	"""Danh sách tài sản THEO SỔ để điền sẵn biên bản kiểm kê TSCĐ.
+
+	Trả list [{asset, asset_name, book_status}] mọi Asset docstatus=1 của company
+	(kể cả Scrapped/Sold — biên bản phản ánh đúng trạng thái sổ tại ngày kiểm kê).
+	"""
+	require_accounting_read(company)
+	rows = frappe.get_all(
+		"Asset",
+		filters={"company": company, "docstatus": 1},
+		fields=["name", "asset_name", "status"],
+		order_by="name",
+	)
+	return [
+		{"asset": r["name"], "asset_name": r["asset_name"], "book_status": r["status"]}
+		for r in rows
+	]
+
+
+@frappe.whitelist()
+def create_asset_count(company, posting_date=None, lines=None, remarks=None):
+	"""Lập + ghi sổ biên bản kiểm kê TSCĐ (Vietnam Asset Count — KKTS-.YYYY.-).
+
+	lines: list [{asset, physical_found (0/1), note}] — controller tự chốt
+	asset_name/book_status theo sổ và tính tổng có mặt / thiếu. Submit chỉ CHỐT
+	BIÊN BẢN (không sinh bút toán). Trả {name, total_assets, found_count,
+	missing_count}.
+	"""
+	require_accounting_read(company)
+	if isinstance(lines, str):
+		lines = json.loads(lines)
+	rows = []
+	for l in lines or []:
+		l = l or {}
+		asset = (l.get("asset") or "").strip()
+		if not asset:
+			continue
+		rows.append(
+			{
+				"asset": asset,
+				"physical_found": cint(l.get("physical_found")),
+				"note": (l.get("note") or "").strip(),
+			}
+		)
+	if not rows:
+		frappe.throw(_("Chưa có dòng tài sản nào để kiểm kê."))
+
+	doc = frappe.get_doc(
+		{
+			"doctype": "Vietnam Asset Count",
+			"company": company,
+			"posting_date": posting_date or nowdate(),
+			"remarks": remarks,
+			"lines": rows,
+		}
+	)
+	doc.insert(ignore_permissions=True)
+	doc.submit()
+	return {
+		"name": doc.name,
+		"total_assets": cint(doc.total_assets),
+		"found_count": cint(doc.found_count),
+		"missing_count": cint(doc.missing_count),
+	}
+
+
+@frappe.whitelist()
+def list_asset_counts(company, limit=50):
+	"""Danh sách biên bản kiểm kê TSCĐ gần đây của company.
+
+	Returns list [{name, posting_date, total_assets, found_count, missing_count,
+	docstatus}] posting_date giảm dần.
+	"""
+	require_accounting_read(company)
+	limit = min(max(cint(limit) or 50, 1), 500)
+	rows = frappe.get_all(
+		"Vietnam Asset Count",
+		filters={"company": company},
+		fields=["name", "posting_date", "total_assets", "found_count", "missing_count", "docstatus"],
+		order_by="posting_date desc, creation desc",
+		limit=limit,
+	)
+	for r in rows:
+		r["total_assets"] = cint(r.get("total_assets"))
+		r["found_count"] = cint(r.get("found_count"))
+		r["missing_count"] = cint(r.get("missing_count"))
+	return rows

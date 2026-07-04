@@ -56,11 +56,12 @@ export const BASIS_HESO = 'Định mức (hệ số)'
 export const BASIS_MANUAL = 'Nhập tay (%)'
 
 // Phương pháp tính giá thành (khớp Select costing_method — nhân bản MISA AMIS;
-// Phân bước liên tục + Hợp đồng để v2)
+// Phân bước liên tục để v2)
 export const METHOD_SIMPLE = 'Giản đơn'
 export const METHOD_COEFF = 'Hệ số, tỷ lệ'
 export const METHOD_ORDER = 'Đơn hàng'
 export const METHOD_PROJECT = 'Công trình'
+export const METHOD_CONTRACT = 'Hợp đồng'
 // Danh sách + tooltip giải thích từng phương pháp (hiện trên select của modal)
 export const COSTING_METHODS = [
   {
@@ -78,6 +79,10 @@ export const COSTING_METHODS = [
   {
     value: METHOD_PROJECT,
     hint: 'Chỉ tập hợp đối tượng THCP có Loại = Công trình — giá thành công trình/hạng mục, hạch toán y hệt Giản đơn.'
+  },
+  {
+    value: METHOD_CONTRACT,
+    hint: 'Chỉ tập hợp đối tượng THCP có Loại = Hợp đồng — giá thành riêng từng hợp đồng đã ký với khách hàng, hạch toán y hệt Giản đơn.'
   }
 ]
 export function methodHint(method) {

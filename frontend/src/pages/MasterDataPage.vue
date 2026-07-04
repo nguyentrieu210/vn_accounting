@@ -128,7 +128,9 @@ const TYPES = {
       congno: '—', // gán từ tồn kho thật (Bin.actual_qty) sau khi map
       active: !r.disabled
     }),
-    buildDoc: (m) => ({ doctype: 'Item', item_code: m.name, item_name: m.name, item_group: m.mst || 'All Item Groups', stock_uom: m.phone || 'Nos', vn_item_nature: m.nature || undefined, description: m.addr || undefined }),
+    // Fallback nhóm hàng/ĐVT theo tên ĐÃ Việt hóa (setup/vietnamize_masters.py
+    // rename "All Item Groups"→"Tất cả nhóm hàng", "Nos"→"Cái" khi install/migrate)
+    buildDoc: (m) => ({ doctype: 'Item', item_code: m.name, item_name: m.name, item_group: m.mst || 'Tất cả nhóm hàng', stock_uom: m.phone || 'Cái', vn_item_nature: m.nature || undefined, description: m.addr || undefined }),
     buildUpdate: (m) => ({ item_name: m.name, item_group: m.mst, stock_uom: m.phone, vn_item_nature: m.nature || '', description: m.addr })
   }
 }

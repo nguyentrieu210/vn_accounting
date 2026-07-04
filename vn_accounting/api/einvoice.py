@@ -20,7 +20,7 @@ cấp mã CQT) — việc đó cần nền tảng HĐĐT được cấp phép.
 
 import frappe
 from frappe import _
-from frappe.utils import nowdate
+from frappe.utils import cint, flt, getdate, nowdate
 
 from vn_accounting.api.guards import require_accounting_read
 
@@ -280,3 +280,118 @@ def create_adjustment_invoice(original_invoice, adj_type, reason=None):
 		)
 
 	return {"new_invoice": new.name, "original": original_invoice, "type": adj_type}
+
+
+# ---------------------------------------------------------------------------
+# Nhận hóa đơn MUA VÀO — gắn thông tin HĐĐT đầu vào cho Purchase Invoice đã ghi sổ
+# ---------------------------------------------------------------------------
+@frappe.whitelist()
+def list_pending_purchase_einvoices(company, limit=50):
+	"""Danh sách Purchase Invoice ĐÃ GHI SỔ nhưng CHƯA gắn số hóa đơn đầu vào
+	(vn_einvoice_number trống) — màn "Nhận hóa đơn" phân hệ Mua hàng.
+
+	Returns list [{name, supplier, supplier_name, posting_date, grand_total,
+	status}] posting_date giảm dần. SQL tham số hóa (IFNULL để bắt cả NULL).
+	"""
+	require_accounting_read(company)
+	limit = min(max(cint(limit) or 50, 1), 500)
+	rows = frappe.db.sql(
+		"""
+		SELECT name, supplier, supplier_name, posting_date, grand_total, status
+		FROM `tabPurchase Invoice`
+		WHERE company = %(company)s
+		  AND docstatus = 1
+		  AND IFNULL(vn_einvoice_number, '') = ''
+		ORDER BY posting_date DESC, creation DESC
+		LIMIT %(limit)s
+		""",
+		{"company": company, "limit": limit},
+		as_dict=True,
+	)
+	for r in rows:
+		r["grand_total"] = flt(r.get("grand_total"))
+	return rows
+
+
+@frappe.whitelist()
+def attach_purchase_einvoice(
+	purchase_invoice, number, invoice_date=None, lookup_code=None, form_no=None, serial=None
+):
+	"""Gắn thông tin hóa đơn đầu vào (số HĐ, ngày HĐ, mã tra cứu, mẫu số/ký hiệu)
+	cho Purchase Invoice ĐÃ GHI SỔ — nghiệp vụ "Nhận hóa đơn" khi hàng đã về /
+	chứng từ đã ghi sổ mà hóa đơn NCC đến sau.
+
+	Field vn_einvoice_* trên Purchase Invoice là allow_on_submit nên cập nhật sau
+	ghi sổ hợp lệ; ghi log timeline để tra soát. Trả {name, vn_einvoice_number,
+	vn_einvoice_date}. Throw nếu chứng từ chưa ghi sổ hoặc đã có số hóa đơn.
+	"""
+	if not frappe.db.exists("Purchase Invoice", purchase_invoice):
+		frappe.throw(_("Không tìm thấy chứng từ mua hàng {0}.").format(purchase_invoice))
+
+	info = frappe.db.get_value(
+		"Purchase Invoice",
+		purchase_invoice,
+		["company", "docstatus", "vn_einvoice_number"],
+		as_dict=True,
+	)
+	require_accounting_read(info.company)
+
+	if cint(info.docstatus) != 1:
+		frappe.throw(
+			_("Chứng từ {0} chưa ghi sổ — ghi sổ trước rồi mới gắn hóa đơn đầu vào.").format(
+				purchase_invoice
+			)
+		)
+	if (info.vn_einvoice_number or "").strip():
+		frappe.throw(
+			_("Chứng từ {0} đã gắn hóa đơn số {1} — không gắn đè.").format(
+				purchase_invoice, info.vn_einvoice_number
+			)
+		)
+
+	number = (number or "").strip()
+	if not number:
+		frappe.throw(_("Vui lòng nhập số hóa đơn."))
+	iso_date = None
+	if invoice_date:
+		iso_date = getdate(invoice_date)
+
+	# Cảnh báo mềm nếu trùng (cùng NCC + số HĐ) — vẫn cho gắn, ghi rõ vào timeline
+	supplier = frappe.db.get_value("Purchase Invoice", purchase_invoice, "supplier")
+	dup = frappe.db.get_value(
+		"Purchase Invoice",
+		{
+			"supplier": supplier,
+			"vn_einvoice_number": number,
+			"docstatus": 1,
+			"name": ("!=", purchase_invoice),
+		},
+		"name",
+	)
+
+	doc = frappe.get_doc("Purchase Invoice", purchase_invoice)
+	doc.db_set("vn_einvoice_number", number, update_modified=True)
+	if iso_date:
+		doc.db_set("vn_einvoice_date", iso_date, update_modified=True)
+	if (lookup_code or "").strip():
+		doc.db_set("vn_einvoice_lookup_code", lookup_code.strip(), update_modified=True)
+	if (form_no or "").strip():
+		doc.db_set("vn_einvoice_form_no", form_no.strip(), update_modified=True)
+	if (serial or "").strip():
+		doc.db_set("vn_einvoice_serial", serial.strip(), update_modified=True)
+
+	msg = _("Nhận hóa đơn đầu vào: số {0}{1}{2}").format(
+		number,
+		_(" · ngày {0}").format(iso_date) if iso_date else "",
+		_(" · mã tra cứu {0}").format(lookup_code.strip()) if (lookup_code or "").strip() else "",
+	)
+	if dup:
+		msg += _(" — CẢNH BÁO: trùng số hóa đơn với chứng từ {0} (cùng NCC).").format(dup)
+	doc.add_comment("Info", msg)
+
+	return {
+		"name": purchase_invoice,
+		"vn_einvoice_number": number,
+		"vn_einvoice_date": str(iso_date) if iso_date else None,
+		"duplicate_of": dup,
+	}

@@ -22,14 +22,21 @@ export function fmt(n) {
 
 const ST_DEFAULT = { on: 'Đang sử dụng', off: 'Ngừng theo dõi' }
 
-// Nhóm hub — đúng cấu trúc design (dmGroups); count được thay bằng đếm thật lúc runtime
+// Nhóm hub — tổ chức 1:1 theo cây Danh mục MISA (Đối tượng / Vật tư hàng hóa /
+// Tài khoản / Chi phí / Ngân hàng / Cơ cấu tổ chức / Tài sản / Khác);
+// count được thay bằng đếm thật lúc runtime.
+// MISA có thêm: Loại CCDC (chưa có doctype phân loại — sổ CCDC là Vietnam Tool
+// and Supplies, hiện empty state thật), Tiền lương/Thuế TTĐB-tài nguyên nằm ở
+// phân hệ riêng, TK kết chuyển/TK ngầm định thiết lập trong màn nghiệp vụ.
 export const HUB_GROUPS = [
-  { name: 'Đối tượng', items: ['Khách hàng', 'Nhà cung cấp', 'Nhân viên'] },
-  { name: 'Vật tư, hàng hóa', items: ['Hàng hóa, dịch vụ', 'Kho', 'Đơn vị tính'] },
-  { name: 'Tài chính, kế toán', items: ['Hệ thống tài khoản', 'Khoản mục chi phí', 'Mục thu / chi', 'Điều khoản thanh toán'] },
-  { name: 'Ngân hàng, tiền tệ', items: ['Tài khoản ngân hàng', 'Loại tiền'] },
-  { name: 'Tổ chức, dự án', items: ['Phòng ban', 'Công trình, dự án', 'Hợp đồng'] },
-  { name: 'Khác', items: ['Đối tượng tập hợp chi phí', 'Mã thống kê'] }
+  { name: 'Đối tượng', items: ['Khách hàng', 'Nhà cung cấp', 'Nhân viên', 'Nhóm khách hàng', 'Nhóm nhà cung cấp'] },
+  { name: 'Vật tư, hàng hóa', items: ['Hàng hóa, dịch vụ', 'Nhóm vật tư hàng hóa', 'Kho', 'Đơn vị tính'] },
+  { name: 'Tài khoản', items: ['Hệ thống tài khoản'] },
+  { name: 'Chi phí', items: ['Khoản mục chi phí', 'Đối tượng tập hợp chi phí', 'Công trình, dự án', 'Loại công trình'] },
+  { name: 'Ngân hàng', items: ['Ngân hàng', 'Tài khoản ngân hàng'] },
+  { name: 'Cơ cấu tổ chức', items: ['Phòng ban'] },
+  { name: 'Tài sản', items: ['Loại tài sản cố định', 'Loại công cụ dụng cụ'] },
+  { name: 'Khác', items: ['Điều khoản thanh toán', 'Loại tiền', 'Mã thống kê', 'Mục thu / chi', 'Hợp đồng'] }
 ]
 
 // Map danh mục generic → doctype thật + cột hiển thị + map row → cells
@@ -148,6 +155,91 @@ export const GENERIC_TYPES = {
       toUpdate: (m) => ({ must_be_whole_number: m.must_be_whole_number ? 1 : 0, enabled: m.enabled ? 1 : 0 })
     }
   },
+  // ---- Nhóm KH / NCC / VTHH (tree doctype của ERPNext — sau vietnamize_masters
+  // node gốc đã là "Tất cả nhóm..."; nhóm cha mặc định = node gốc thật (lft nhỏ
+  // nhất) tra lúc cất nên không phụ thuộc site đã Việt hóa hay chưa) ----
+  'Nhóm khách hàng': {
+    label: 'Nhóm khách hàng',
+    addLabel: 'Thêm nhóm KH',
+    doctype: 'Customer Group',
+    fields: ['name', 'customer_group_name', 'parent_customer_group', 'is_group'],
+    order_by: 'lft asc',
+    cols: [{ label: 'Mã' }, { label: 'Tên nhóm' }, { label: 'Nhóm cha' }, { label: 'Cấp' }],
+    st: ST_DEFAULT,
+    map: (r) => ({ code: r.name, cells: [r.customer_group_name || r.name, r.parent_customer_group || '—', r.is_group ? 'Nhóm tổng hợp' : 'Nhóm chi tiết'], active: null }),
+    form: {
+      fields: [
+        { key: 'customer_group_name', label: 'Tên nhóm khách hàng', required: true, lockOnEdit: true },
+        { key: 'parent_customer_group', label: 'Nhóm cha (bỏ trống — tự gắn nhóm gốc)' },
+        { key: 'is_group', label: 'Là nhóm tổng hợp (chứa nhóm con)', type: 'check', lockOnEdit: true }
+      ],
+      prepare: async (m, ctx, api) => {
+        if ((m.parent_customer_group || '').trim()) return
+        const roots = await api.getList('Customer Group', { is_group: 1 }, ['name'], 1, 'lft asc')
+        m.parent_customer_group = roots && roots.length ? roots[0].name : ''
+      },
+      toDoc: (m) => ({ doctype: 'Customer Group', customer_group_name: (m.customer_group_name || '').trim(), parent_customer_group: (m.parent_customer_group || '').trim() || undefined, is_group: m.is_group ? 1 : 0 }),
+      // Sửa: chỉ đổi nhóm cha (tên = rename, is_group đổi trên desk); bỏ trống → giữ nguyên
+      toUpdate: (m) => {
+        const p = (m.parent_customer_group || '').trim()
+        return p ? { parent_customer_group: p } : {}
+      }
+    }
+  },
+  'Nhóm nhà cung cấp': {
+    label: 'Nhóm nhà cung cấp',
+    addLabel: 'Thêm nhóm NCC',
+    doctype: 'Supplier Group',
+    fields: ['name', 'supplier_group_name', 'parent_supplier_group', 'is_group'],
+    order_by: 'lft asc',
+    cols: [{ label: 'Mã' }, { label: 'Tên nhóm' }, { label: 'Nhóm cha' }, { label: 'Cấp' }],
+    st: ST_DEFAULT,
+    map: (r) => ({ code: r.name, cells: [r.supplier_group_name || r.name, r.parent_supplier_group || '—', r.is_group ? 'Nhóm tổng hợp' : 'Nhóm chi tiết'], active: null }),
+    form: {
+      fields: [
+        { key: 'supplier_group_name', label: 'Tên nhóm nhà cung cấp', required: true, lockOnEdit: true },
+        { key: 'parent_supplier_group', label: 'Nhóm cha (bỏ trống — tự gắn nhóm gốc)' },
+        { key: 'is_group', label: 'Là nhóm tổng hợp (chứa nhóm con)', type: 'check', lockOnEdit: true }
+      ],
+      prepare: async (m, ctx, api) => {
+        if ((m.parent_supplier_group || '').trim()) return
+        const roots = await api.getList('Supplier Group', { is_group: 1 }, ['name'], 1, 'lft asc')
+        m.parent_supplier_group = roots && roots.length ? roots[0].name : ''
+      },
+      toDoc: (m) => ({ doctype: 'Supplier Group', supplier_group_name: (m.supplier_group_name || '').trim(), parent_supplier_group: (m.parent_supplier_group || '').trim() || undefined, is_group: m.is_group ? 1 : 0 }),
+      toUpdate: (m) => {
+        const p = (m.parent_supplier_group || '').trim()
+        return p ? { parent_supplier_group: p } : {}
+      }
+    }
+  },
+  'Nhóm vật tư hàng hóa': {
+    label: 'Nhóm vật tư hàng hóa',
+    addLabel: 'Thêm nhóm VTHH',
+    doctype: 'Item Group',
+    fields: ['name', 'item_group_name', 'parent_item_group', 'is_group'],
+    order_by: 'lft asc',
+    cols: [{ label: 'Mã' }, { label: 'Tên nhóm' }, { label: 'Nhóm cha' }, { label: 'Cấp' }],
+    st: ST_DEFAULT,
+    map: (r) => ({ code: r.name, cells: [r.item_group_name || r.name, r.parent_item_group || '—', r.is_group ? 'Nhóm tổng hợp' : 'Nhóm chi tiết'], active: null }),
+    form: {
+      fields: [
+        { key: 'item_group_name', label: 'Tên nhóm vật tư hàng hóa', required: true, lockOnEdit: true },
+        { key: 'parent_item_group', label: 'Nhóm cha (bỏ trống — tự gắn nhóm gốc)' },
+        { key: 'is_group', label: 'Là nhóm tổng hợp (chứa nhóm con)', type: 'check', lockOnEdit: true }
+      ],
+      prepare: async (m, ctx, api) => {
+        if ((m.parent_item_group || '').trim()) return
+        const roots = await api.getList('Item Group', { is_group: 1 }, ['name'], 1, 'lft asc')
+        m.parent_item_group = roots && roots.length ? roots[0].name : ''
+      },
+      toDoc: (m) => ({ doctype: 'Item Group', item_group_name: (m.item_group_name || '').trim(), parent_item_group: (m.parent_item_group || '').trim() || undefined, is_group: m.is_group ? 1 : 0 }),
+      toUpdate: (m) => {
+        const p = (m.parent_item_group || '').trim()
+        return p ? { parent_item_group: p } : {}
+      }
+    }
+  },
   'Hệ thống tài khoản': {
     label: 'Hệ thống tài khoản',
     addLabel: 'Thêm tài khoản',
@@ -189,6 +281,25 @@ export const GENERIC_TYPES = {
   },
   // Chưa có doctype tương ứng trên site — hiển thị empty state thật, không mở bảng giả
   'Mục thu / chi': { label: 'Mục thu / chi', doctype: null },
+  'Ngân hàng': {
+    label: 'Ngân hàng',
+    addLabel: 'Thêm ngân hàng',
+    doctype: 'Bank',
+    fields: ['name', 'bank_name', 'swift_number'],
+    order_by: 'name asc',
+    cols: [{ label: 'Mã' }, { label: 'Tên ngân hàng' }, { label: 'Mã SWIFT' }],
+    st: ST_DEFAULT,
+    // Bank không có cột trạng thái → active: null (ẩn cột trạng thái)
+    map: (r) => ({ code: r.name, cells: [r.bank_name || r.name, r.swift_number || '—'], active: null }),
+    form: {
+      fields: [
+        { key: 'bank_name', label: 'Tên ngân hàng', required: true, lockOnEdit: true, placeholder: 'VD: Vietcombank' },
+        { key: 'swift_number', label: 'Mã SWIFT', placeholder: 'VD: BFTVVNVX' }
+      ],
+      toDoc: (m) => ({ doctype: 'Bank', bank_name: (m.bank_name || '').trim(), swift_number: (m.swift_number || '').trim() || undefined }),
+      toUpdate: (m) => ({ swift_number: (m.swift_number || '').trim() })
+    }
+  },
   'Tài khoản ngân hàng': {
     label: 'Tài khoản ngân hàng',
     addLabel: 'Thêm tài khoản NH',
@@ -332,6 +443,40 @@ export const GENERIC_TYPES = {
       ],
       toDoc: (m) => ({ doctype: 'Vietnam Statistic Code', code: m.code, statistic_name: m.statistic_name, disabled: m.disabled ? 1 : 0 }),
       toUpdate: (m) => ({ statistic_name: m.statistic_name, disabled: m.disabled ? 1 : 0 })
+    }
+  },
+  // Loại TSCĐ = Asset Category chuẩn ERPNext. KHÔNG có form nhanh trong SPA:
+  // child table accounts (TK nguyên giá / hao mòn lũy kế / chi phí khấu hao
+  // theo từng company) là bắt buộc → thêm/sửa trên form hệ thống như COA.
+  'Loại tài sản cố định': {
+    label: 'Loại tài sản cố định',
+    addLabel: 'Thêm loại TSCĐ',
+    doctype: 'Asset Category',
+    fields: ['name', 'asset_category_name'],
+    order_by: 'name asc',
+    cols: [{ label: 'Mã' }, { label: 'Tên loại tài sản cố định' }],
+    st: ST_DEFAULT,
+    map: (r) => ({ code: r.name, cells: [r.asset_category_name || r.name], active: null })
+  },
+  // MISA "Loại CCDC": chưa có doctype phân loại CCDC riêng (Vietnam Tool and
+  // Supplies là SỔ CCDC, không phải danh mục loại) → empty state thật
+  'Loại công cụ dụng cụ': { label: 'Loại công cụ dụng cụ', doctype: null },
+  'Loại công trình': {
+    label: 'Loại công trình',
+    addLabel: 'Thêm loại công trình',
+    doctype: 'Project Type',
+    fields: ['name', 'project_type', 'description'],
+    order_by: 'name asc',
+    cols: [{ label: 'Mã' }, { label: 'Tên loại công trình' }, { label: 'Mô tả' }],
+    st: ST_DEFAULT,
+    map: (r) => ({ code: r.name, cells: [r.project_type || r.name, r.description || '—'], active: null }),
+    form: {
+      fields: [
+        { key: 'project_type', label: 'Tên loại công trình', required: true, lockOnEdit: true, placeholder: 'VD: Xây lắp' },
+        { key: 'description', label: 'Mô tả' }
+      ],
+      toDoc: (m) => ({ doctype: 'Project Type', project_type: (m.project_type || '').trim(), description: (m.description || '').trim() || undefined }),
+      toUpdate: (m) => ({ description: (m.description || '').trim() })
     }
   },
   'Điều khoản thanh toán': {

@@ -14,6 +14,8 @@ Mọi endpoint gọi require_accounting_read(company) ở dòng đầu. Dùng fr
 tham số hóa join Item để lấy item_name/uom.
 """
 
+import json
+
 import frappe
 from frappe import _
 from frappe.utils import cint, flt, nowdate
@@ -307,3 +309,212 @@ def create_opening_stock(company, warehouse, posting_date=None, rows=None):
 	doc.insert(ignore_permissions=True)
 	doc.submit()
 	return {"name": doc.name, "item_count": len(items), "warehouse": warehouse}
+
+
+# ---------------------------------------------------------------------------
+# Lắp ráp / tháo dỡ (Stock Entry Repack) + Lệnh sản xuất giản đơn (Manufacture)
+# ---------------------------------------------------------------------------
+def _parse_component_rows(components):
+	"""Chuẩn hóa components từ FE: JSON string → list dict; giữ dòng có item_code
+	và qty > 0. Trả list [{item_code, qty, warehouse, rate}]."""
+	if isinstance(components, str):
+		components = json.loads(components)
+	rows = []
+	for c in components or []:
+		c = c or {}
+		code = (c.get("item_code") or "").strip()
+		qty = flt(c.get("qty"))
+		if not code or qty <= 0:
+			continue
+		rows.append(
+			{
+				"item_code": code,
+				"qty": qty,
+				"warehouse": (c.get("warehouse") or "").strip(),
+				"rate": flt(c.get("rate")),
+			}
+		)
+	return rows
+
+
+def _validate_warehouse_company(company, warehouse, label):
+	"""Kho phải tồn tại và thuộc company (tránh trộn kho giữa các công ty)."""
+	if not warehouse:
+		frappe.throw(_("Vui lòng chọn {0}.").format(label))
+	wh_company = frappe.db.get_value("Warehouse", warehouse, "company")
+	if not wh_company:
+		frappe.throw(_("Không tìm thấy kho {0}.").format(warehouse))
+	if wh_company != company:
+		frappe.throw(_("Kho {0} không thuộc công ty {1}.").format(warehouse, company))
+
+
+def _insert_submit_stock_entry(doc_dict):
+	doc = frappe.get_doc(doc_dict)
+	doc.flags.ignore_vn_books_closing = True
+	doc.insert(ignore_permissions=True)
+	doc.submit()
+	return doc
+
+
+@frappe.whitelist()
+def create_assembly_entry(
+	company, mode, target_item, target_qty, target_warehouse, components=None, posting_date=None
+):
+	"""Lập phiếu LẮP RÁP / THÁO DỠ = Stock Entry purpose 'Repack' (xuất + nhập
+	đồng thời trên 1 chứng từ — đúng nghiệp vụ MISA "Lắp ráp, tháo dỡ").
+
+	Args:
+		mode: 'assemble' (lắp ráp: xuất linh kiện s_warehouse, nhập thành phẩm
+			t_warehouse is_finished_item=1) | 'disassemble' (tháo dỡ: ngược lại —
+			xuất thành phẩm, nhập linh kiện; linh kiện là dòng "finished" của Repack
+			nên phải set_basic_rate_manually theo ràng buộc ERPNext v16 khi nhiều dòng).
+		target_item / target_qty / target_warehouse: thành phẩm + kho thành phẩm.
+		components: list [{item_code, qty, warehouse, rate?}] — linh kiện + kho linh kiện.
+
+	Ghi chú giá trị: khi tháo dỡ, giá nhập lại linh kiện lấy rate FE truyền hoặc
+	valuation_rate hiện tại của Item (ERPNext bắt đặt tay khi nhiều dòng nhập).
+	Submit ngay. Trả {name, mode, purpose}.
+	"""
+	require_accounting_read(company)
+	mode = (mode or "").strip()
+	if mode not in ("assemble", "disassemble"):
+		frappe.throw(_("Chế độ không hợp lệ: {0}. Chỉ hỗ trợ assemble | disassemble.").format(mode))
+
+	target_item = (target_item or "").strip()
+	target_qty = flt(target_qty)
+	if not target_item or target_qty <= 0:
+		frappe.throw(_("Vui lòng chọn thành phẩm và số lượng > 0."))
+	rows = _parse_component_rows(components)
+	if not rows:
+		frappe.throw(_("Chưa có dòng linh kiện / nguyên vật liệu nào (mã hàng + số lượng > 0)."))
+
+	_validate_warehouse_company(company, target_warehouse, _("kho thành phẩm"))
+	for r in rows:
+		_validate_warehouse_company(company, r["warehouse"], _("kho linh kiện ({0})").format(r["item_code"]))
+
+	items = []
+	if mode == "assemble":
+		for r in rows:
+			items.append({"item_code": r["item_code"], "qty": r["qty"], "s_warehouse": r["warehouse"]})
+		items.append(
+			{
+				"item_code": target_item,
+				"qty": target_qty,
+				"t_warehouse": target_warehouse,
+				"is_finished_item": 1,
+			}
+		)
+		remarks = _("Lắp ráp thành phẩm {0} (SL {1})").format(target_item, target_qty)
+	else:
+		items.append({"item_code": target_item, "qty": target_qty, "s_warehouse": target_warehouse})
+		for r in rows:
+			rate = r["rate"] or flt(frappe.db.get_value("Item", r["item_code"], "valuation_rate"))
+			items.append(
+				{
+					"item_code": r["item_code"],
+					"qty": r["qty"],
+					"t_warehouse": r["warehouse"],
+					"is_finished_item": 1,
+					# ERPNext v16: Repack nhiều dòng thành phẩm bắt buộc đặt giá tay
+					"set_basic_rate_manually": 1,
+					"basic_rate": rate,
+					"allow_zero_valuation_rate": 0 if rate else 1,
+				}
+			)
+		remarks = _("Tháo dỡ thành phẩm {0} (SL {1})").format(target_item, target_qty)
+
+	doc = _insert_submit_stock_entry(
+		{
+			"doctype": "Stock Entry",
+			"company": company,
+			"purpose": "Repack",
+			"stock_entry_type": "Repack",
+			"posting_date": posting_date or nowdate(),
+			"set_posting_time": 1,
+			"remarks": remarks,
+			"items": items,
+		}
+	)
+	return {"name": doc.name, "mode": mode, "purpose": "Repack"}
+
+
+@frappe.whitelist()
+def create_manufacture_entry(
+	company, target_item, target_qty, target_warehouse, components=None, posting_date=None
+):
+	"""Lập PHIẾU SẢN XUẤT GIẢN ĐƠN = Stock Entry purpose 'Manufacture' ĐỘC LẬP
+	(không Work Order / BOM — ERPNext v16 cho phép "Independent MFG Entry", đã đối
+	chiếu stock_entry.py: validate_work_order/validate_finished_goods chỉ ràng khi
+	có work_order; dòng thành phẩm phải tự đánh dấu is_finished_item).
+
+	Xuất NVL (s_warehouse) + nhập thành phẩm (t_warehouse, is_finished_item=1) trên
+	một chứng từ; giá thành phẩm = tổng giá trị NVL xuất (ERPNext tự tính).
+	Submit ngay. Trả {name, purpose}.
+	"""
+	require_accounting_read(company)
+	target_item = (target_item or "").strip()
+	target_qty = flt(target_qty)
+	if not target_item or target_qty <= 0:
+		frappe.throw(_("Vui lòng chọn thành phẩm và số lượng > 0."))
+	rows = _parse_component_rows(components)
+	if not rows:
+		frappe.throw(_("Chưa có dòng nguyên vật liệu nào (mã hàng + số lượng > 0)."))
+
+	_validate_warehouse_company(company, target_warehouse, _("kho thành phẩm"))
+	for r in rows:
+		_validate_warehouse_company(company, r["warehouse"], _("kho NVL ({0})").format(r["item_code"]))
+
+	items = [
+		{"item_code": r["item_code"], "qty": r["qty"], "s_warehouse": r["warehouse"]} for r in rows
+	]
+	items.append(
+		{
+			"item_code": target_item,
+			"qty": target_qty,
+			"t_warehouse": target_warehouse,
+			"is_finished_item": 1,
+		}
+	)
+
+	doc = _insert_submit_stock_entry(
+		{
+			"doctype": "Stock Entry",
+			"company": company,
+			"purpose": "Manufacture",
+			"stock_entry_type": "Manufacture",
+			"posting_date": posting_date or nowdate(),
+			"set_posting_time": 1,
+			"remarks": _("Lệnh sản xuất (phiếu sản xuất giản đơn) — thành phẩm {0} (SL {1})").format(
+				target_item, target_qty
+			),
+			"items": items,
+		}
+	)
+	return {"name": doc.name, "purpose": "Manufacture"}
+
+
+@frappe.whitelist()
+def list_assembly_entries(company, purpose="Repack", limit=50):
+	"""Danh sách Stock Entry lắp ráp/tháo dỡ (purpose 'Repack') hoặc phiếu sản xuất
+	(purpose 'Manufacture') của company.
+
+	Returns list [{name, posting_date, purpose, remarks, total_incoming_value,
+	docstatus}] posting_date giảm dần. total_amount của Repack/Manufacture LUÔN null
+	(ERPNext set_total_amount) nên trả total_incoming_value làm giá trị phiếu.
+	"""
+	require_accounting_read(company)
+	purpose = (purpose or "Repack").strip()
+	if purpose not in ("Repack", "Manufacture"):
+		frappe.throw(_("Loại phiếu không hợp lệ: {0}.").format(purpose))
+	limit = min(max(cint(limit) or 50, 1), 500)
+
+	rows = frappe.get_all(
+		"Stock Entry",
+		filters={"company": company, "purpose": purpose},
+		fields=["name", "posting_date", "purpose", "remarks", "total_incoming_value", "docstatus"],
+		order_by="posting_date desc, creation desc",
+		limit=limit,
+	)
+	for r in rows:
+		r["total_incoming_value"] = flt(r.get("total_incoming_value"))
+	return rows

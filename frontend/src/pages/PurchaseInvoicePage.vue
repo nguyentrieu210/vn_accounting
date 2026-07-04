@@ -20,6 +20,7 @@ import PurchaseOrderTab from './purchase/PurchaseOrderTab.vue'
 import PurchaseContractTab from './purchase/PurchaseContractTab.vue'
 import PurchaseReturnTab from './purchase/PurchaseReturnTab.vue'
 import PurchaseDiscountTab from './purchase/PurchaseDiscountTab.vue'
+import ReceiveInvoiceTab from './purchase/ReceiveInvoiceTab.vue'
 
 const router = useRouter()
 
@@ -229,15 +230,8 @@ onMounted(() => {
       />
     </template>
 
-    <!-- Nhận hóa đơn -->
-    <WorkspacePlaceholder
-      v-else-if="activeTab === 'nhanhoadon'"
-      title="Nhận hóa đơn"
-      desc="Ghi nhận hóa đơn mua vào khi hàng đã về nhưng hóa đơn đến sau (hoặc ngược lại), tách nghiệp vụ nhập kho và nhận hóa đơn."
-      wip="Đang phát triển"
-      :ctas="[{ label: 'Sang Mua hàng', to: '' }]"
-      @go="activeTab = 'muahang'"
-    />
+    <!-- Nhận hóa đơn — WIRE THẬT: PI đã ghi sổ chưa gắn HĐ đầu vào + form gắn số/ngày/mã tra cứu -->
+    <ReceiveInvoiceTab v-else-if="activeTab === 'nhanhoadon'" />
 
     <!-- Trả lại hàng mua (debit note) — WIRE THẬT -->
     <PurchaseReturnTab v-else-if="activeTab === 'tralaimua'" />
@@ -246,8 +240,8 @@ onMounted(() => {
     <WorkspacePlaceholder
       v-else-if="activeTab === 'doichieu'"
       title="Đối chiếu công nợ"
-      desc="Biên bản đối chiếu & xác nhận công nợ phải trả với nhà cung cấp: chốt số dư từng NCC theo kỳ, in gửi NCC ký xác nhận. Tạm thời dùng báo cáo công nợ phải trả để đối chiếu."
-      wip="Mẫu biên bản đối chiếu in sẵn — đang phát triển"
+      desc="Biên bản đối chiếu & xác nhận công nợ phải trả với nhà cung cấp: chốt số dư từng NCC theo kỳ, in gửi NCC ký xác nhận. Số liệu đối chiếu lấy từ 2 báo cáo công nợ phải trả bên dưới."
+      wip="Chưa có mẫu biên bản in sẵn — đối chiếu bằng báo cáo Tổng hợp / Sổ chi tiết công nợ phải trả"
       :ctas="[
         { label: 'Tổng hợp công nợ phải trả', to: { path: '/bao-cao', query: { bcSel: 'THCN-PTR' } } },
         { label: 'Sổ chi tiết công nợ phải trả', to: { path: '/bao-cao', query: { bcSel: 'S32-DN' } } }

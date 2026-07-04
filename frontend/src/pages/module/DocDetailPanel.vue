@@ -11,6 +11,10 @@
 //
 // CHỈ ĐỌC: panel không sửa/xóa; chỉ nút In (mở /printview) + Đóng. Idiom side-panel
 // nhân bản BankVoucherDetailPanel.vue (overlay phải + slideInR).
+//
+// prop inline (mặc định false): true = render như BLOCK THƯỜNG (không fixed/overlay)
+// để nhúng vào panel Chi tiết dưới bảng của ListDetailShell (master-detail MISA);
+// false giữ nguyên 100% hành vi side-panel overlay cũ.
 import { ref, watch, computed } from 'vue'
 import { callMethod } from '../../api.js'
 import { fmt, fmtDate } from '../../lib/format.js'
@@ -18,7 +22,9 @@ import { fmt, fmtDate } from '../../lib/format.js'
 const props = defineProps({
   // Bật/tắt + chứng từ cần xem (từ row _doctype/_name của GenericModuleScreen)
   doctype: { type: String, default: '' },
-  name: { type: String, default: '' }
+  name: { type: String, default: '' },
+  // true = render inline trong khung cha (không position:fixed, không backdrop)
+  inline: { type: Boolean, default: false }
 })
 const emit = defineEmits(['close'])
 
@@ -53,6 +59,10 @@ watch(
 
 function close() {
   emit('close')
+}
+// Click backdrop chỉ đóng ở chế độ overlay (inline không có backdrop)
+function onBackdrop() {
+  if (!props.inline) close()
 }
 
 // ---- Badge trạng thái docstatus (0 Nháp / 1 Đã ghi sổ / 2 Đã hủy) ----
@@ -152,13 +162,20 @@ const tableList = computed(() => {
 </script>
 
 <template>
-  <!-- Overlay + side-panel phải (nhân bản BankVoucherDetailPanel: inset 0, z cao) -->
+  <!-- inline=false: overlay + side-panel phải (nhân bản BankVoucherDetailPanel: inset 0, z cao)
+       inline=true : block thường lấp đầy khung cha (nhúng trong ListDetailShell #detail) -->
   <div
     v-if="doctype && name"
-    style="position:fixed;inset:0;z-index:130;background:rgba(16,24,40,.4);display:flex;justify-content:flex-end;animation:fadeIn .12s ease"
-    @click.self="close"
+    :style="inline
+      ? 'height:100%;display:flex;flex-direction:column;background:var(--surface)'
+      : 'position:fixed;inset:0;z-index:130;background:rgba(16,24,40,.4);display:flex;justify-content:flex-end;animation:fadeIn .12s ease'"
+    @click.self="onBackdrop"
   >
-    <div style="width:460px;max-width:calc(100vw - 40px);height:100%;background:var(--surface);border-left:1px solid var(--border);box-shadow:var(--shadow-lg);display:flex;flex-direction:column;animation:slideInR .16s ease">
+    <div
+      :style="inline
+        ? 'flex:1;min-height:0;width:100%;background:var(--surface);display:flex;flex-direction:column'
+        : 'width:460px;max-width:calc(100vw - 40px);height:100%;background:var(--surface);border-left:1px solid var(--border);box-shadow:var(--shadow-lg);display:flex;flex-direction:column;animation:slideInR .16s ease'"
+    >
       <!-- Header -->
       <div style="display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--border);flex:none">
         <div style="width:32px;height:32px;border-radius:9px;background:var(--primary-soft, var(--surface2));color:var(--primary);display:grid;place-items:center;flex:none">

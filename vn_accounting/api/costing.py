@@ -61,16 +61,23 @@ BASIS_HESO = "Định mức (hệ số)"
 _BASIS_PREFIX = {BASIS_621: "621", BASIS_622: "622"}
 
 #: Phương pháp tính giá thành (khớp Select costing_method trên Vietnam Costing Period —
-#: nhân bản MISA AMIS; "Phân bước liên tục" + "Hợp đồng" để v2).
+#: nhân bản MISA AMIS; "Phân bước liên tục" để v2).
 METHOD_SIMPLE = "Giản đơn"
 METHOD_COEFF = "Hệ số, tỷ lệ"
 METHOD_ORDER = "Đơn hàng"
 METHOD_PROJECT = "Công trình"
+METHOD_CONTRACT = "Hợp đồng"
 
 #: Phương pháp → loại đối tượng THCP (Vietnam Cost Object.object_type) được tập hợp.
-#: "Giản đơn" / "Hệ số, tỷ lệ" không lọc (mọi loại đối tượng); "Đơn hàng"/"Công trình"
-#: chỉ tập hợp đối tượng đúng loại — engine hạch toán GIỮ NGUYÊN, khác nhau ở filter.
-_METHOD_OBJECT_TYPES = {METHOD_ORDER: ("Đơn hàng",), METHOD_PROJECT: ("Công trình",)}
+#: "Giản đơn" / "Hệ số, tỷ lệ" không lọc (mọi loại đối tượng); "Đơn hàng" / "Công
+#: trình" / "Hợp đồng" chỉ tập hợp đối tượng đúng loại — engine hạch toán GIỮ
+#: NGUYÊN, khác nhau ở filter (object_type "Hợp đồng" đã có sẵn trong Select của
+#: Vietnam Cost Object).
+_METHOD_OBJECT_TYPES = {
+	METHOD_ORDER: ("Đơn hàng",),
+	METHOD_PROJECT: ("Công trình",),
+	METHOD_CONTRACT: ("Hợp đồng",),
+}
 
 
 def method_object_types(method):

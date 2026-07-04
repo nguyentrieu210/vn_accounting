@@ -1,0 +1,181 @@
+{
+ "doctype": "DocType",
+ "name": "Vietnam Asset Count",
+ "module": "VN Accounting",
+ "description": "Biên bản kiểm kê tài sản cố định: đối chiếu hiện vật với Sổ tài sản (Asset đã ghi sổ) tại ngày kiểm kê — đánh dấu từng tài sản có mặt / thiếu kèm ghi chú. Ghi sổ chỉ CHỐT BIÊN BẢN (không sinh bút toán); xử lý chênh lệch thừa/thiếu thực hiện bằng nghiệp vụ Ghi tăng / Ghi giảm tài sản riêng.",
+ "custom": 0,
+ "istable": 0,
+ "is_submittable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "autoname": "KKTS-.YYYY.-.#####",
+ "naming_rule": "Expression (old style)",
+ "search_fields": "company,posting_date",
+ "field_order": [
+  "section_break_main",
+  "company",
+  "column_break_main",
+  "posting_date",
+  "section_break_lines",
+  "lines",
+  "section_break_totals",
+  "total_assets",
+  "column_break_totals_1",
+  "found_count",
+  "column_break_totals_2",
+  "missing_count",
+  "section_break_other",
+  "remarks",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_break_main",
+   "fieldtype": "Section Break",
+   "label": "Thông tin chung"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Công ty",
+   "options": "Company",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "remember_last_selected_value": 1
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "posting_date",
+   "fieldtype": "Date",
+   "label": "Ngày kiểm kê",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Ngày lập biên bản kiểm kê TSCĐ"
+  },
+  {
+   "fieldname": "section_break_lines",
+   "fieldtype": "Section Break",
+   "label": "Danh sách tài sản kiểm kê"
+  },
+  {
+   "fieldname": "lines",
+   "fieldtype": "Table",
+   "label": "Tài sản kiểm kê",
+   "options": "Vietnam Asset Count Line",
+   "reqd": 1,
+   "description": "Từng tài sản theo Sổ tài sản (Asset đã ghi sổ) — tích \"Có mặt\" nếu kiểm đếm thấy hiện vật, bỏ tích nếu thiếu"
+  },
+  {
+   "fieldname": "section_break_totals",
+   "fieldtype": "Section Break",
+   "label": "Tổng hợp"
+  },
+  {
+   "fieldname": "total_assets",
+   "fieldtype": "Int",
+   "label": "Tổng số tài sản kiểm kê",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "column_break_totals_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "found_count",
+   "fieldtype": "Int",
+   "label": "Số tài sản có mặt",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "column_break_totals_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "missing_count",
+   "fieldtype": "Int",
+   "label": "Số tài sản thiếu",
+   "read_only": 1,
+   "no_copy": 1,
+   "bold": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "section_break_other",
+   "fieldtype": "Section Break",
+   "label": "Khác"
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Diễn giải / Kết luận biên bản"
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Sửa đổi từ",
+   "options": "Vietnam Asset Count",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam Chief Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Vietnam General Accountant",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1
+  }
+ ],
+ "links": [],
+ "owner": "Administrator",
+ "creation": "2026-07-04 00:00:00.000000",
+ "modified": "2026-07-04 00:00:00.000000",
+ "modified_by": "Administrator",
+ "idx": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

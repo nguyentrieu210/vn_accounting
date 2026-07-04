@@ -5,7 +5,7 @@
 defineProps({
   title: { type: String, default: '' },
   desc: { type: String, default: '' },
-  wip: { type: String, default: '' }, // ghi chú "đang phát triển" trung thực
+  wip: { type: String, default: '' }, // ghi chú giới hạn TRUNG THỰC (vd "Cần kết nối <đối tác> — chưa tích hợp")
   ctas: { type: Array, default: () => [] } // [{ label, to }]
 })
 const emit = defineEmits(['go'])
